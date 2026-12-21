@@ -41,7 +41,7 @@ fn main() {
         initial_settings.capture_recordings_dir.as_deref(),
     );
     kitty::apply(&initial_settings);
-    easyeffects::ensure_service_running();
+    easyeffects::ensure_presets_installed();
 
     // `HANDLES_COMMAND_LINE` memungkinkan `dawnshell-ctl wallpaper` (Mod+W),
     // `dawnshell-ctl launcher` (Mod), `dawnshell-ctl control`, `dawnshell-ctl capture`, dan `settings`.

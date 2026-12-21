@@ -189,6 +189,7 @@ pub fn launch_easyeffects_ui() {
         .spawn();
 }
 
+#[allow(dead_code)]
 pub fn ensure_service_running() {
     if !has_easyeffects() {
         return;
