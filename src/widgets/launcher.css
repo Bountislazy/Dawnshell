@@ -1,0 +1,124 @@
+/* App Launcher layar penuh bergaya macOS Launchpad + backdrop blur adaptasi Niri Overview */
+.launcher-root {
+    opacity: 0;
+    transition: opacity 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.launcher-root.open {
+    opacity: 1;
+}
+
+.launcher-blur-bg {
+    opacity: 0.72;
+}
+
+.launcher-backdrop {
+    background-image: linear-gradient(
+        180deg,
+        rgba(12, 16, 24, 0.34),
+        rgba(12, 16, 24, 0.54)
+    );
+    padding: 58px 80px 84px 80px;
+}
+
+.launcher-search-pill {
+    background-color: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    padding: 4px 14px;
+    min-height: 36px;
+}
+
+.launcher-search-icon {
+    color: rgba(236, 239, 244, 0.78);
+}
+
+entry.launcher-search-input,
+entry.launcher-search-input:focus,
+entry.launcher-search-input:focus-within {
+    background: transparent;
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    outline: none;
+    color: #eceff4;
+    font-size: 13px;
+    caret-color: #eceff4;
+    padding: 0;
+    min-height: 24px;
+}
+
+entry.launcher-search-input > text > placeholder {
+    color: rgba(236, 239, 244, 0.62);
+}
+
+.launcher-search-clear {
+    background-color: rgba(255, 255, 255, 0.16);
+    color: #eceff4;
+    border: none;
+    border-radius: 999px;
+    min-width: 20px;
+    min-height: 20px;
+    padding: 0;
+}
+
+.launcher-search-clear:hover {
+    background-color: rgba(255, 255, 255, 0.28);
+}
+
+.launcher-tile {
+    background-color: transparent;
+    border: none;
+    border-radius: 16px;
+    padding: 10px 8px;
+    transition: background-color 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.launcher-tile:hover {
+    background-color: rgba(255, 255, 255, 0.11);
+}
+
+.launcher-tile:active {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.launcher-icon-frame {
+    background-color: transparent;
+    border-radius: 18px;
+}
+
+.launcher-app-name {
+    color: #eceff4;
+    font-size: 12px;
+    font-weight: 500;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+.launcher-empty {
+    color: rgba(236, 239, 244, 0.72);
+    font-size: 14px;
+}
+
+.launcher-dots {
+    min-height: 16px;
+}
+
+.launcher-dot {
+    background-color: rgba(236, 239, 244, 0.34);
+    border: none;
+    border-radius: 999px;
+    min-width: 8px;
+    min-height: 8px;
+    padding: 0;
+    transition: background-color 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.launcher-dot:hover {
+    background-color: rgba(236, 239, 244, 0.65);
+}
+
+.launcher-dot.active {
+    background-color: #eceff4;
+}
+

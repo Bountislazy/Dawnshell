@@ -1,0 +1,44 @@
+/* Jam di tengah bar: tanpa background polos, kapsul highlight lembut saat hover/open */
+.clock-btn {
+    background-color: transparent;
+    border: none;
+    border-radius: 999px;
+    padding: 2px 12px;
+    min-height: 26px;
+    min-width: 0;
+    transition: background-color 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.clock-btn:hover {
+    background-color: var(--surface-hover);
+}
+
+.clock-btn.popup-open {
+    background-color: var(--surface-active);
+}
+
+.clock {
+    font-weight: bold;
+}
+
+.clock-sep {
+    background-color: var(--subtext);
+    border-radius: 999px;
+    opacity: 0.35;
+}
+
+.clock-date,
+.clock-date label {
+    color: var(--subtext);
+    font-size: 12.5px;
+    font-weight: bold;
+    letter-spacing: 0.4px;
+}
+
+.clock-time,
+.clock-time label {
+    color: var(--accent);
+    font-size: 15px;
+    font-weight: bold;
+}
+

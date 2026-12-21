@@ -1,0 +1,101 @@
+/* Popup Attached to Bar: Slide murni via GTK4 Revealer + latar vector Cairo */
+.popup-clip,
+.popup-shape {
+    background: transparent;
+    background-color: transparent;
+}
+
+.popup-container {
+    background-color: transparent;
+    color: var(--text);
+    padding: 0;
+    border: none;
+    opacity: 1.0;
+}
+
+/* Mode Transparan (iOS/Android): kartu mengambang terpisah dari bar */
+.popup-clip.detached {
+    /* Ruang ekstra agar seluruh falloff shadow tidak terpotong tepi surface Wayland */
+    padding: 12px 28px 36px 28px;
+}
+
+.popup-container.detached {
+    background-color: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    box-shadow:
+        0 1px 3px rgba(0, 0, 0, 0.14),
+        0 6px 16px rgba(0, 0, 0, 0.18),
+        0 14px 32px rgba(0, 0, 0, 0.16);
+    opacity: 0.0;
+    transition:
+        transform 220ms cubic-bezier(0.4, 0, 1, 1),
+        opacity 180ms ease-out;
+}
+
+.popup-container.detached.from-top {
+    transform: translateY(-14px) scale(0.95);
+}
+
+.popup-container.detached.from-bottom {
+    transform: translateY(14px) scale(0.95);
+}
+
+.popup-container.detached.from-top.open,
+.popup-container.detached.from-bottom.open {
+    transform: translateY(0px) scale(1.0);
+    opacity: 1.0;
+    transition:
+        transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
+        opacity 200ms ease-out;
+}
+
+.popup-header {
+    padding-bottom: 10px;
+    margin-bottom: 2px;
+    border-bottom: 1px solid var(--border);
+}
+
+.popup-title {
+    color: var(--text);
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: -0.1px;
+}
+
+.popup-list {
+    opacity: 1.0;
+    transition: opacity 280ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.anim-enter {
+    opacity: 0.0;
+    transition-duration: 0ms;
+}
+
+.popup-icon-btn {
+    background-color: var(--surface);
+    border: 1px solid transparent;
+    color: var(--subtext);
+    padding: 0;
+    min-height: 28px;
+    min-width: 28px;
+    border-radius: 999px;
+    transition:
+        background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+        color 180ms cubic-bezier(0.2, 0, 0, 1),
+        border-color 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.popup-icon-btn:hover {
+    background-color: var(--surface-hover);
+    color: var(--accent);
+    border-color: var(--border);
+}
+
+.popup-status {
+    color: var(--muted);
+    font-size: 11px;
+    padding-top: 6px;
+}
+

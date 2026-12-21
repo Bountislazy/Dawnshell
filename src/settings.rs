@@ -1,0 +1,487 @@
+use crate::theme::ThemeId;
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::PathBuf;
+
+/// Pilihan sumber ikon di DawnShell (Default bawaan aplikasi vs Custom YAMIS & folder lokal).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum IconMode {
+    /// Ikon tema kustom (YAMIS monochrome + override `~/.config/dawnshell/icons/`)
+    #[default]
+    Custom,
+    /// Ikon asli bawaan masing-masing aplikasi (`Adwaita` + `hicolor` penuh warna)
+    AppDefault,
+}
+
+impl IconMode {
+    pub const ALL: [Self; 2] = [Self::AppDefault, Self::Custom];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::AppDefault => "Default Aplikasi",
+            Self::Custom => "Custom (YAMIS)",
+        }
+    }
+}
+
+/// Satu aplikasi yang di-pin di dock (persisten di `settings.json`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinnedApp {
+    pub name: String,
+    pub bin: String,
+    pub app_id: String,
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default = "default_glyph")]
+    pub fallback_glyph: String,
+}
+
+fn default_glyph() -> String {
+    "󰣆".to_string()
+}
+
+/// Posisi bar di tepi layar (otomatis membalik sudut rounded keluar bar & arah popup).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum BarEdge {
+    #[default]
+    Top,
+    Bottom,
+}
+
+impl BarEdge {
+    pub const ALL: [Self; 2] = [Self::Top, Self::Bottom];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Top => "Atas",
+            Self::Bottom => "Bawah",
+        }
+    }
+}
+
+/// Gaya tampilan status bar (frame solid dengan sudut rounded keluar vs tanpa background ala iOS).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum BarStyle {
+    /// Tampilan frame solid dengan border & sudut rounded keluar
+    #[default]
+    Frame,
+    /// Tampilan tanpa background (transparan seperti status bar iOS)
+    Transparent,
+}
+
+impl BarStyle {
+    #[allow(dead_code)]
+    pub const ALL: [Self; 2] = [Self::Frame, Self::Transparent];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Frame => "Frame",
+            Self::Transparent => "Transparan (macOS)",
+        }
+    }
+}
+
+/// Gaya tampilan album art di Control Center.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaArtStyle {
+    /// Gambar album penuh (cover-crop persegi rounded tanpa garis hitam)
+    #[default]
+    Full,
+    /// Gambar album bulat yang berputar mulus saat musik diputar
+    RoundedSpin,
+}
+
+impl MediaArtStyle {
+    pub const ALL: [Self; 2] = [Self::Full, Self::RoundedSpin];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Full => "Penuh",
+            Self::RoundedSpin => "Bulat Berputar",
+        }
+    }
+}
+
+/// Pilihan layout pemilih wallpaper (Mod+W).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum WallpaperLayout {
+    /// Grid kartu standar
+    #[default]
+    Grid,
+    /// Carousel miring (skewed strips) ala Serpantinum
+    Slanted,
+}
+
+impl WallpaperLayout {
+    pub const ALL: [Self; 2] = [Self::Grid, Self::Slanted];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Grid => "Grid",
+            Self::Slanted => "Carousel Miring",
+        }
+    }
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_dock_icon_size() -> i32 {
+    24
+}
+
+fn default_launcher_cols() -> usize {
+    7
+}
+
+fn default_anim_speed() -> f32 {
+    1.0
+}
+
+fn default_kitty_font_family() -> String {
+    "JetBrainsMono Nerd Font".to_string()
+}
+
+fn default_kitty_font_size() -> f32 {
+    12.0
+}
+
+fn default_kitty_opacity() -> f32 {
+    0.90
+}
+
+fn default_kitty_padding() -> i32 {
+    12
+}
+
+fn default_kitty_cursor_shape() -> String {
+    "beam".to_string()
+}
+
+fn default_fastfetch_style() -> String {
+    "minimal".to_string()
+}
+
+fn default_lock_dim_opacity() -> f32 {
+    0.42
+}
+
+/// Konfigurasi modular DawnShell, tersimpan di `~/.config/dawnshell/settings.json`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    // Tampilan & Ikon
+    pub theme: ThemeId,
+    pub icon_mode: IconMode,
+
+    // Profil Pengguna (Control Center, Dynamic Island, Fullbar, & Lockscreen ~/.face)
+    pub profile_name: Option<String>,
+    pub profile_avatar: Option<String>,
+    // Background gambar kustom (PNG/JPG/WebP) untuk kartu Wi-Fi besar di Control Center
+    pub wifi_card_bg: Option<String>,
+    // Gaya album art di Control Center (Full cover vs Rounded berputar)
+    #[serde(default)]
+    pub media_art_style: MediaArtStyle,
+
+    // Bar & Jam
+    pub bar_position: BarEdge,
+    #[serde(default)]
+    pub bar_style: BarStyle,
+    #[serde(default = "default_true")]
+    pub bar_show_layout: bool,
+    #[serde(default = "default_true")]
+    pub bar_show_capture: bool,
+    #[serde(default)]
+    pub bar_compact: bool,
+    #[serde(default = "default_true")]
+    pub clock_24h: bool,
+    #[serde(default)]
+    pub clock_show_seconds: bool,
+    #[serde(default = "default_true")]
+    pub clock_show_date: bool,
+
+    // Dock & Pinned Apps
+    #[serde(default = "default_true")]
+    pub dock_auto_hide: bool,
+    #[serde(default = "default_true")]
+    pub dock_visible: bool,
+    #[serde(default = "default_true")]
+    pub dock_show_running: bool,
+    #[serde(default = "default_dock_icon_size")]
+    pub dock_icon_size: i32,
+    pub pinned_apps: Option<Vec<PinnedApp>>,
+
+    // App Launcher
+    #[serde(default = "default_launcher_cols")]
+    pub launcher_cols: usize,
+    #[serde(default = "default_true")]
+    pub launcher_blur_backdrop: bool,
+    #[serde(default = "default_true")]
+    pub launcher_close_on_launch: bool,
+
+    // Wallpaper
+    pub wallpaper: Option<String>,
+    pub wallpaper_dir: Option<String>,
+    #[serde(default)]
+    pub wallpaper_layout: WallpaperLayout,
+    pub wallhaven_api_key: Option<String>,
+
+    // Capture (Screenshot & Rekam Layar)
+    #[serde(default = "default_true")]
+    pub capture_auto_copy: bool,
+    #[serde(default = "default_true")]
+    pub capture_show_review: bool,
+    #[serde(default = "default_true")]
+    pub capture_default_audio_internal: bool,
+    #[serde(default)]
+    pub capture_default_audio_mic: bool,
+    #[serde(default)]
+    pub capture_screenshots_dir: Option<String>,
+    #[serde(default)]
+    pub capture_recordings_dir: Option<String>,
+
+    // Animasi / Motion
+    #[serde(default = "default_true")]
+    pub animations: bool,
+    #[serde(default = "default_anim_speed")]
+    pub anim_speed: f32,
+
+    // Terminal Kitty & Fastfetch
+    #[serde(default = "default_true")]
+    pub kitty_sync_theme: bool,
+    #[serde(default = "default_kitty_font_family")]
+    pub kitty_font_family: String,
+    #[serde(default = "default_kitty_font_size")]
+    pub kitty_font_size: f32,
+    #[serde(default = "default_kitty_opacity")]
+    pub kitty_opacity: f32,
+    #[serde(default = "default_kitty_padding")]
+    pub kitty_padding: i32,
+    #[serde(default = "default_kitty_cursor_shape")]
+    pub kitty_cursor_shape: String,
+    #[serde(default = "default_true")]
+    pub fastfetch_enabled: bool,
+    #[serde(default = "default_fastfetch_style")]
+    pub fastfetch_style: String,
+    #[serde(default = "default_true")]
+    pub fastfetch_show_logo: bool,
+
+    // Lockscreen & Redactor Kustomisasi
+    #[serde(default)]
+    pub lock_show_seconds: bool,
+    #[serde(default = "default_true")]
+    pub lock_show_date: bool,
+    #[serde(default = "default_true")]
+    pub lock_show_battery: bool,
+    #[serde(default = "default_true")]
+    pub lock_show_avatar: bool,
+    #[serde(default = "default_true")]
+    pub lock_show_power: bool,
+    #[serde(default = "default_anim_speed")]
+    pub lock_clock_scale: f32,
+    #[serde(default = "default_lock_dim_opacity")]
+    pub lock_dim_opacity: f32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            theme: ThemeId::Nord,
+            icon_mode: IconMode::Custom,
+            profile_name: None,
+            profile_avatar: None,
+            wifi_card_bg: None,
+            media_art_style: MediaArtStyle::Full,
+            bar_position: BarEdge::Top,
+            bar_style: BarStyle::Frame,
+            bar_show_layout: true,
+            bar_show_capture: true,
+            bar_compact: false,
+            clock_24h: true,
+            clock_show_seconds: false,
+            clock_show_date: true,
+            dock_auto_hide: true,
+            dock_visible: true,
+            dock_show_running: true,
+            dock_icon_size: 24,
+            pinned_apps: None,
+            launcher_cols: 7,
+            launcher_blur_backdrop: true,
+            launcher_close_on_launch: true,
+            wallpaper: None,
+            wallpaper_dir: None,
+            wallpaper_layout: WallpaperLayout::Grid,
+            wallhaven_api_key: None,
+            capture_auto_copy: true,
+            capture_show_review: true,
+            capture_default_audio_internal: true,
+            capture_default_audio_mic: false,
+            capture_screenshots_dir: None,
+            capture_recordings_dir: None,
+            animations: true,
+            anim_speed: 1.0,
+            kitty_sync_theme: true,
+            kitty_font_family: default_kitty_font_family(),
+            kitty_font_size: 12.0,
+            kitty_opacity: 0.90,
+            kitty_padding: 12,
+            kitty_cursor_shape: default_kitty_cursor_shape(),
+            fastfetch_enabled: true,
+            fastfetch_style: default_fastfetch_style(),
+            fastfetch_show_logo: true,
+            lock_show_seconds: false,
+            lock_show_date: true,
+            lock_show_battery: true,
+            lock_show_avatar: true,
+            lock_show_power: true,
+            lock_clock_scale: 1.0,
+            lock_dim_opacity: default_lock_dim_opacity(),
+        }
+    }
+}
+
+impl Settings {
+    pub fn load() -> Self {
+        let Some(path) = config_path() else {
+            return Self::default();
+        };
+        let Ok(text) = fs::read_to_string(path) else {
+            return Self::default();
+        };
+        let mut s: Self = serde_json::from_str(&text).unwrap_or_default();
+        s.sanitize();
+        s
+    }
+
+    pub fn sanitize(&mut self) {
+        self.anim_speed = self.anim_speed.clamp(0.25, 3.0);
+        self.dock_icon_size = self.dock_icon_size.clamp(18, 40);
+        self.launcher_cols = self.launcher_cols.clamp(4, 9);
+        self.kitty_font_size = self.kitty_font_size.clamp(8.0, 24.0);
+        self.kitty_opacity = self.kitty_opacity.clamp(0.4, 1.0);
+        self.lock_clock_scale = self.lock_clock_scale.clamp(0.7, 1.4);
+        self.lock_dim_opacity = self.lock_dim_opacity.clamp(0.15, 0.80);
+        self.kitty_padding = self.kitty_padding.clamp(0, 36);
+        if self.kitty_font_family.trim().is_empty() {
+            self.kitty_font_family = default_kitty_font_family();
+        }
+    }
+
+    pub fn config_file_path() -> Option<PathBuf> {
+        config_path()
+    }
+
+    pub fn avatar_file_path() -> Option<PathBuf> {
+        Some(config_path()?.parent()?.join("avatar.png"))
+    }
+
+    pub fn display_name(&self) -> String {
+        if let Some(name) = self.profile_name.as_deref().map(str::trim) {
+            if !name.is_empty() {
+                return name.to_string();
+            }
+        }
+        std::env::var("USER")
+            .ok()
+            .filter(|u| !u.is_empty())
+            .unwrap_or_else(|| "User".to_string())
+    }
+
+    pub fn save(&self) {
+        let Some(path) = config_path() else {
+            return;
+        };
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        if let Ok(json) = serde_json::to_string_pretty(self) {
+            let _ = fs::write(path, json);
+        }
+    }
+}
+
+fn config_path() -> Option<PathBuf> {
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
+        if !xdg.is_empty() {
+            return Some(PathBuf::from(xdg).join("dawnshell/settings.json"));
+        }
+    }
+    let home = std::env::var("HOME").ok()?;
+    Some(PathBuf::from(home).join(".config/dawnshell/settings.json"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_roundtrip_json() {
+        let s = Settings {
+            theme: ThemeId::NordLight,
+            icon_mode: IconMode::AppDefault,
+            profile_name: Some("Bagus".to_string()),
+            profile_avatar: Some("/home/bagus/.config/dawnshell/avatar.png".to_string()),
+            wifi_card_bg: Some("/home/bagus/Pictures/wifi.png".to_string()),
+            media_art_style: MediaArtStyle::RoundedSpin,
+            bar_position: BarEdge::Bottom,
+            bar_style: BarStyle::Transparent,
+            bar_show_layout: false,
+            bar_show_capture: true,
+            bar_compact: true,
+            clock_24h: false,
+            clock_show_seconds: true,
+            clock_show_date: false,
+            dock_auto_hide: false,
+            dock_visible: true,
+            dock_show_running: false,
+            dock_icon_size: 28,
+            launcher_cols: 6,
+            launcher_blur_backdrop: false,
+            launcher_close_on_launch: false,
+            animations: true,
+            anim_speed: 1.5,
+            kitty_sync_theme: true,
+            kitty_font_family: "FantasqueSansM Nerd Font".to_string(),
+            kitty_font_size: 13.0,
+            kitty_opacity: 0.85,
+            kitty_padding: 14,
+            kitty_cursor_shape: "block".to_string(),
+            fastfetch_enabled: true,
+            fastfetch_style: "detailed".to_string(),
+            fastfetch_show_logo: false,
+            lock_show_seconds: true,
+            lock_show_date: true,
+            lock_show_battery: false,
+            lock_show_avatar: true,
+            lock_show_power: false,
+            lock_clock_scale: 1.15,
+            lock_dim_opacity: 0.55,
+            wallpaper: Some("/home/bagus/Pictures/nord.png".to_string()),
+            wallpaper_dir: Some("/home/bagus/Pictures/Wallpapers".to_string()),
+            wallpaper_layout: WallpaperLayout::Slanted,
+            wallhaven_api_key: None,
+            capture_auto_copy: false,
+            capture_show_review: true,
+            capture_default_audio_internal: false,
+            capture_default_audio_mic: true,
+            capture_screenshots_dir: Some("/home/bagus/Pictures/Shots".to_string()),
+            capture_recordings_dir: Some("/home/bagus/Videos/Recs".to_string()),
+            pinned_apps: Some(vec![PinnedApp {
+                name: "Kitty".to_string(),
+                bin: "kitty".to_string(),
+                app_id: "kitty".to_string(),
+                icon: Some("kitty".to_string()),
+                fallback_glyph: "󰄛".to_string(),
+            }]),
+        };
+        let json = serde_json::to_string(&s).unwrap();
+        let back: Settings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, s);
+    }
+}

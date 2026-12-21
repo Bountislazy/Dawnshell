@@ -1,0 +1,7 @@
+/* Hormati mode reduced motion secara menyeluruh */
+.reduced-motion,
+.reduced-motion * {
+    transition-duration: 0ms;
+    animation-duration: 0ms;
+    animation-iteration-count: 1;
+}

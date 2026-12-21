@@ -1,0 +1,71 @@
+/* Context Menu modular (Dock, Desktop, Wi-Fi, Audio, Kalender) */
+popover.ctx-menu {
+    background: transparent;
+    border: none;
+    padding: 0;
+    box-shadow: none;
+}
+
+popover.ctx-menu > contents {
+    background-image: none;
+    background-color: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 5px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+}
+
+.ctx-list {
+    min-width: 185px;
+}
+
+.ctx-header {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: bold;
+    padding: 3px 8px 4px 8px;
+}
+
+.ctx-sep {
+    background-color: var(--border);
+    min-height: 1px;
+    margin: 3px 4px;
+}
+
+.ctx-item {
+    background-color: transparent;
+    color: var(--text);
+    border: none;
+    border-radius: 6px;
+    padding: 5px 8px;
+    min-height: 24px;
+    font-size: 12px;
+    transition:
+        background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+        color 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.ctx-item:hover {
+    background-color: var(--surface-hover);
+    color: var(--accent);
+}
+
+.ctx-item.danger {
+    color: var(--red);
+}
+
+.ctx-item.danger:hover {
+    background-color: rgba(191, 97, 106, 0.16);
+    color: var(--red);
+}
+
+.ctx-icon {
+    color: inherit;
+    font-size: 13px;
+}
+
+.ctx-label {
+    color: inherit;
+}
+

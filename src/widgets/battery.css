@@ -1,0 +1,171 @@
+.battery {
+    background-color: transparent;
+    color: var(--subtext);
+    border: none;
+    border-radius: 999px;
+    min-height: 26px;
+    min-width: 0;
+    font-size: 12px;
+    font-weight: bold;
+    padding: 2px 10px 2px 8px;
+    transition:
+        background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.battery .battery-label {
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.battery:hover {
+    background-color: var(--surface-hover);
+    color: var(--frost);
+}
+
+.battery.popup-open {
+    background-color: var(--surface-active);
+    color: var(--frost);
+}
+
+.battery.charging {
+    color: var(--green);
+}
+
+@keyframes low-battery-pulse {
+    0% { opacity: 1.0; }
+    50% { opacity: 0.55; }
+    100% { opacity: 1.0; }
+}
+
+.battery.low {
+    color: var(--red);
+    animation: low-battery-pulse 2.2s ease-in-out infinite;
+}
+
+/* Menu Baterai — bersih gaya One UI / Settings (1 aksen, tanpa informasi berulang) */
+.battery-popup {
+    min-width: 288px;
+}
+
+/* 1 Main Card (Hero + Bar dalam satu wadah bersih) */
+.battery-hero {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 14px 16px;
+}
+
+.battery-hero-icon-wrap {
+    background-color: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.battery-hero-icon {
+    color: var(--accent);
+}
+
+.battery-hero-icon.charging {
+    color: var(--accent);
+}
+
+.battery-hero-icon.low {
+    color: var(--red);
+}
+
+.battery-hero-pct {
+    color: var(--text);
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+}
+
+.battery-hero-status {
+    color: var(--subtext);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.battery-hero-eta {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+progressbar.battery-level-bar > trough {
+    background-image: none;
+    background-color: var(--bg);
+    border: none;
+    border-radius: 999px;
+    min-height: 6px;
+}
+
+progressbar.battery-level-bar > trough > progress {
+    background-image: none;
+    background-color: var(--accent);
+    border: none;
+    border-radius: 999px;
+    min-height: 6px;
+}
+
+progressbar.battery-level-bar.low > trough > progress {
+    background-color: var(--red);
+}
+
+/* Mini-Stat Cards kecil di bawah Main Card */
+.battery-stat-card {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px 10px;
+}
+
+.battery-stat-lbl {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.battery-stat-val {
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 700;
+}
+
+.battery-section-lbl {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 2px 0 2px;
+}
+
+.battery-profile-btn {
+    background-color: var(--surface);
+    color: var(--subtext);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 9px 6px;
+    min-height: 44px;
+    transition:
+        background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.battery-profile-btn:hover {
+    background-color: var(--surface-hover);
+    color: var(--text);
+}
+
+.battery-profile-btn.active {
+    background-color: var(--accent);
+    color: var(--on-accent);
+    border-color: var(--accent);
+}
+
+.battery-profile-lbl {
+    font-size: 11px;
+    font-weight: 700;
+}

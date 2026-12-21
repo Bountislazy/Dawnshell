@@ -1,0 +1,539 @@
+/* ============================================================================
+   Control Center (bentuk referensi Monolith, warna 100% mengikuti tema DawnShell)
+   ============================================================================ */
+.cc-scrim {
+    background-color: rgba(16, 20, 27, 0.52);
+    padding: 28px;
+    opacity: 0;
+    transition: opacity 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.cc-scrim.open {
+    opacity: 1;
+}
+
+.cc-card {
+    background-color: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 24px 26px;
+    box-shadow:
+        0 2px 6px rgba(0, 0, 0, 0.14),
+        0 12px 28px rgba(0, 0, 0, 0.20),
+        0 26px 58px rgba(0, 0, 0, 0.22);
+    transform: scale(0.97);
+    transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cc-scrim.open .cc-card {
+    transform: scale(1.0);
+}
+
+/* Efek morph halus saat berpindah tab di Control Center */
+.cc-stack {
+    transform: scale(1.0) translateY(0px);
+    opacity: 1.0;
+    transition:
+        transform 300ms cubic-bezier(0.16, 1, 0.3, 1),
+        opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-stack.tab-morph {
+    transform: scale(0.978) translateY(4px);
+    opacity: 0.78;
+    transition-duration: 0ms;
+}
+
+.cc-head-row {
+    padding-bottom: 6px;
+}
+
+.cc-avatar {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+}
+
+.cc-avatar-icon {
+    color: var(--subtext);
+}
+
+.cc-eyebrow {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 1px;
+}
+
+.cc-greeting {
+    color: var(--text);
+    font-size: 18px;
+    font-weight: bold;
+}
+
+.cc-head-clock {
+    color: var(--text);
+    font-size: 20px;
+    font-weight: bold;
+}
+
+.cc-head-date {
+    color: var(--subtext);
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.cc-date-sub {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.cc-head-sep {
+    background-color: var(--border);
+    margin: 0 2px;
+    opacity: 0.7;
+}
+
+.cc-tabs {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px;
+}
+
+.cc-tab {
+    background-color: transparent;
+    color: var(--subtext);
+    border: none;
+    border-radius: 999px;
+    padding: 6px 14px;
+    min-height: 30px;
+    font-size: 12px;
+    font-weight: bold;
+    transition:
+        background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-tab:hover {
+    background-color: var(--surface-hover);
+    color: var(--text);
+}
+
+.cc-tab.active {
+    background-color: var(--surface-active);
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px rgba(136, 192, 208, 0.25);
+}
+
+/* Grid Tile Asimetris Monolith (`cc.rs`: Hero Wi-Fi 2x2 + compact tiles) */
+.cc-tile {
+    background-color: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    transition:
+        background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-tile.hero {
+    padding: 16px 18px;
+}
+
+.cc-tile.hero.has-bg {
+    padding: 0;
+}
+
+.cc-hero-inner {
+    padding: 0;
+}
+
+.cc-tile.hero.has-bg .cc-hero-inner {
+    padding: 16px 18px;
+}
+
+.cc-tile.hero.has-bg .cc-tile-title,
+.cc-tile.hero.has-bg .cc-tile-sub,
+.cc-tile.hero.has-bg .cc-tile-hint {
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+.cc-light .cc-tile.hero.has-bg .cc-tile-title,
+.cc-light .cc-tile.hero.has-bg .cc-tile-sub,
+.cc-light .cc-tile.hero.has-bg .cc-tile-hint {
+    text-shadow: 0 1px 3px rgba(255, 255, 255, 0.55);
+}
+
+.cc-tile:hover {
+    background-color: var(--surface-hover);
+}
+
+.cc-tile-icon-circle {
+    background-color: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    transition:
+        background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-radius 260ms cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Tema gelap: beri efek glow tipis agar ikon jelas timbul */
+.cc-dark .cc-tile-icon-circle {
+    background-color: var(--bg);
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 0 10px rgba(0, 0, 0, 0.32);
+}
+
+/* Disiplin 1-aksen Serpantinum: semua tile aktif memakai 1 aksen tenang yang selaras tema */
+.cc-dark .cc-tile.active .cc-tile-icon-circle {
+    box-shadow: 0 0 10px rgba(255, 255, 255, 0.08);
+}
+
+.cc-dark .cc-power-btn:hover {
+    box-shadow: 0 0 10px rgba(255, 255, 255, 0.07);
+}
+
+.cc-dark .cc-power-btn.danger {
+    box-shadow: 0 0 10px rgba(191, 97, 106, 0.16);
+}
+
+/* Tema light: beri background round & shadow lembut agar jelas sebagai tombol pilihan */
+.cc-light .cc-tile-icon-circle {
+    background-color: var(--bg);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 999px;
+    box-shadow:
+        0 2px 6px rgba(0, 0, 0, 0.10),
+        0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.cc-light .cc-tile.active .cc-tile-icon-circle {
+    background-color: var(--bg);
+    border-color: var(--accent);
+    box-shadow:
+        0 3px 10px rgba(0, 0, 0, 0.14),
+        0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.cc-light .cc-power-btn {
+    background-color: var(--bg);
+    border-radius: 16px;
+    box-shadow:
+        0 2px 6px rgba(0, 0, 0, 0.09),
+        0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.cc-tile-icon {
+    color: var(--text);
+}
+
+.cc-sig-bar {
+    background-color: var(--muted);
+    opacity: 0.32;
+    border-radius: 999px;
+    transition:
+        background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-tile.active .cc-sig-bar {
+    background-color: var(--accent);
+    opacity: 1.0;
+}
+
+.cc-tile-title {
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: bold;
+}
+
+.cc-tile-title.hero {
+    font-size: 15px;
+}
+
+.cc-tile-sub {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.cc-tile-hint {
+    color: var(--muted);
+    font-size: 10.5px;
+    opacity: 0.78;
+}
+
+.cc-tile.active {
+    background-color: rgba(136, 192, 208, 0.10);
+    border-color: rgba(136, 192, 208, 0.24);
+}
+
+.cc-tile.active:hover {
+    background-color: rgba(136, 192, 208, 0.16);
+}
+
+.cc-tile.active .cc-tile-icon-circle {
+    background-color: var(--surface-active);
+    border-radius: 12px;
+}
+
+.cc-tile.active .cc-tile-icon-circle.hero {
+    border-radius: 15px;
+}
+
+.cc-tile.active .cc-tile-icon {
+    color: var(--accent);
+}
+
+.cc-tile.active .cc-tile-sub {
+    color: var(--accent);
+}
+
+/* Disiplin 1-aksen: hindari warna-warni berlebihan di tile Control Center */
+.cc-tile.tone-mauve.active,
+.cc-tile.tone-yellow.active,
+.cc-tile.tone-green.active,
+.cc-tile.tone-teal.active {
+    background-color: var(--surface-active);
+    border-color: var(--drift-border);
+}
+
+.cc-tile.tone-mauve.active .cc-tile-icon-circle,
+.cc-tile.tone-yellow.active .cc-tile-icon-circle,
+.cc-tile.tone-green.active .cc-tile-icon-circle,
+.cc-tile.tone-teal.active .cc-tile-icon-circle {
+    background-color: var(--bg);
+}
+
+.cc-tile.tone-mauve.active .cc-tile-icon,
+.cc-tile.tone-mauve.active .cc-tile-sub,
+.cc-tile.tone-yellow.active .cc-tile-icon,
+.cc-tile.tone-yellow.active .cc-tile-sub,
+.cc-tile.tone-green.active .cc-tile-icon,
+.cc-tile.tone-green.active .cc-tile-sub,
+.cc-tile.tone-teal.active .cc-tile-icon,
+.cc-tile.tone-teal.active .cc-tile-sub {
+    color: var(--accent);
+}
+
+/* 3 Slider Card (`cc.rs`: Volume, Microphone, Brightness wavy) */
+.cc-sliders {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 14px 18px;
+}
+
+.cc-slider-name {
+    color: var(--subtext);
+    font-size: 12px;
+}
+
+.cc-slider-icon {
+    color: var(--subtext);
+}
+
+.cc-slider-pct {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: bold;
+}
+
+scale.cc-scale {
+    padding: 4px 0;
+}
+
+scale.cc-scale > trough {
+    background-image: none;
+    background-color: var(--bg);
+    border: none;
+    border-radius: 999px;
+    min-height: 5px;
+    box-shadow: none;
+}
+
+scale.cc-scale > trough > highlight {
+    background-image: none;
+    background-color: var(--accent);
+    border: none;
+    border-radius: 999px;
+    min-width: 0;
+    min-height: 5px;
+    margin: 0;
+}
+
+scale.cc-scale > trough > slider {
+    background-image: none;
+    background-color: var(--accent);
+    border: none;
+    border-radius: 999px;
+    min-width: 6px;
+    min-height: 16px;
+    margin: -5px 0;
+    box-shadow: none;
+}
+
+/* Kartu Media Player di kolom kanan (`cc.rs`: Tag + Cover + Vinyl Disc + Transport) */
+.cc-media-card {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 18px 20px;
+}
+
+.cc-media-tag {
+    background-color: transparent;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px 10px;
+    color: var(--subtext);
+}
+
+.cc-media-tag-lbl {
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 0.7px;
+}
+
+.cc-media-art {
+    background-color: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+}
+
+.cc-media-art-icon {
+    color: var(--muted);
+}
+
+.cc-media-title {
+    color: var(--text);
+    font-size: 16px;
+    font-weight: bold;
+}
+
+.cc-media-artist {
+    color: var(--subtext);
+    font-size: 12px;
+}
+
+.cc-media-btn {
+    background-color: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+    transition:
+        background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-media-btn:hover {
+    background-color: var(--surface-hover);
+    color: var(--accent);
+}
+
+.cc-media-play {
+    background-color: var(--surface-active);
+    color: var(--accent);
+    border: 1px solid var(--drift-border);
+    border-radius: 15px;
+    min-width: 50px;
+    min-height: 46px;
+    padding: 0;
+    transition:
+        background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-media-play:hover {
+    background-color: var(--accent);
+    color: var(--on-accent);
+}
+
+/* 5 Tombol Daya di kanan bawah (Lock, Sleep, Log out, Restart, Shut down) */
+.cc-power-btn {
+    background-color: var(--surface);
+    color: var(--subtext);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 8px 6px;
+    transition:
+        background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-power-btn:hover {
+    background-color: var(--surface-hover);
+    color: var(--text);
+}
+
+.cc-power-btn.danger {
+    background-color: rgba(191, 97, 106, 0.16);
+    color: var(--red);
+    border-color: rgba(191, 97, 106, 0.34);
+}
+
+.cc-power-btn.danger:hover {
+    background-color: var(--red);
+    color: var(--on-accent);
+}
+
+.cc-power-lbl {
+    font-size: 10px;
+    font-weight: bold;
+}
+
+/* Tab Monitor & Settings di dalam Control Center */
+.cc-mon-card {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    transition:
+        border-color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-mon-val {
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: bold;
+    transition: color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-mon-big {
+    color: var(--text);
+    font-size: 18px;
+    font-weight: bold;
+}
+
+/* Kartu baterai di tab Monitor (ikon gambar sendiri mengikuti `color`) */
+.cc-mon-bat-icon {
+    color: var(--subtext);
+    margin-right: 2px;
+    transition: color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cc-mon-card.charging .cc-mon-bat-icon,
+.cc-mon-card.charging .cc-mon-val {
+    color: var(--green);
+}
+
+.cc-mon-card.low .cc-mon-bat-icon,
+.cc-mon-card.low .cc-mon-val {
+    color: var(--red);
+}
+
+.cc-mon-card.charging {
+    border-color: var(--green);
+}
+
+.cc-mon-card.low {
+    border-color: var(--red);
+}

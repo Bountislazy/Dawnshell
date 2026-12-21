@@ -1,0 +1,92 @@
+/* Default variabel Nord (ditimpa dinamis oleh theme.rs saat ganti tema) */
+:root {
+    --bg: #242933;
+    --surface: #2e3440;
+    --surface-hover: #3b4252;
+    --surface-active: #354152;
+    --border: #3b4252;
+    --text: #d8dee9;
+    --subtext: #c8d0de;
+    --muted: #8a99ad;
+    --dim: #606c80;
+    --accent: #88c0d0;
+    --accent-hover: #8fbcbb;
+    --on-accent: #242933;
+    --frost: #88c0d0;
+    --blue: #81a1c1;
+    --green: #a3be8c;
+    --yellow: #ebcb8b;
+    --mauve: #b48ead;
+    --red: #bf616a;
+    --teal: #8fbcbb;
+    --drift-bg: rgba(136, 192, 208, 0.14);
+    --drift-border: rgba(136, 192, 208, 0.34);
+    --tile-bg: rgba(163, 190, 140, 0.14);
+    --tile-border: rgba(163, 190, 140, 0.34);
+    --float-bg: rgba(235, 203, 139, 0.14);
+    --float-border: rgba(235, 203, 139, 0.34);
+}
+
+/* Hilangkan focus ring di seluruh shell untuk tampilan bersih dan minimalis */
+*,
+*:focus,
+*:focus-visible,
+*:focus-within {
+    outline: none;
+    outline-width: 0;
+    outline-style: none;
+    outline-offset: 0;
+}
+
+/* Reset penuh agar Adwaita Light tidak menggambar background/gradient putih atau shadow */
+window,
+window.background,
+window.csd,
+window.csd:backdrop {
+    background: transparent;
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+    border-radius: 0;
+    border: none;
+}
+
+button,
+button:hover,
+button:active,
+button:checked,
+button:focus,
+button:focus-visible,
+button:backdrop,
+button:backdrop:hover,
+button:backdrop:active,
+button:backdrop:checked,
+button:disabled {
+    background-image: none;
+    box-shadow: none;
+    text-shadow: none;
+    -gtk-icon-shadow: none;
+    outline: none;
+}
+
+entry,
+passwordentry,
+entry:focus,
+entry:focus-within,
+passwordentry:focus,
+passwordentry:focus-within {
+    background-image: none;
+    background-color: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    box-shadow: none;
+    outline: none;
+    caret-color: var(--accent);
+}
+
+entry:focus-within,
+passwordentry:focus-within {
+    border-color: var(--border);
+}
+

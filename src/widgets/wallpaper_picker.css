@@ -1,0 +1,301 @@
+/* Pemilih Wallpaper bergaya grid Monolith (Mod+W) */
+/* =====================================================================
+ * Pemilih Wallpaper bergaya Serpantinum (`WallpaperPicker.qml`)
+ * ===================================================================== */
+.wallpick-scrim {
+    background-color: rgba(14, 18, 25, 0.56);
+    padding: 36px 28px 28px 28px;
+    opacity: 0;
+    transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wallpick-scrim.slanted-mode {
+    background-color: transparent;
+    padding: 28px 0 24px 0;
+}
+
+.wallpick-scrim.open {
+    opacity: 1;
+}
+
+.wallpick-toolbar-pill {
+    background-color: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 6px 10px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+    opacity: 0;
+    transform: translateY(-44px);
+    transition:
+        opacity 180ms cubic-bezier(0.4, 0, 1, 1),
+        transform 180ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.wallpick-scrim.open .wallpick-toolbar-pill {
+    opacity: 1;
+    transform: translateY(0px);
+    transition:
+        opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.wallpick-stage {
+    background-color: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 16px 18px 18px 18px;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.48);
+    opacity: 0;
+    transform: scale(0.95);
+    transition:
+        opacity 200ms cubic-bezier(0.4, 0, 1, 1),
+        transform 200ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.wallpick-scrim.open .wallpick-stage {
+    opacity: 1;
+    transform: scale(1.0);
+    transition:
+        opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wallpick-stage.slanted-mode {
+    background-color: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    box-shadow: none;
+}
+
+.wallpick-slanted-nav {
+    background-color: rgba(16, 19, 27, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    padding: 4px 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+}
+
+.wallpick-slanted-caption {
+    background-color: transparent;
+    color: var(--text);
+    padding: 2px 10px;
+    font-size: 12.5px;
+    font-weight: bold;
+}
+
+.wallpick-slanted-arrow {
+    background-color: transparent;
+    color: var(--subtext);
+    border: none;
+    border-radius: 999px;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    transition:
+        background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wallpick-slanted-arrow:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+    color: var(--text);
+}
+
+.wallpick-stage-header {
+    padding: 0 4px 8px 4px;
+    border-bottom: 1px solid var(--border);
+}
+
+.wallpick-stage-icon {
+    color: var(--accent);
+}
+
+.wallpick-title {
+    color: var(--text);
+    font-size: 15px;
+    font-weight: bold;
+}
+
+.wallpick-subtitle {
+    color: var(--muted);
+    font-size: 11.5px;
+}
+
+.wallpick-tabs {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 3px;
+}
+
+.wallpick-tab {
+    background-color: transparent;
+    color: var(--subtext);
+    border: none;
+    border-radius: 7px;
+    padding: 4px 12px;
+    min-height: 26px;
+    font-size: 11.5px;
+    font-weight: bold;
+    transition:
+        background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wallpick-tab:hover {
+    color: var(--text);
+}
+
+.wallpick-tab.active {
+    background-color: var(--accent);
+    color: var(--on-accent);
+}
+
+.wallpick-search-box {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 2px 8px;
+    min-height: 28px;
+}
+
+.wallpick-search-icon {
+    color: var(--muted);
+}
+
+entry.wallpick-search-input,
+entry.wallpick-search-input:focus,
+entry.wallpick-search-input:focus-within {
+    background: transparent;
+    background-color: transparent;
+    border: none;
+    color: var(--text);
+    font-size: 12px;
+    padding: 0;
+    min-height: 22px;
+}
+
+.wallpick-mini-close,
+.wallpick-close-btn {
+    background-color: transparent;
+    color: var(--muted);
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 0;
+    transition:
+        background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wallpick-mini-close:hover,
+.wallpick-close-btn:hover {
+    background-color: var(--surface-hover);
+    color: var(--text);
+}
+
+.wallpick-action-btn {
+    background-color: var(--surface);
+    color: var(--subtext);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 4px 10px;
+    min-height: 28px;
+    font-size: 11.5px;
+    font-weight: 600;
+    transition:
+        background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wallpick-action-btn:hover {
+    background-color: var(--surface-hover);
+    color: var(--accent);
+}
+
+.wallpick-action-btn.danger:hover {
+    color: var(--red);
+    border-color: rgba(191, 97, 106, 0.34);
+}
+
+.wallpick-grid {
+    padding: 8px 6px 8px 4px;
+}
+
+.wallpick-item {
+    background-color: var(--surface);
+    color: var(--subtext);
+    border: 2px solid transparent;
+    border-radius: 12px;
+    padding: 6px;
+    transform: scale(1.0);
+    transition:
+        transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wallpick-item:hover {
+    background-color: var(--surface-hover);
+    border-color: var(--muted);
+    color: var(--text);
+    transform: scale(1.028);
+}
+
+.wallpick-item.active {
+    background-color: var(--surface-active);
+    border-color: var(--accent);
+    color: var(--accent);
+    transform: scale(1.045);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
+}
+
+.wallpick-thumb-wrap {
+    border-radius: 8px;
+    background-color: var(--bg);
+}
+
+.wallpick-pic {
+    opacity: 0;
+    transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wallpick-pic.ready {
+    opacity: 1;
+}
+
+.wallpick-dim-veil {
+    background-color: #000000;
+    opacity: 0.28;
+    transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wallpick-item:hover .wallpick-dim-veil,
+.wallpick-item.active .wallpick-dim-veil {
+    opacity: 0;
+}
+
+.wallpick-live-badge {
+    background-color: var(--accent);
+    color: var(--on-accent);
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 9.5px;
+    font-weight: bold;
+}
+
+.wallpick-video-placeholder {
+    color: var(--muted);
+}
+
+.wallpick-name {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 0 2px;
+}
+

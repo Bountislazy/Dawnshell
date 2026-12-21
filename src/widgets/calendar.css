@@ -1,0 +1,101 @@
+/* Menu Kalender (gaya Material You, ringkas & rapi) */
+.calendar-side {
+    padding-right: 16px;
+    border-right: 1px solid var(--border);
+}
+
+.calendar-day-num {
+    color: var(--accent);
+    font-size: 46px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+}
+
+.calendar-weekday {
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.calendar-month-year {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.calendar-today-btn {
+    background-color: var(--surface-active);
+    color: var(--accent);
+    border: 1px solid var(--drift-border);
+    border-radius: 999px;
+    padding: 6px 14px;
+    min-height: 0;
+    font-size: 12px;
+    font-weight: 700;
+    transition:
+        background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+        color 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.calendar-today-btn:hover {
+    background-color: var(--accent);
+    color: var(--on-accent);
+}
+
+.calendar-view {
+    background: transparent;
+    color: var(--text);
+    border: none;
+    font-size: 12.5px;
+}
+
+.calendar-view > header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+    margin-bottom: 6px;
+}
+
+.calendar-view > header > button {
+    background-color: var(--surface);
+    border: 1px solid transparent;
+    color: var(--subtext);
+    border-radius: 999px;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    transition:
+        background-color 160ms cubic-bezier(0.2, 0, 0, 1),
+        color 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.calendar-view > header > button:hover {
+    background-color: var(--surface-hover);
+    color: var(--accent);
+}
+
+.calendar-view > grid > label {
+    border-radius: 999px;
+    padding: 6px 8px;
+    min-height: 0;
+}
+
+.calendar-view > grid > label.day-name {
+    color: var(--muted);
+    font-weight: 700;
+}
+
+.calendar-view > grid > label.other-month {
+    color: var(--dim);
+}
+
+.calendar-view > grid > label.today {
+    background-color: var(--surface);
+    color: var(--accent);
+    font-weight: 800;
+}
+
+.calendar-view > grid > label:selected {
+    background-color: var(--accent);
+    color: var(--on-accent);
+    font-weight: 800;
+}
+

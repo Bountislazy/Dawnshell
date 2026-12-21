@@ -1,0 +1,39 @@
+/* Tombol mode layout Umbriel selaras dengan kapsul workspace */
+.layout-mode-btn {
+    background-color: var(--surface);
+    color: var(--subtext);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0 11px;
+    min-width: 68px;
+    min-height: 26px;
+    font-size: 11px;
+    font-weight: bold;
+    transition:
+        background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.layout-mode-btn:hover {
+    background-color: var(--surface-hover);
+}
+
+.layout-mode-btn.mode-drift {
+    background-color: var(--drift-bg);
+    color: var(--frost);
+    border-color: var(--drift-border);
+}
+
+.layout-mode-btn.mode-tiling {
+    background-color: var(--tile-bg);
+    color: var(--green);
+    border-color: var(--tile-border);
+}
+
+.layout-mode-btn.mode-floating {
+    background-color: var(--float-bg);
+    color: var(--yellow);
+    border-color: var(--float-border);
+}
+

@@ -1,0 +1,689 @@
+mod bar;
+mod capture;
+mod context_menu;
+mod desktop;
+mod dock;
+mod easyeffects;
+mod icons;
+mod ipc;
+mod kitty;
+mod motion;
+mod popup;
+mod settings;
+mod theme;
+mod widgets;
+
+use bar::BarHandle;
+use gtk::prelude::*;
+use gtk::{gio, glib, Application};
+use ipc::{spawn_ipc_listener, IpcEvent};
+use settings::{BarEdge, Settings};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+use widgets::capture_ui::CaptureOverlay;
+use widgets::control_center::ControlCenter;
+use widgets::desktop_widgets::DesktopWidgets;
+use widgets::launcher::AppLauncher;
+use widgets::lockscreen::Lockscreen;
+use widgets::osd::{self, OsdEvent, OsdHandle};
+use widgets::settings::SettingsWindow;
+use widgets::wallpaper_picker::WallpaperPicker;
+
+const APP_ID: &str = "id.dawnshell.Bar";
+
+fn main() {
+    let initial_settings = Settings::load();
+    motion::set_animations_enabled(initial_settings.animations);
+    motion::set_anim_speed(initial_settings.anim_speed);
+    capture::set_custom_dirs(
+        initial_settings.capture_screenshots_dir.as_deref(),
+        initial_settings.capture_recordings_dir.as_deref(),
+    );
+    kitty::apply(&initial_settings);
+    easyeffects::ensure_service_running();
+
+    // `HANDLES_COMMAND_LINE` memungkinkan `dawnshell-ctl wallpaper` (Mod+W),
+    // `dawnshell-ctl launcher` (Mod), `dawnshell-ctl control`, `dawnshell-ctl capture`, dan `settings`.
+    let app = Application::builder()
+        .application_id(APP_ID)
+        .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)
+        .build();
+
+    let init_theme = initial_settings.theme;
+    let init_icon_mode = initial_settings.icon_mode;
+    app.connect_startup(move |_| theme::init(init_theme, init_icon_mode));
+
+    let started = Rc::new(Cell::new(false));
+    let wall_slot: Rc<RefCell<Option<WallpaperPicker>>> = Rc::new(RefCell::new(None));
+    let launcher_slot: Rc<RefCell<Option<AppLauncher>>> = Rc::new(RefCell::new(None));
+    let control_slot: Rc<RefCell<Option<ControlCenter>>> = Rc::new(RefCell::new(None));
+    let capture_slot: Rc<RefCell<Option<CaptureOverlay>>> = Rc::new(RefCell::new(None));
+    let settings_slot: Rc<RefCell<Option<SettingsWindow>>> = Rc::new(RefCell::new(None));
+    let lock_slot: Rc<RefCell<Option<Lockscreen>>> = Rc::new(RefCell::new(None));
+    let widgets_slot: Rc<RefCell<Option<DesktopWidgets>>> = Rc::new(RefCell::new(None));
+    let osd_slot: Rc<RefCell<Option<OsdHandle>>> = Rc::new(RefCell::new(None));
+    let bar_global: Rc<RefCell<Option<BarHandle>>> = Rc::new(RefCell::new(None));
+
+    let started_cmd = started.clone();
+    let wall_cmd = wall_slot.clone();
+    let launcher_cmd = launcher_slot.clone();
+    let control_cmd = control_slot.clone();
+    let capture_cmd = capture_slot.clone();
+    let settings_cmd = settings_slot.clone();
+    let lock_cmd = lock_slot.clone();
+    let widgets_cmd = widgets_slot.clone();
+    let osd_cmd = osd_slot.clone();
+    let bar_cmd = bar_global.clone();
+    app.connect_command_line(move |app, cmd| {
+        let args: Vec<String> = cmd
+            .arguments()
+            .iter()
+            .skip(1)
+            .map(|a| a.to_string_lossy().to_string())
+            .collect();
+
+        let want_wallpaper = args.iter().any(|s| s == "wallpaper" || s == "--wallpaper");
+        let want_launcher = args.iter().any(|s| s == "launcher" || s == "--launcher");
+        let want_control = args.iter().any(|s| s == "control" || s == "--control");
+        let want_capture = args.iter().any(|s| s == "capture" || s == "--capture");
+        let want_settings = args.iter().any(|s| s == "settings" || s == "--settings");
+        let want_lock = args.iter().any(|s| s == "lock" || s == "--lock");
+        let want_music = args.iter().any(|s| s == "music" || s == "--music");
+        let want_widgets = args.iter().any(|s| s == "widgets" || s == "--widgets");
+
+        if !started_cmd.replace(true) {
+            let shared_settings = Rc::new(RefCell::new(initial_settings.clone()));
+            let bar_slot: Rc<RefCell<Option<BarHandle>>> = Rc::new(RefCell::new(None));
+
+            let open_settings_any = {
+                let set = settings_cmd.clone();
+                let wall = wall_cmd.clone();
+                let launch = launcher_cmd.clone();
+                let cc = control_cmd.clone();
+                let cap = capture_cmd.clone();
+                move || {
+                    if let Some(w) = wall.borrow().as_ref() {
+                        w.close();
+                    }
+                    if let Some(l) = launch.borrow().as_ref() {
+                        l.close();
+                    }
+                    if let Some(c) = cc.borrow().as_ref() {
+                        c.close();
+                    }
+                    if let Some(k) = cap.borrow().as_ref() {
+                        k.close();
+                    }
+                    if let Some(sw) = set.borrow().as_ref() {
+                        sw.open(None);
+                    }
+                }
+            };
+            let open_settings_desktop = open_settings_any.clone();
+            let open_settings_dock = open_settings_any.clone();
+            let open_settings_cc = open_settings_any;
+
+            let open_control_desktop = {
+                let slot = control_cmd.clone();
+                let set = settings_cmd.clone();
+                move || {
+                    if let Some(sw) = set.borrow().as_ref() {
+                        sw.close();
+                    }
+                    if let Some(cc) = slot.borrow().as_ref() {
+                        cc.toggle();
+                    }
+                }
+            };
+            let open_wall_desktop = {
+                let slot = wall_cmd.clone();
+                let set = settings_cmd.clone();
+                move || {
+                    if let Some(sw) = set.borrow().as_ref() {
+                        sw.close();
+                    }
+                    if let Some(picker) = slot.borrow().as_ref() {
+                        picker.toggle();
+                    }
+                }
+            };
+            let open_wall_cc = {
+                let slot = wall_cmd.clone();
+                let set = settings_cmd.clone();
+                move || {
+                    if let Some(sw) = set.borrow().as_ref() {
+                        sw.close();
+                    }
+                    if let Some(picker) = slot.borrow().as_ref() {
+                        picker.open();
+                    }
+                }
+            };
+            let open_launcher_dock = {
+                let slot = launcher_cmd.clone();
+                let set = settings_cmd.clone();
+                move || {
+                    if let Some(sw) = set.borrow().as_ref() {
+                        sw.close();
+                    }
+                    if let Some(launcher) = slot.borrow().as_ref() {
+                        launcher.toggle();
+                    }
+                }
+            };
+            let open_launcher_desktop = open_launcher_dock.clone();
+            let open_launcher_settings = open_launcher_dock.clone();
+            let open_wall_settings = open_wall_cc.clone();
+
+            let open_capture_any = {
+                let cap = capture_cmd.clone();
+                let wall = wall_cmd.clone();
+                let launch = launcher_cmd.clone();
+                let cc = control_cmd.clone();
+                let set = settings_cmd.clone();
+                move || {
+                    if let Some(w) = wall.borrow().as_ref() {
+                        w.close();
+                    }
+                    if let Some(l) = launch.borrow().as_ref() {
+                        l.close();
+                    }
+                    if let Some(c) = cc.borrow().as_ref() {
+                        c.close();
+                    }
+                    if let Some(sw) = set.borrow().as_ref() {
+                        sw.close();
+                    }
+                    if let Some(k) = cap.borrow().as_ref() {
+                        k.toggle();
+                    }
+                }
+            };
+            let open_capture_desktop = open_capture_any.clone();
+            let open_capture_cc = open_capture_any.clone();
+            let open_capture_settings = open_capture_any.clone();
+            let open_capture_bar = open_capture_any;
+
+            let stop_recording_bar = {
+                let cap = capture_cmd.clone();
+                move || {
+                    if let Some(k) = cap.borrow().as_ref() {
+                        k.stop_recording();
+                    }
+                }
+            };
+
+            let toggle_control_bar = {
+                let slot = control_cmd.clone();
+                let wall = wall_cmd.clone();
+                let launch = launcher_cmd.clone();
+                let cap = capture_cmd.clone();
+                let set = settings_cmd.clone();
+                move || {
+                    if let Some(w) = wall.borrow().as_ref() {
+                        w.close();
+                    }
+                    if let Some(l) = launch.borrow().as_ref() {
+                        l.close();
+                    }
+                    if let Some(k) = cap.borrow().as_ref() {
+                        k.close();
+                    }
+                    if let Some(sw) = set.borrow().as_ref() {
+                        sw.close();
+                    }
+                    if let Some(cc) = slot.borrow().as_ref() {
+                        cc.toggle();
+                    }
+                }
+            };
+
+            let desktop_handle = desktop::build_desktop(
+                app,
+                shared_settings.clone(),
+                open_control_desktop,
+                open_settings_desktop,
+                open_wall_desktop,
+                open_launcher_desktop,
+                open_capture_desktop,
+            );
+            let desktop_clear = desktop_handle.clone();
+            let desktop_apply = desktop_handle.clone();
+            let picker = WallpaperPicker::new(app, desktop_handle, shared_settings.clone());
+            *wall_cmd.borrow_mut() = Some(picker.clone());
+
+            let dock_handle = dock::build_dock(
+                app,
+                shared_settings.clone(),
+                open_settings_dock,
+                open_launcher_dock,
+            );
+            let launcher = AppLauncher::new(app, dock_handle.clone(), shared_settings.clone());
+            *launcher_cmd.borrow_mut() = Some(launcher.clone());
+
+            let bar_rec = bar_slot.clone();
+            let capture_overlay =
+                CaptureOverlay::new(app, shared_settings.clone(), move |recording| {
+                    if let Some(bar) = bar_rec.borrow().as_ref() {
+                        bar.set_recording(recording);
+                    }
+                });
+            *capture_cmd.borrow_mut() = Some(capture_overlay);
+
+            let control_center = ControlCenter::new(
+                app,
+                shared_settings.clone(),
+                open_wall_cc,
+                open_capture_cc,
+                open_settings_cc,
+            );
+            *control_cmd.borrow_mut() = Some(control_center);
+
+            let lockscreen = Lockscreen::new(app, shared_settings.clone());
+            *lock_cmd.borrow_mut() = Some(lockscreen);
+
+            let desktop_widgets = DesktopWidgets::new(app, shared_settings.clone());
+            *widgets_cmd.borrow_mut() = Some(desktop_widgets);
+
+            let bar_apply = bar_slot.clone();
+            let dock_apply = dock_handle.clone();
+            let launcher_apply = launcher.clone();
+            let picker_apply = picker;
+            let cc_apply = control_cmd.clone();
+            let set_apply = settings_cmd.clone();
+            let lock_apply = lock_cmd.clone();
+            let widgets_apply = widgets_cmd.clone();
+            let osd_handle = OsdHandle::new(app, &shared_settings.borrow());
+            *osd_cmd.borrow_mut() = Some(osd_handle);
+            let osd_apply = osd_cmd.clone();
+            let last_settings = Rc::new(RefCell::new(shared_settings.borrow().clone()));
+            let kitty_debounce_gen = Rc::new(Cell::new(0u64));
+
+            let settings_window = SettingsWindow::new(
+                app,
+                shared_settings.clone(),
+                dock_handle.clone(),
+                move |next| {
+                    if theme::current_id() != next.theme {
+                        theme::apply(next.theme);
+                    }
+                    if theme::current_icon_mode() != next.icon_mode {
+                        theme::apply_icon_mode(next.icon_mode);
+                    }
+                    motion::set_animations_enabled(next.animations);
+                    motion::set_anim_speed(next.anim_speed);
+                    capture::set_custom_dirs(
+                        next.capture_screenshots_dir.as_deref(),
+                        next.capture_recordings_dir.as_deref(),
+                    );
+                    // Debounce 180ms agar geseran slider tidak menulis config & pkill Kitty berulang kali
+                    let k_gen = kitty_debounce_gen.get().wrapping_add(1);
+                    kitty_debounce_gen.set(k_gen);
+                    let k_ref = kitty_debounce_gen.clone();
+                    let k_snap = next.clone();
+                    glib::timeout_add_local_once(Duration::from_millis(180), move || {
+                        if k_ref.get() == k_gen {
+                            kitty::apply(&k_snap);
+                        }
+                    });
+
+                    let reduced = motion::reduced_motion();
+                    if let Some(bar) = bar_apply.borrow().as_ref() {
+                        bar.set_reduced_motion(reduced);
+                        bar.apply_settings(next);
+                    }
+                    dock_apply.set_reduced_motion(reduced);
+                    dock_apply.apply_settings(next);
+                    dock_apply.refresh_icons();
+                    launcher_apply.set_reduced_motion(reduced);
+                    picker_apply.set_reduced_motion(reduced);
+                    if let Some(cc) = cc_apply.borrow().as_ref() {
+                        cc.set_reduced_motion(reduced);
+                        cc.apply_settings(next);
+                    }
+                    if let Some(sw) = set_apply.borrow().as_ref() {
+                        sw.set_reduced_motion(reduced);
+                    }
+                    if let Some(lk) = lock_apply.borrow().as_ref() {
+                        lk.apply_settings();
+                    }
+                    if let Some(dw) = widgets_apply.borrow().as_ref() {
+                        dw.refresh_theme_and_avatar();
+                    }
+                    if let Some(osd) = osd_apply.borrow().as_ref() {
+                        osd.apply_settings(next);
+                        let diff = {
+                            let mut prev = last_settings.borrow_mut();
+                            let msg = describe_settings_diff(&prev, next);
+                            *prev = next.clone();
+                            msg
+                        };
+                        if let Some((title, body)) = diff {
+                            if prev_wall_changed(&title) {
+                                desktop_apply
+                                    .set_wallpaper(next.wallpaper.as_deref().map(std::path::PathBuf::from));
+                            }
+                            osd.show(OsdEvent::Notification {
+                                title: title.to_string(),
+                                body,
+                            });
+                        }
+                    }
+                },
+                open_wall_settings,
+                move || desktop_clear.set_wallpaper(None),
+                open_launcher_settings,
+                open_capture_settings,
+            );
+            *settings_cmd.borrow_mut() = Some(settings_window);
+
+            let bar_handle = bar::build_bar(
+                app,
+                &shared_settings.borrow(),
+                toggle_control_bar,
+                open_capture_bar,
+                stop_recording_bar,
+            );
+            *bar_slot.borrow_mut() = Some(bar_handle.clone());
+            *bar_cmd.borrow_mut() = Some(bar_handle.clone());
+
+            // Satu koneksi IPC Umbriel terpusat untuk Bar, Dock, dan penjaga batas bar floating
+            let rx = spawn_ipc_listener();
+            glib::timeout_add_local(Duration::from_millis(100), move || {
+                while let Ok(event) = rx.try_recv() {
+                    match event {
+                        IpcEvent::Workspaces(ws_list) => bar_handle.update_workspaces(&ws_list),
+                        IpcEvent::Windows(win_list) => {
+                            if bar_handle.position() == BarEdge::Top {
+                                ipc::clamp_floating_below_bar(&win_list, bar_handle.bar_height());
+                            }
+                            dock_handle.update_windows(&win_list);
+                        }
+                    }
+                }
+                glib::ControlFlow::Continue
+            });
+        }
+
+        if want_wallpaper {
+            if let Some(launcher) = launcher_cmd.borrow().as_ref() {
+                launcher.close();
+            }
+            if let Some(cc) = control_cmd.borrow().as_ref() {
+                cc.close();
+            }
+            if let Some(cap) = capture_cmd.borrow().as_ref() {
+                cap.close();
+            }
+            if let Some(sw) = settings_cmd.borrow().as_ref() {
+                sw.close();
+            }
+            if let Some(picker) = wall_cmd.borrow().as_ref() {
+                picker.toggle();
+            }
+        } else if want_launcher {
+            if let Some(picker) = wall_cmd.borrow().as_ref() {
+                picker.close();
+            }
+            if let Some(cc) = control_cmd.borrow().as_ref() {
+                cc.close();
+            }
+            if let Some(cap) = capture_cmd.borrow().as_ref() {
+                cap.close();
+            }
+            if let Some(sw) = settings_cmd.borrow().as_ref() {
+                sw.close();
+            }
+            if let Some(launcher) = launcher_cmd.borrow().as_ref() {
+                launcher.toggle();
+            }
+        } else if want_control {
+            if let Some(picker) = wall_cmd.borrow().as_ref() {
+                picker.close();
+            }
+            if let Some(launcher) = launcher_cmd.borrow().as_ref() {
+                launcher.close();
+            }
+            if let Some(cap) = capture_cmd.borrow().as_ref() {
+                cap.close();
+            }
+            if let Some(sw) = settings_cmd.borrow().as_ref() {
+                sw.close();
+            }
+            if let Some(cc) = control_cmd.borrow().as_ref() {
+                cc.toggle();
+            }
+        } else if want_capture {
+            if let Some(picker) = wall_cmd.borrow().as_ref() {
+                picker.close();
+            }
+            if let Some(launcher) = launcher_cmd.borrow().as_ref() {
+                launcher.close();
+            }
+            if let Some(cc) = control_cmd.borrow().as_ref() {
+                cc.close();
+            }
+            if let Some(sw) = settings_cmd.borrow().as_ref() {
+                sw.close();
+            }
+            if let Some(cap) = capture_cmd.borrow().as_ref() {
+                cap.toggle();
+            }
+        } else if want_settings {
+            if let Some(picker) = wall_cmd.borrow().as_ref() {
+                picker.close();
+            }
+            if let Some(launcher) = launcher_cmd.borrow().as_ref() {
+                launcher.close();
+            }
+            if let Some(cc) = control_cmd.borrow().as_ref() {
+                cc.close();
+            }
+            if let Some(cap) = capture_cmd.borrow().as_ref() {
+                cap.close();
+            }
+            if let Some(sw) = settings_cmd.borrow().as_ref() {
+                sw.toggle();
+            }
+        } else if want_lock {
+            if let Some(picker) = wall_cmd.borrow().as_ref() {
+                picker.close();
+            }
+            if let Some(launcher) = launcher_cmd.borrow().as_ref() {
+                launcher.close();
+            }
+            if let Some(cc) = control_cmd.borrow().as_ref() {
+                cc.close();
+            }
+            if let Some(cap) = capture_cmd.borrow().as_ref() {
+                cap.close();
+            }
+            if let Some(sw) = settings_cmd.borrow().as_ref() {
+                sw.close();
+            }
+            if let Some(lk) = lock_cmd.borrow().as_ref() {
+                lk.lock();
+            }
+        } else if want_music {
+            if let Some(picker) = wall_cmd.borrow().as_ref() {
+                picker.close();
+            }
+            if let Some(launcher) = launcher_cmd.borrow().as_ref() {
+                launcher.close();
+            }
+            if let Some(cc) = control_cmd.borrow().as_ref() {
+                cc.close();
+            }
+            if let Some(cap) = capture_cmd.borrow().as_ref() {
+                cap.close();
+            }
+            if let Some(sw) = settings_cmd.borrow().as_ref() {
+                sw.close();
+            }
+            if let Some(bar) = bar_cmd.borrow().as_ref() {
+                bar.toggle_music();
+            }
+        } else if want_widgets {
+            if let Some(dw) = widgets_cmd.borrow().as_ref() {
+                if args.iter().any(|s| s == "reset") {
+                    dw.reset_default();
+                } else if args.iter().any(|s| s == "toggle-visible") {
+                    dw.set_enabled(!dw.is_enabled());
+                } else {
+                    dw.toggle_edit_mode();
+                }
+            }
+        } else if let Some(osd_ev) = osd::handle_cli_args(&args) {
+            if let Some(osd) = osd_cmd.borrow().as_ref() {
+                osd.show(osd_ev);
+            }
+        }
+
+        glib::ExitCode::SUCCESS.into()
+    });
+
+    app.run();
+}
+
+fn prev_wall_changed(title: &str) -> bool {
+    title == "Wallpaper Diterapkan"
+}
+
+fn describe_settings_diff(prev: &Settings, next: &Settings) -> Option<(&'static str, String)> {
+    let on_off = |b: bool| if b { "Aktif" } else { "Nonaktif" };
+
+    if prev.theme != next.theme {
+        return Some(("Tema Diterapkan", format!("Palet warna: {}", next.theme.label())));
+    }
+    if prev.icon_mode != next.icon_mode {
+        return Some(("Ikon Diterapkan", format!("Gaya ikon: {}", next.icon_mode.label())));
+    }
+    if prev.wifi_card_bg != next.wifi_card_bg {
+        let msg = if next.wifi_card_bg.is_some() {
+            "Gambar background kartu Wi-Fi diperbarui"
+        } else {
+            "Background kartu Wi-Fi dikembalikan ke default"
+        };
+        return Some(("Kartu Wi-Fi Diterapkan", msg.to_string()));
+    }
+    if prev.media_art_style != next.media_art_style {
+        return Some((
+            "Album Art Diterapkan",
+            format!("Gaya: {}", next.media_art_style.label()),
+        ));
+    }
+    if prev.profile_avatar != next.profile_avatar {
+        return Some((
+            "Profil Diterapkan",
+            if next.profile_avatar.is_some() {
+                "Foto profil berhasil diperbarui".to_string()
+            } else {
+                "Foto profil dihapus".to_string()
+            },
+        ));
+    }
+    if prev.profile_name != next.profile_name {
+        return Some(("Profil Diterapkan", format!("Nama: {}", next.display_name())));
+    }
+    if prev.bar_style != next.bar_style {
+        return Some(("Status Bar Diterapkan", format!("Gaya: {}", next.bar_style.label())));
+    }
+    if prev.bar_position != next.bar_position {
+        return Some(("Status Bar Diterapkan", format!("Posisi: {}", next.bar_position.label())));
+    }
+    if prev.bar_compact != next.bar_compact {
+        return Some(("Status Bar Diterapkan", format!("Mode kompak: {}", on_off(next.bar_compact))));
+    }
+    if prev.bar_show_layout != next.bar_show_layout {
+        return Some(("Status Bar Diterapkan", format!("Tombol layout: {}", on_off(next.bar_show_layout))));
+    }
+    if prev.bar_show_capture != next.bar_show_capture {
+        return Some(("Status Bar Diterapkan", format!("Tombol capture: {}", on_off(next.bar_show_capture))));
+    }
+    if prev.clock_24h != next.clock_24h {
+        return Some(("Jam Diterapkan", format!("Format: {}", if next.clock_24h { "24 Jam" } else { "12 Jam" })));
+    }
+    if prev.clock_show_seconds != next.clock_show_seconds {
+        return Some(("Jam Diterapkan", format!("Detik: {}", on_off(next.clock_show_seconds))));
+    }
+    if prev.clock_show_date != next.clock_show_date {
+        return Some(("Jam Diterapkan", format!("Tanggal: {}", on_off(next.clock_show_date))));
+    }
+    if prev.dock_auto_hide != next.dock_auto_hide {
+        return Some(("Dock Diterapkan", format!("Auto-hide: {}", on_off(next.dock_auto_hide))));
+    }
+    if prev.dock_visible != next.dock_visible {
+        return Some(("Dock Diterapkan", format!("Visibilitas: {}", on_off(next.dock_visible))));
+    }
+    if prev.dock_show_running != next.dock_show_running {
+        return Some(("Dock Diterapkan", format!("App berjalan: {}", on_off(next.dock_show_running))));
+    }
+    if prev.dock_icon_size != next.dock_icon_size {
+        return Some(("Dock Diterapkan", format!("Ukuran ikon: {} px", next.dock_icon_size)));
+    }
+    if prev.launcher_cols != next.launcher_cols {
+        return Some(("Launcher Diterapkan", format!("Kolom grid: {}", next.launcher_cols)));
+    }
+    if prev.launcher_blur_backdrop != next.launcher_blur_backdrop {
+        return Some(("Launcher Diterapkan", format!("Blur latar: {}", on_off(next.launcher_blur_backdrop))));
+    }
+    if prev.launcher_close_on_launch != next.launcher_close_on_launch {
+        return Some(("Launcher Diterapkan", format!("Tutup saat launch: {}", on_off(next.launcher_close_on_launch))));
+    }
+    if prev.kitty_sync_theme != next.kitty_sync_theme {
+        return Some(("Kitty Diterapkan", format!("Sinkron tema: {}", on_off(next.kitty_sync_theme))));
+    }
+    if prev.kitty_font_family != next.kitty_font_family {
+        return Some(("Kitty Diterapkan", format!("Font: {}", next.kitty_font_family)));
+    }
+    if (prev.kitty_font_size - next.kitty_font_size).abs() > 0.01 {
+        return Some(("Kitty Diterapkan", format!("Ukuran font: {:.1} pt", next.kitty_font_size)));
+    }
+    if (prev.kitty_opacity - next.kitty_opacity).abs() > 0.005 {
+        return Some(("Kitty Diterapkan", format!("Transparansi: {}%", (next.kitty_opacity * 100.0).round() as i32)));
+    }
+    if prev.kitty_padding != next.kitty_padding {
+        return Some(("Kitty Diterapkan", format!("Padding: {} px", next.kitty_padding)));
+    }
+    if prev.kitty_cursor_shape != next.kitty_cursor_shape {
+        return Some(("Kitty Diterapkan", format!("Kursor: {}", next.kitty_cursor_shape)));
+    }
+    if prev.fastfetch_enabled != next.fastfetch_enabled {
+        return Some(("Fastfetch Diterapkan", format!("Kelola config: {}", on_off(next.fastfetch_enabled))));
+    }
+    if prev.fastfetch_style != next.fastfetch_style {
+        return Some(("Fastfetch Diterapkan", format!("Gaya: {}", next.fastfetch_style)));
+    }
+    if prev.fastfetch_show_logo != next.fastfetch_show_logo {
+        return Some(("Fastfetch Diterapkan", format!("Logo ASCII: {}", on_off(next.fastfetch_show_logo))));
+    }
+    if prev.animations != next.animations {
+        return Some(("Animasi Diterapkan", format!("Animasi UI: {}", on_off(next.animations))));
+    }
+    if (prev.anim_speed - next.anim_speed).abs() > 0.01 {
+        return Some(("Animasi Diterapkan", format!("Kecepatan: {:.2}x", next.anim_speed)));
+    }
+    if prev.capture_auto_copy != next.capture_auto_copy
+        || prev.capture_show_review != next.capture_show_review
+        || prev.capture_default_audio_internal != next.capture_default_audio_internal
+        || prev.capture_default_audio_mic != next.capture_default_audio_mic
+        || prev.capture_screenshots_dir != next.capture_screenshots_dir
+        || prev.capture_recordings_dir != next.capture_recordings_dir
+    {
+        return Some(("Capture Diterapkan", "Pengaturan screenshot & rekam diperbarui".to_string()));
+    }
+    if prev.wallpaper != next.wallpaper {
+        return Some(("Wallpaper Diterapkan", "Wallpaper baru langsung aktif".to_string()));
+    }
+    if prev.wallpaper_dir != next.wallpaper_dir {
+        return Some(("Folder Wallpaper", "Folder koleksi wallpaper diperbarui".to_string()));
+    }
+    if prev.wallpaper_layout != next.wallpaper_layout {
+        return Some(("Layout Wallpaper", format!("Layout: {}", next.wallpaper_layout.label())));
+    }
+    if prev != next {
+        return Some(("Pengaturan Diterapkan", "Perubahan disimpan & langsung aktif".to_string()));
+    }
+    None
+}

@@ -1,0 +1,194 @@
+/* Desktop Widgets & Redactor native Rust bergaya Serpantinum (`Widget.qml` + `WidgetRedactor.qml`) */
+
+window.dw-window {
+    background-color: transparent;
+}
+
+.dw-canvas {
+    background-color: transparent;
+    transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dw-canvas.editing {
+    background-color: rgba(8, 11, 18, 0.32);
+}
+
+/* Container tiap widget */
+.dw-item {
+    border: 1.5px solid transparent;
+    border-radius: 18px;
+    padding: 4px;
+    transition:
+        border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+        background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dw-canvas.editing .dw-item:hover {
+    border-color: rgba(255, 255, 255, 0.32);
+    background-color: rgba(255, 255, 255, 0.04);
+}
+
+.dw-canvas.editing .dw-item.selected {
+    border-color: var(--accent);
+    background-color: rgba(255, 255, 255, 0.06);
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25);
+}
+
+/* Skala widget responsif lewat CSS transform (GPU-accelerated, tajam & bebas flicker) */
+.dw-scale-0 { transform: scale(0.75); transform-origin: top left; }
+.dw-scale-1 { transform: scale(0.88); transform-origin: top left; }
+.dw-scale-2 { transform: scale(1.0);  transform-origin: top left; }
+.dw-scale-3 { transform: scale(1.15); transform-origin: top left; }
+.dw-scale-4 { transform: scale(1.30); transform-origin: top left; }
+.dw-scale-5 { transform: scale(1.45); transform-origin: top left; }
+
+/* Kartu frosted glass umum (1-aksen tenang selaras Settings) */
+.dw-card {
+    background-color: rgba(20, 24, 34, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    padding: 14px 18px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+}
+
+.dw-title {
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+}
+
+.dw-value {
+    color: var(--text);
+    font-size: 20px;
+    font-weight: 800;
+}
+
+.dw-sub {
+    color: var(--subtext);
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+/* Clock faces */
+.dw-clock-time {
+    color: rgba(248, 250, 252, 0.96);
+    font-size: 64px;
+    font-weight: 800;
+    letter-spacing: -2px;
+    text-shadow: 0 6px 26px rgba(0, 0, 0, 0.46);
+}
+
+.dw-clock-date {
+    color: rgba(226, 232, 240, 0.90);
+    font-size: 15px;
+    font-weight: 600;
+    text-shadow: 0 3px 14px rgba(0, 0, 0, 0.42);
+}
+
+.dw-clock-stack-h {
+    color: rgba(248, 250, 252, 0.96);
+    font-size: 56px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    text-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+}
+
+.dw-clock-stack-m {
+    color: var(--accent);
+    font-size: 56px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    text-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+}
+
+.dw-clock-card-time {
+    color: var(--text);
+    font-size: 38px;
+    font-weight: 800;
+    letter-spacing: -1px;
+}
+
+/* Progress bar tipis untuk Battery & Usage */
+progressbar.dw-bar > trough {
+    background-image: none;
+    background-color: var(--bg);
+    border: none;
+    border-radius: 999px;
+    min-height: 6px;
+}
+
+progressbar.dw-bar > trough > progress {
+    background-image: none;
+    background-color: var(--accent);
+    border: none;
+    border-radius: 999px;
+    min-height: 6px;
+}
+
+progressbar.dw-bar.low > trough > progress {
+    background-color: var(--red);
+}
+
+/* Calendar face */
+.dw-cal-day {
+    color: var(--accent);
+    font-size: 34px;
+    font-weight: 800;
+}
+
+/* Notes widget */
+textview.dw-note-text,
+textview.dw-note-text text {
+    background: transparent;
+    background-color: transparent;
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+/* Toolbar Redactor mengambang di atas */
+.dw-toolbar {
+    background-color: rgba(20, 24, 34, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
+    padding: 6px 10px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.46);
+}
+
+.dw-tool-btn {
+    background-color: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px 12px;
+    min-height: 30px;
+    font-size: 12px;
+    font-weight: 700;
+    transition:
+        background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dw-tool-btn:hover {
+    background-color: var(--surface-hover);
+}
+
+.dw-tool-btn.primary {
+    background-color: var(--accent);
+    color: var(--on-accent);
+    border-color: var(--accent);
+}
+
+.dw-tool-btn.danger:hover {
+    color: var(--red);
+    border-color: var(--red);
+}
+
+.dw-add-menu {
+    background-color: rgba(20, 24, 34, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
+    padding: 8px;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.50);
+}
