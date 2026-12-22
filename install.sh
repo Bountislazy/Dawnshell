@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# DawnShell Automated Installer (Arch / CachyOS + Umbriel Wayland)
+# DawnShell Automated Installer (Arch / CachyOS & Void Linux + Umbriel Wayland)
 # ==============================================================================
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,40 +16,138 @@ ok()    { printf "\033[1;32m[OK]\033[0m %s\n" "$1"; }
 warn()  { printf "\033[1;33m[WARN]\033[0m %s\n" "$1"; }
 fail()  { printf "\033[1;31m[ERROR]\033[0m %s\n" "$1"; exit 1; }
 
-# 1. Install system dependencies (Arch / CachyOS)
+# Detect distro package manager
+PKG_MGR="unknown"
 if command -v pacman >/dev/null 2>&1; then
-    info "Installing required packages via pacman..."
+    PKG_MGR="pacman"
+elif command -v xbps-install >/dev/null 2>&1; then
+    PKG_MGR="xbps"
+fi
+
+# 0. Interactive terminal choice (override with TERM_CHOICE=kitty|alacritty|foot|wezterm|skip)
+SELECTED_TERM="${TERM_CHOICE:-}"
+if [ -z "$SELECTED_TERM" ]; then
+    if [ -t 0 ]; then
+        echo ""
+        info "Pilih terminal yang ingin diinstal:"
+        echo "  1) kitty (direkomendasikan — sinkron tema otomatis)"
+        echo "  2) alacritty"
+        echo "  3) foot"
+        echo "  4) wezterm"
+        echo "  5) Lewati (jangan instal terminal)"
+        read -rp "Pilihan [1-5, default 1]: " term_ans
+        case "${term_ans:-1}" in
+            1|kitty)     SELECTED_TERM="kitty" ;;
+            2|alacritty) SELECTED_TERM="alacritty" ;;
+            3|foot)      SELECTED_TERM="foot" ;;
+            4|wezterm)   SELECTED_TERM="wezterm" ;;
+            5|skip)      SELECTED_TERM="skip" ;;
+            *)           SELECTED_TERM="kitty" ;;
+        esac
+    else
+        SELECTED_TERM="kitty"
+    fi
+fi
+info "Terminal dipilih: $SELECTED_TERM"
+
+# 1. Install system dependencies
+if [ "$PKG_MGR" = "pacman" ]; then
+    info "Installing required packages via pacman (Arch / CachyOS)..."
     sudo pacman -S --needed --noconfirm \
         git base-devel pkgconf rust \
         gtk4 gtk4-layer-shell \
         ffmpeg grim slurp wl-clipboard \
         wireplumber networkmanager bluez-utils power-profiles-daemon \
         wlsunset rclone || warn "Some optional packages could not be installed; continuing..."
+
+    if [ "$SELECTED_TERM" != "skip" ]; then
+        info "Installing terminal '$SELECTED_TERM' via pacman..."
+        sudo pacman -S --needed --noconfirm "$SELECTED_TERM" || warn "Could not install terminal '$SELECTED_TERM'."
+    fi
+elif [ "$PKG_MGR" = "xbps" ]; then
+    info "Syncing XBPS repositories & installing required packages (Void Linux)..."
+    sudo xbps-install -Sy \
+        git base-devel pkg-config rust cargo \
+        gtk4-devel gtk4-layer-shell-devel \
+        ffmpeg grim slurp wl-clipboard \
+        wireplumber NetworkManager bluez power-profiles-daemon \
+        wlsunset rclone elogind \
+        gst-plugins-good1 gst-libav || warn "Some optional XBPS packages could not be installed; continuing..."
+
+    if [ "$SELECTED_TERM" != "skip" ]; then
+        info "Installing terminal '$SELECTED_TERM' via xbps-install..."
+        sudo xbps-install -y "$SELECTED_TERM" || warn "Could not install terminal '$SELECTED_TERM' via XBPS."
+    fi
+
+    info "Catatan Void Linux (runit): pastikan service berikut aktif jika diperlukan:"
+    echo "    sudo ln -s /etc/sv/dbus /var/service/"
+    echo "    sudo ln -s /etc/sv/NetworkManager /var/service/"
+    echo "    sudo ln -s /etc/sv/bluetoothd /var/service/"
+    echo "    sudo ln -s /etc/sv/power-profiles-daemon /var/service/"
 else
-    warn "pacman not found. Make sure gtk4, gtk4-layer-shell, rust/cargo, ffmpeg, grim, slurp, wl-clipboard, and wireplumber are installed."
+    warn "No supported package manager (pacman/xbps-install) found."
+    warn "Make sure gtk4, gtk4-layer-shell, rust/cargo, ffmpeg, grim, slurp, wl-clipboard, and wireplumber are installed."
 fi
 
-# 2. Check / install Umbriel compositor
-if command -v umbriel >/dev/null 2>&1; then
-    ok "Umbriel compositor found: $(command -v umbriel)"
+# 2. Auto-install rustyfiles
+if command -v rustyfiles >/dev/null 2>&1; then
+    ok "rustyfiles found: $(command -v rustyfiles)"
 else
-    info "Umbriel not found. Attempting to install via AUR helper..."
-    if command -v paru >/dev/null 2>&1; then
-        paru -S --needed --noconfirm umbriel || warn "Could not auto-install umbriel with paru."
-    elif command -v yay >/dev/null 2>&1; then
-        yay -S --needed --noconfirm umbriel || warn "Could not auto-install umbriel with yay."
-    else
-        warn "No AUR helper (paru/yay) found. Please install 'umbriel' manually before launching the session."
+    info "rustyfiles not found. Installing automatically..."
+    RF_INSTALLED=0
+    if [ "$PKG_MGR" = "pacman" ]; then
+        if sudo pacman -S --needed --noconfirm rustyfiles >/dev/null 2>&1; then
+            RF_INSTALLED=1
+        elif command -v paru >/dev/null 2>&1 && paru -S --needed --noconfirm rustyfiles; then
+            RF_INSTALLED=1
+        elif command -v yay >/dev/null 2>&1 && yay -S --needed --noconfirm rustyfiles; then
+            RF_INSTALLED=1
+        fi
+    elif [ "$PKG_MGR" = "xbps" ]; then
+        if sudo xbps-install -y rustyfiles >/dev/null 2>&1; then
+            RF_INSTALLED=1
+        fi
+    fi
+
+    if [ "$RF_INSTALLED" -eq 0 ]; then
+        info "Trying cargo install rustyfiles..."
+        if cargo install rustyfiles --locked 2>/dev/null || cargo install rustyfiles; then
+            RF_INSTALLED=1
+        else
+            warn "Could not auto-install rustyfiles. Install manually later if needed."
+        fi
+    fi
+
+    if [ "$RF_INSTALLED" -eq 1 ]; then
+        ok "rustyfiles installed."
     fi
 fi
 
-# 3. Build DawnShell (release mode)
+# 3. Check / install Umbriel compositor
+if command -v umbriel >/dev/null 2>&1; then
+    ok "Umbriel compositor found: $(command -v umbriel)"
+else
+    if [ "$PKG_MGR" = "pacman" ]; then
+        info "Umbriel not found. Attempting to install via AUR helper..."
+        if command -v paru >/dev/null 2>&1; then
+            paru -S --needed --noconfirm umbriel || warn "Could not auto-install umbriel with paru."
+        elif command -v yay >/dev/null 2>&1; then
+            yay -S --needed --noconfirm umbriel || warn "Could not auto-install umbriel with yay."
+        else
+            warn "No AUR helper (paru/yay) found. Please install 'umbriel' manually before launching the session."
+        fi
+    else
+        warn "Umbriel not found. On Void Linux, build/install 'umbriel' manually before launching the session."
+    fi
+fi
+
+# 4. Build DawnShell (release mode)
 info "Building DawnShell (release mode)..."
 cd "$REPO_DIR"
 CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}" cargo build --release
 ok "Build complete."
 
-# 4. Install binary & dawnshell-ctl wrapper
+# 5. Install binary & dawnshell-ctl wrapper
 info "Installing dawnshell & dawnshell-ctl to $BIN_DIR..."
 mkdir -p "$BIN_DIR"
 install -m 755 "$REPO_DIR/target/release/dawnshell" "$BIN_DIR/dawnshell"
@@ -61,14 +159,20 @@ EOF
 chmod 755 "$BIN_DIR/dawnshell-ctl"
 ok "Installed $BIN_DIR/dawnshell and $BIN_DIR/dawnshell-ctl"
 
-# 5. Configure Umbriel keybinds for DawnShell (idempotent)
+# 6. Configure Umbriel keybinds for DawnShell (idempotent)
 info "Configuring Umbriel keybinds in $UMBRIEL_CFG..."
 mkdir -p "$UMBRIEL_CFG_DIR"
+
+TERM_BIND=""
+if [ "$SELECTED_TERM" != "skip" ]; then
+    TERM_BIND="\"Mod+Return\" = { action = \"spawn $SELECTED_TERM\", repeat = false }"
+fi
 
 if [ ! -f "$UMBRIEL_CFG" ]; then
     cat > "$UMBRIEL_CFG" <<EOF
 # Umbriel configuration (generated by DawnShell installer)
 [keybinds]
+$TERM_BIND
 "Mod" = { action = "spawn $BIN_DIR/dawnshell-ctl launcher", repeat = false }
 "Mod+W" = { action = "spawn $BIN_DIR/dawnshell-ctl wallpaper", repeat = false }
 "Alt+Tab" = { action = "spawn $BIN_DIR/dawnshell-ctl overview", repeat = false }
@@ -87,6 +191,7 @@ elif ! grep -q "dawnshell-ctl" "$UMBRIEL_CFG"; then
     cat >> "$UMBRIEL_CFG" <<EOF
 
 # === DawnShell Keybinds ===
+$TERM_BIND
 "Mod" = { action = "spawn $BIN_DIR/dawnshell-ctl launcher", repeat = false }
 "Mod+W" = { action = "spawn $BIN_DIR/dawnshell-ctl wallpaper", repeat = false }
 "Alt+Tab" = { action = "spawn $BIN_DIR/dawnshell-ctl overview", repeat = false }
@@ -107,7 +212,7 @@ if command -v umbriel >/dev/null 2>&1; then
     umbriel config validate -c "$UMBRIEL_CFG" || warn "Please review $UMBRIEL_CFG for any syntax issues."
 fi
 
-# 6. Register Wayland login session: Umbriel (DawnShell)
+# 7. Register Wayland login session: Umbriel (DawnShell)
 info "Installing Wayland session entry ($SESSION_FILE)..."
 sudo tee "$SESSION_FILE" >/dev/null <<EOF
 [Desktop Entry]
@@ -119,13 +224,15 @@ DesktopNames=Umbriel
 EOF
 ok "Session entry registered."
 
-# 7. Reload if Umbriel is currently running
+# 8. Reload if Umbriel is currently running
 if command -v umbriel >/dev/null 2>&1 && pgrep -x umbriel >/dev/null 2>&1; then
     umbriel msg config-reload >/dev/null 2>&1 || true
 fi
 
 echo ""
 ok "DawnShell installation complete!"
+echo "  • Distro:   $PKG_MGR"
+echo "  • Terminal: $SELECTED_TERM"
 echo "  • Binary:   $BIN_DIR/dawnshell"
 echo "  • Control:  $BIN_DIR/dawnshell-ctl"
 echo "  • Config:   $UMBRIEL_CFG"
@@ -133,5 +240,5 @@ echo "  • Session:  $SESSION_FILE"
 echo ""
 echo "Next steps:"
 echo "  1. Log out and select 'Umbriel (DawnShell)' on your login screen."
-echo "  2. Make sure ~/.local/bin is in your PATH."
+echo "  2. Make sure ~/.local/bin (and ~/.cargo/bin) are in your PATH."
 echo "  3. Or run right now in Umbriel: $BIN_DIR/dawnshell-ctl &"
