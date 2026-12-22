@@ -196,7 +196,7 @@ impl OsdHandle {
         self.bar_position.set(s.bar_position);
         self.set_reduced_motion(motion::reduced_motion());
 
-        let is_ios = s.bar_style == BarStyle::Transparent;
+        let is_ios = s.bar_style.is_detached();
         motion::set_class(&self.card, "osd-transparent", is_ios);
         motion::set_class(&self.card, "osd-frame", !is_ios);
 

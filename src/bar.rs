@@ -16,15 +16,15 @@ use crate::widgets::music_popup::MusicPopup;
 use crate::widgets::network::NetworkWidget;
 use crate::widgets::network_popup::NetworkPopup;
 use crate::widgets::orbital_popup::{
-    build_view_toggle, AudioOrbital, BatteryOrbital, CalendarOrbital,
+    AudioOrbital, BatteryOrbital, CalendarOrbital, NetworkOrbital,
 };
 use crate::widgets::sysmon::SysmonWidget;
 use crate::widgets::workspaces::WorkspacesWidget;
 use gtk::cairo;
 use gtk::prelude::*;
 use gtk::{
-    gdk, glib, Align, Application, ApplicationWindow, Box, Button, CenterBox, DrawingArea, Image,
-    Label, Orientation,
+    gdk, glib, Align, Application, ApplicationWindow, Box, Button, CenterBox, DrawingArea,
+    EventControllerMotion, Image, Label, Orientation,
 };
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
 use std::cell::Cell;
@@ -34,6 +34,13 @@ use std::time::{Duration, Instant};
 
 /// Radius sudut rounded keluar (concave ear) di tepi kiri & kanan bar (pas untuk layar laptop).
 const BAR_EAR_RADIUS: i32 = 10;
+/// Tebal strip pemicu hover (px) saat auto-hide aktif agar bar mudah dimunculkan kembali.
+const AUTO_HIDE_PEEK_PX: i32 = 4;
+/// Jeda sebelum bar auto-hide menyembunyikan diri setelah kursor keluar (ms).
+const AUTO_HIDE_DELAY_MS: u64 = 450;
+/// Margin atas/bawah & kiri/kanan untuk mode Floating Island dan Pill Islands.
+const FLOATING_EDGE_MARGIN: i32 = 6;
+const FLOATING_SIDE_MARGIN: i32 = 12;
 
 #[derive(Clone)]
 pub struct BarHandle {
@@ -46,11 +53,25 @@ pub struct BarHandle {
     capture_btn: Button,
     music_btn: Button,
     music_popup: Rc<MusicPopup>,
+    audio_stack: gtk::Stack,
+    audio_orbital: Rc<AudioOrbital>,
+    battery_stack: gtk::Stack,
+    battery_orbital: Rc<BatteryOrbital>,
+    calendar_stack: gtk::Stack,
+    calendar_orbital: Rc<CalendarOrbital>,
+    net_stack: gtk::Stack,
+    net_orbital: Rc<NetworkOrbital>,
     avatar: AvatarView,
     popups: Rc<PopupManager>,
     bar_root: CenterBox,
     position: Rc<Cell<crate::settings::BarEdge>>,
     style: Rc<Cell<BarStyle>>,
+    auto_hide: Rc<Cell<bool>>,
+    reserve_space: Rc<Cell<bool>>,
+    hidden: Rc<Cell<bool>>,
+    pointer_inside: Rc<Cell<bool>>,
+    popup_open: Rc<Cell<bool>>,
+    hide_gen: Rc<Cell<u64>>,
     rec_btn: Button,
     rec_label: Label,
     rec_active: Rc<Cell<bool>>,
@@ -67,6 +88,7 @@ impl BarHandle {
 
     pub fn set_reduced_motion(&self, reduced: bool) {
         motion::set_class(&self.bar_root, "reduced-motion", reduced);
+        motion::set_class(&self.outer, "reduced-motion", reduced);
         self.popups.set_reduced_motion(reduced);
     }
 
@@ -115,6 +137,7 @@ impl BarHandle {
             &self.bar_root,
             &self.ears_area,
             pos,
+            self.style.get(),
         );
         self.ears_area.queue_draw();
 
@@ -138,15 +161,35 @@ impl BarHandle {
 
     /// Terapkan seluruh kustomisasi Bar & Jam secara real-time tanpa restart.
     pub fn apply_settings(&self, s: &Settings) {
-        self.set_position(s.bar_position);
-        let is_transparent = s.bar_style == BarStyle::Transparent;
         self.style.set(s.bar_style);
+        self.set_position(s.bar_position);
+        apply_bar_edge(
+            &self.window,
+            &self.outer,
+            &self.bar_root,
+            &self.ears_area,
+            s.bar_position,
+            s.bar_style,
+        );
+
+        let is_frame = s.bar_style == BarStyle::Frame;
+        let is_transparent = s.bar_style == BarStyle::Transparent;
+        let is_island = s.bar_style == BarStyle::Island;
+        let is_pill = s.bar_style == BarStyle::Pill;
+        let is_detached = s.bar_style.is_detached();
+
         motion::set_class(&self.bar_root, "bar-transparent", is_transparent);
-        self.ears_area.set_visible(!is_transparent);
-        if !is_transparent {
+        motion::set_class(&self.bar_root, "bar-island", is_island);
+        motion::set_class(&self.bar_root, "bar-pill", is_pill);
+        motion::set_class(&self.outer, "bar-floating-outer", is_island || is_pill);
+        motion::set_class(&self.outer, "bar-edge-top", s.bar_position == BarEdge::Top);
+        motion::set_class(&self.outer, "bar-edge-bottom", s.bar_position == BarEdge::Bottom);
+
+        self.ears_area.set_visible(is_frame);
+        if is_frame {
             self.ears_area.queue_draw();
         }
-        self.popups.set_detached(is_transparent);
+        self.popups.set_detached(is_detached);
         self.workspaces.set_dot_mode(is_transparent);
         self.avatar.set_path(s.profile_avatar.as_deref());
         self.avatar.area.set_visible(!is_transparent);
@@ -155,6 +198,31 @@ impl BarHandle {
         self.capture_btn.set_visible(s.bar_show_capture);
         self.clock
             .apply_config(s.clock_show_date, s.clock_24h, s.clock_show_seconds);
+
+        // Sinkronkan mode tampilan popup [Orbital | Klasik] dari Settings
+        self.audio_stack
+            .set_visible_child_name(if s.orbital_audio { "orbital" } else { "classic" });
+        if !s.orbital_audio {
+            self.audio_orbital.on_close();
+        }
+        self.battery_stack
+            .set_visible_child_name(if s.orbital_battery { "orbital" } else { "classic" });
+        if !s.orbital_battery {
+            self.battery_orbital.on_close();
+        }
+        self.calendar_stack
+            .set_visible_child_name(if s.orbital_calendar { "orbital" } else { "classic" });
+        if !s.orbital_calendar {
+            self.calendar_orbital.on_close();
+        }
+        self.net_stack
+            .set_visible_child_name(if s.orbital_wifi { "orbital" } else { "classic" });
+        if !s.orbital_wifi {
+            self.net_orbital.on_close();
+        }
+
+        self.reserve_space.set(s.bar_reserve_space);
+        self.set_auto_hide(s.bar_auto_hide);
 
         // Paksa re-layout & redraw seluruh elemen bar tanpa restart
         self.bar_root.queue_resize();
@@ -173,10 +241,53 @@ impl BarHandle {
         });
     }
 
+    pub fn set_auto_hide(&self, enabled: bool) {
+        self.auto_hide.set(enabled);
+        motion::set_class(&self.outer, "bar-auto-hide", enabled);
+        // Batalkan timer hide yang tertunda setiap kali toggle berubah
+        self.hide_gen.set(self.hide_gen.get().wrapping_add(1));
+
+        if !enabled {
+            self.set_hidden(false);
+        } else if !self.pointer_inside.get() && !self.popup_open.get() {
+            self.set_hidden(true);
+        } else {
+            self.set_hidden(false);
+        }
+        self.sync_surface_metrics();
+    }
+
+    fn set_hidden(&self, hidden: bool) {
+        if self.hidden.replace(hidden) == hidden {
+            return;
+        }
+        motion::set_class(&self.outer, "bar-hidden", hidden);
+        self.ears_area
+            .set_visible(self.style.get() == BarStyle::Frame && !hidden);
+        self.sync_surface_metrics();
+    }
+
+    fn schedule_auto_hide(&self) {
+        if !self.auto_hide.get() || self.pointer_inside.get() || self.popup_open.get() {
+            return;
+        }
+        let gen = self.hide_gen.get().wrapping_add(1);
+        self.hide_gen.set(gen);
+        let this = self.clone();
+        glib::timeout_add_local_once(Duration::from_millis(AUTO_HIDE_DELAY_MS), move || {
+            if this.hide_gen.get() != gen {
+                return;
+            }
+            if this.auto_hide.get() && !this.pointer_inside.get() && !this.popup_open.get() {
+                this.set_hidden(true);
+            }
+        });
+    }
+
     fn ear_height(&self) -> i32 {
         match self.style.get() {
             BarStyle::Frame => BAR_EAR_RADIUS,
-            BarStyle::Transparent => 0,
+            BarStyle::Transparent | BarStyle::Island | BarStyle::Pill => 0,
         }
     }
 
@@ -187,10 +298,15 @@ impl BarHandle {
     }
 
     fn exclusive_zone_for(&self, bar_h: i32) -> i32 {
+        if !self.reserve_space.get() || self.auto_hide.get() {
+            return 0;
+        }
         match self.style.get() {
-            BarStyle::Frame => bar_h.max(24),
-            // Mode transparan tidak memiliki frame penuh: kurangi reserve space agar jendela tidak terlalu jauh dari bar
-            BarStyle::Transparent => (bar_h - 8).max(22),
+            BarStyle::Frame => (bar_h - 4).max(22),
+            // Mode transparan tidak memiliki frame penuh: reserve tipis agar jendela dekat ke bar
+            BarStyle::Transparent => (bar_h - 10).max(20),
+            // Mode floating island & pill: jangan double-count margin layer-shell
+            BarStyle::Island | BarStyle::Pill => (bar_h - 4).max(24),
         }
     }
 
@@ -201,7 +317,14 @@ impl BarHandle {
             let h = surface.height().max(self.window.height()).max(26 + ear_h);
             let bar_h = (h - ear_h).max(self.bar_root.height()).max(26);
             self.window.set_exclusive_zone(self.exclusive_zone_for(bar_h));
-            apply_bar_input_region(&surface, w, h, bar_h, self.position.get());
+            apply_bar_input_region(
+                &surface,
+                w,
+                h,
+                bar_h,
+                self.position.get(),
+                self.auto_hide.get() && self.hidden.get(),
+            );
         } else {
             self.window
                 .set_exclusive_zone(self.exclusive_zone_for(self.bar_height()));
@@ -240,6 +363,12 @@ where
 
     let position = Rc::new(Cell::new(initial_pos));
     let style = Rc::new(Cell::new(initial.bar_style));
+    let auto_hide = Rc::new(Cell::new(initial.bar_auto_hide));
+    let reserve_space = Rc::new(Cell::new(initial.bar_reserve_space));
+    let hidden = Rc::new(Cell::new(false));
+    let pointer_inside = Rc::new(Cell::new(false));
+    let popup_open = Rc::new(Cell::new(false));
+    let hide_gen = Rc::new(Cell::new(0u64));
 
     // CenterBox membagi bar menjadi 3 section sejati (left, center, right)
     // sehingga section tengah (Jam) selalu terkunci tepat di tengah layar.
@@ -285,7 +414,7 @@ where
     outer.append(&root);
     outer.append(&ears_area);
 
-    apply_bar_edge(&window, &outer, &root, &ears_area, initial_pos);
+    apply_bar_edge(&window, &outer, &root, &ears_area, initial_pos, initial.bar_style);
 
     let popup_pos = match initial_pos {
         crate::settings::BarEdge::Top => BarPosition::Top,
@@ -296,6 +425,7 @@ where
     let popups = PopupManager::new();
 
     let net_popup = Rc::new(NetworkPopup::new());
+    let net_orbital = Rc::new(NetworkOrbital::new());
     let audio_popup = Rc::new(AudioPopup::new());
     let audio_orbital = Rc::new(AudioOrbital::new());
     let battery_popup = Rc::new(BatteryPopup::new());
@@ -304,23 +434,9 @@ where
     let calendar_orbital = Rc::new(CalendarOrbital::new());
     let music_popup = Rc::new(MusicPopup::new());
 
-    let save_orbital_pref = |field: &'static str, is_orbital: bool| {
-        let mut s = Settings::load();
-        match field {
-            "audio" => s.orbital_audio = is_orbital,
-            "calendar" => s.orbital_calendar = is_orbital,
-            "battery" => s.orbital_battery = is_orbital,
-            _ => {}
-        }
-        s.save();
-    };
-
-    // Wrapper Audio dengan toggle [Orbital | Klasik] + persistensi
-    let audio_wrapper = Box::builder()
-        .orientation(Orientation::Vertical)
-        .spacing(8)
-        .build();
+    // Stack Audio (mode Orbital / Klasik diatur terpusat dari Settings)
     let audio_stack = gtk::Stack::new();
+    audio_stack.set_interpolate_size(true);
     audio_stack.add_named(&audio_orbital.content, Some("orbital"));
     audio_stack.add_named(&audio_popup.content, Some("classic"));
     audio_stack.set_visible_child_name(if initial.orbital_audio {
@@ -328,28 +444,10 @@ where
     } else {
         "classic"
     });
-    let audio_toggle_bar = {
-        let ao_ref = audio_orbital.clone();
-        let ac_ref = audio_popup.clone();
-        build_view_toggle(&audio_stack, initial.orbital_audio, move |is_orbital| {
-            save_orbital_pref("audio", is_orbital);
-            if is_orbital {
-                ao_ref.refresh();
-            } else {
-                ao_ref.on_close();
-                ac_ref.refresh();
-            }
-        })
-    };
-    audio_wrapper.append(&audio_toggle_bar);
-    audio_wrapper.append(&audio_stack);
 
-    // Wrapper Baterai dengan toggle [Orbital | Klasik] + persistensi
-    let battery_wrapper = Box::builder()
-        .orientation(Orientation::Vertical)
-        .spacing(8)
-        .build();
+    // Stack Baterai (mode Orbital / Klasik diatur terpusat dari Settings)
     let battery_stack = gtk::Stack::new();
+    battery_stack.set_interpolate_size(true);
     battery_stack.add_named(&battery_orbital.content, Some("orbital"));
     battery_stack.add_named(&battery_popup.content, Some("classic"));
     battery_stack.set_visible_child_name(if initial.orbital_battery {
@@ -357,28 +455,10 @@ where
     } else {
         "classic"
     });
-    let battery_toggle_bar = {
-        let bo_ref = battery_orbital.clone();
-        let bc_ref = battery_popup.clone();
-        build_view_toggle(&battery_stack, initial.orbital_battery, move |is_orbital| {
-            save_orbital_pref("battery", is_orbital);
-            if is_orbital {
-                bo_ref.refresh();
-            } else {
-                bo_ref.on_close();
-                bc_ref.refresh();
-            }
-        })
-    };
-    battery_wrapper.append(&battery_toggle_bar);
-    battery_wrapper.append(&battery_stack);
 
-    // Wrapper Kalender dengan toggle [Orbital | Klasik] + persistensi
-    let calendar_wrapper = Box::builder()
-        .orientation(Orientation::Vertical)
-        .spacing(8)
-        .build();
+    // Stack Kalender (mode Orbital / Klasik diatur terpusat dari Settings)
     let calendar_stack = gtk::Stack::new();
+    calendar_stack.set_interpolate_size(true);
     calendar_stack.add_named(&calendar_orbital.content, Some("orbital"));
     calendar_stack.add_named(&calendar_popup.content, Some("classic"));
     calendar_stack.set_visible_child_name(if initial.orbital_calendar {
@@ -386,29 +466,25 @@ where
     } else {
         "classic"
     });
-    let calendar_toggle_bar = {
-        let co_ref = calendar_orbital.clone();
-        let cc_ref = calendar_popup.clone();
-        build_view_toggle(&calendar_stack, initial.orbital_calendar, move |is_orbital| {
-            save_orbital_pref("calendar", is_orbital);
-            if is_orbital {
-                co_ref.refresh();
-            } else {
-                co_ref.on_close();
-                cc_ref.refresh();
-            }
-        })
-    };
-    calendar_wrapper.append(&calendar_toggle_bar);
-    calendar_wrapper.append(&calendar_stack);
+
+    // Stack Wi-Fi & Bluetooth (mode Orbital / Klasik diatur terpusat dari Settings)
+    let net_stack = gtk::Stack::new();
+    net_stack.set_interpolate_size(true);
+    net_stack.add_named(&net_orbital.content, Some("orbital"));
+    net_stack.add_named(&net_popup.content, Some("classic"));
+    net_stack.set_visible_child_name(if initial.orbital_wifi {
+        "orbital"
+    } else {
+        "classic"
+    });
 
     popups.register(
         "wifi",
-        PopupCard::new(app, popup_pos, 300, "popup-wifi", &net_popup.content),
+        PopupCard::new(app, popup_pos, 396, "popup-wifi", &net_stack),
     );
     popups.register(
         "audio",
-        PopupCard::new(app, popup_pos, 396, "popup-audio", &audio_wrapper),
+        PopupCard::new(app, popup_pos, 396, "popup-audio", &audio_stack),
     );
     popups.register(
         "music",
@@ -416,21 +492,25 @@ where
     );
     popups.register(
         "battery",
-        PopupCard::new(app, popup_pos, 396, "popup-battery", &battery_wrapper),
+        PopupCard::new(app, popup_pos, 396, "popup-battery", &battery_stack),
     );
     popups.register(
         "calendar",
-        PopupCard::new(app, popup_pos, 490, "popup-calendar", &calendar_wrapper),
+        PopupCard::new(app, popup_pos, 490, "popup-calendar", &calendar_stack),
     );
 
     // Section Kiri: Workspaces pill track + toggle layout Umbriel (gaya Serpantinum BarLayout)
     let left_section = Box::builder()
         .orientation(Orientation::Horizontal)
         .spacing(8)
+        .halign(Align::Start)
         .valign(Align::Center)
+        .hexpand(false)
         .css_classes(["bar-section", "bar-left"])
         .build();
     let ws_widget = WorkspacesWidget::new();
+    ws_widget.container.set_halign(Align::Start);
+    ws_widget.container.set_hexpand(false);
     let layout_widget = LayoutModeWidget::new();
     left_section.append(&ws_widget.container);
     left_section.append(&layout_widget.button);
@@ -439,7 +519,9 @@ where
     let center_section = Box::builder()
         .orientation(Orientation::Horizontal)
         .spacing(6)
+        .halign(Align::Center)
         .valign(Align::Center)
+        .hexpand(false)
         .css_classes(["bar-section", "bar-center"])
         .build();
 
@@ -466,7 +548,9 @@ where
     let right_section = Box::builder()
         .orientation(Orientation::Horizontal)
         .spacing(4)
+        .halign(Align::End)
         .valign(Align::Center)
+        .hexpand(false)
         .css_classes(["bar-section", "bar-right"])
         .build();
 
@@ -530,11 +614,19 @@ where
 
     let popups_wifi = popups.clone();
     let net_popup_click = net_popup.clone();
+    let net_orb_click = net_orbital.clone();
+    let net_stack_click = net_stack.clone();
     let root_wifi = root.clone();
     let net_widget = NetworkWidget::new(move |btn| {
         let net_refresh = net_popup_click.clone();
+        let orb_refresh = net_orb_click.clone();
+        let st = net_stack_click.clone();
         popups_wifi.toggle_for("wifi", btn, &root_wifi, move || {
-            net_refresh.refresh();
+            if st.visible_child_name().as_deref() == Some("orbital") {
+                orb_refresh.refresh();
+            } else {
+                net_refresh.refresh();
+            }
         });
     });
 
@@ -604,7 +696,74 @@ where
     let bat_btn_state = battery_widget.button.clone();
     let bat_orb_state = battery_orbital.clone();
     let net_btn_state = net_widget.button.clone();
+    let net_orb_state = net_orbital.clone();
+    let popup_open_flag = popup_open.clone();
+    let auto_hide_popup = auto_hide.clone();
+    let hidden_popup = hidden.clone();
+    let outer_popup = outer.clone();
+    let ears_popup = ears_area.clone();
+    let style_popup = style.clone();
+    let ptr_popup = pointer_inside.clone();
+    let hide_gen_popup = hide_gen.clone();
+    let win_popup = window.clone();
+    let root_popup = root.clone();
+    let pos_popup = position.clone();
     popups.connect_state_changed(move |active_page| {
+        let any_open = active_page.is_some();
+        popup_open_flag.set(any_open);
+        if any_open {
+            hide_gen_popup.set(hide_gen_popup.get().wrapping_add(1));
+            if hidden_popup.replace(false) {
+                motion::set_class(&outer_popup, "bar-hidden", false);
+                ears_popup.set_visible(style_popup.get() == BarStyle::Frame);
+                if let Some(surface) = win_popup.surface() {
+                    let ear_h = if style_popup.get() == BarStyle::Frame {
+                        BAR_EAR_RADIUS
+                    } else {
+                        0
+                    };
+                    let w = surface.width().max(win_popup.width()).max(1);
+                    let h = surface.height().max(win_popup.height()).max(26 + ear_h);
+                    let bar_h = (h - ear_h).max(root_popup.height()).max(26);
+                    apply_bar_input_region(&surface, w, h, bar_h, pos_popup.get(), false);
+                }
+            }
+        } else if auto_hide_popup.get() && !ptr_popup.get() {
+            let gen = hide_gen_popup.get().wrapping_add(1);
+            hide_gen_popup.set(gen);
+            let gen_chk = hide_gen_popup.clone();
+            let ah = auto_hide_popup.clone();
+            let ptr = ptr_popup.clone();
+            let po = popup_open_flag.clone();
+            let hid = hidden_popup.clone();
+            let out = outer_popup.clone();
+            let ears = ears_popup.clone();
+            let win = win_popup.clone();
+            let rt = root_popup.clone();
+            let ps = pos_popup.clone();
+            let st = style_popup.clone();
+            glib::timeout_add_local_once(Duration::from_millis(AUTO_HIDE_DELAY_MS), move || {
+                if gen_chk.get() != gen || !ah.get() || ptr.get() || po.get() {
+                    return;
+                }
+                if !hid.replace(true) {
+                    motion::set_class(&out, "bar-hidden", true);
+                    ears.set_visible(false);
+                    if let Some(surface) = win.surface() {
+                        let ear_h = if st.get() == BarStyle::Frame {
+                            BAR_EAR_RADIUS
+                        } else {
+                            0
+                        };
+                        let w = surface.width().max(win.width()).max(1);
+                        let h = surface.height().max(win.height()).max(26 + ear_h);
+                        let bar_h = (h - ear_h).max(rt.height()).max(26);
+                        apply_bar_input_region(&surface, w, h, bar_h, ps.get(), true);
+                    }
+                }
+            });
+        }
+
         let cal_open = active_page == Some("calendar");
         motion::set_class(&clock_btn_state, "popup-open", cal_open);
         if !cal_open {
@@ -625,7 +784,11 @@ where
         if !bat_open {
             bat_orb_state.on_close();
         }
-        motion::set_class(&net_btn_state, "popup-open", active_page == Some("wifi"));
+        let wifi_open = active_page == Some("wifi");
+        motion::set_class(&net_btn_state, "popup-open", wifi_open);
+        if !wifi_open {
+            net_orb_state.on_close();
+        }
     });
 
     let right_sep = Box::builder()
@@ -656,13 +819,14 @@ where
 
     if motion::reduced_motion() {
         root.add_css_class("reduced-motion");
+        outer.add_css_class("reduced-motion");
     }
 
     window.set_child(Some(&outer));
 
     let handle = BarHandle {
         window: window.clone(),
-        outer,
+        outer: outer.clone(),
         ears_area,
         workspaces: ws_widget,
         layout_mode: layout_widget,
@@ -670,16 +834,62 @@ where
         capture_btn,
         music_btn,
         music_popup,
+        audio_stack,
+        audio_orbital,
+        battery_stack,
+        battery_orbital,
+        calendar_stack,
+        calendar_orbital,
+        net_stack,
+        net_orbital,
         avatar,
         popups,
         bar_root: root.clone(),
         position: position.clone(),
         style,
+        auto_hide,
+        reserve_space,
+        hidden,
+        pointer_inside,
+        popup_open,
+        hide_gen,
         rec_btn,
         rec_label,
         rec_active: Rc::new(Cell::new(false)),
         rec_started: Rc::new(Cell::new(None)),
     };
+
+    // Hover controller untuk auto-hide: masuk tepi langsung muncul, keluar menunggu delay.
+    let motion_ctrl = EventControllerMotion::new();
+    {
+        let h = handle.clone();
+        motion_ctrl.connect_enter(move |_, _, _| {
+            h.pointer_inside.set(true);
+            h.hide_gen.set(h.hide_gen.get().wrapping_add(1));
+            if h.auto_hide.get() {
+                h.set_hidden(false);
+            }
+        });
+    }
+    {
+        let h = handle.clone();
+        motion_ctrl.connect_motion(move |_, _, _| {
+            h.pointer_inside.set(true);
+            h.hide_gen.set(h.hide_gen.get().wrapping_add(1));
+            if h.auto_hide.get() && h.hidden.get() {
+                h.set_hidden(false);
+            }
+        });
+    }
+    {
+        let h = handle.clone();
+        motion_ctrl.connect_leave(move |_| {
+            h.pointer_inside.set(false);
+            h.schedule_auto_hide();
+        });
+    }
+    outer.add_controller(motion_ctrl);
+
     handle.apply_settings(initial);
 
     // Sinkronkan `exclusive_zone` & `input_region` setiap pass layout agar strip telinga click-through
@@ -693,7 +903,14 @@ where
                     .max(h.bar_root.height())
                     .max(26);
                 h.window.set_exclusive_zone(h.exclusive_zone_for(bar_h));
-                apply_bar_input_region(surf, w, total_h, bar_h, h.position.get());
+                apply_bar_input_region(
+                    surf,
+                    w,
+                    total_h,
+                    bar_h,
+                    h.position.get(),
+                    h.auto_hide.get() && h.hidden.get(),
+                );
             });
         }
     });
@@ -712,26 +929,47 @@ fn apply_bar_edge(
     bar_root: &CenterBox,
     ears_area: &DrawingArea,
     pos: BarEdge,
+    style: BarStyle,
 ) {
+    let floating = matches!(style, BarStyle::Island | BarStyle::Pill);
+    window.set_margin(Edge::Left, if floating { FLOATING_SIDE_MARGIN } else { 0 });
+    window.set_margin(Edge::Right, if floating { FLOATING_SIDE_MARGIN } else { 0 });
+
     match pos {
         BarEdge::Top => {
             window.set_anchor(Edge::Bottom, false);
             window.set_anchor(Edge::Top, true);
+            window.set_margin(Edge::Bottom, 0);
+            window.set_margin(Edge::Top, if floating { FLOATING_EDGE_MARGIN } else { 0 });
             outer.reorder_child_after(ears_area, Some(bar_root));
         }
         BarEdge::Bottom => {
             window.set_anchor(Edge::Top, false);
             window.set_anchor(Edge::Bottom, true);
+            window.set_margin(Edge::Top, 0);
+            window.set_margin(Edge::Bottom, if floating { FLOATING_EDGE_MARGIN } else { 0 });
             outer.reorder_child_after(bar_root, Some(ears_area));
         }
     }
 }
 
-fn apply_bar_input_region(surface: &gdk::Surface, w: i32, total_h: i32, bar_h: i32, pos: BarEdge) {
+fn apply_bar_input_region(
+    surface: &gdk::Surface,
+    w: i32,
+    total_h: i32,
+    bar_h: i32,
+    pos: BarEdge,
+    hidden_peek: bool,
+) {
+    let active_h = if hidden_peek {
+        AUTO_HIDE_PEEK_PX
+    } else {
+        bar_h.max(1)
+    };
     let rect = match pos {
-        BarEdge::Top => cairo::RectangleInt::new(0, 0, w.max(1), bar_h.max(1)),
+        BarEdge::Top => cairo::RectangleInt::new(0, 0, w.max(1), active_h),
         BarEdge::Bottom => {
-            cairo::RectangleInt::new(0, (total_h - bar_h).max(0), w.max(1), bar_h.max(1))
+            cairo::RectangleInt::new(0, (total_h - active_h).max(0), w.max(1), active_h)
         }
     };
     let region = cairo::Region::create_rectangle(&rect);

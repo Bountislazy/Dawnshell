@@ -5,6 +5,7 @@ mod context_menu;
 mod desktop;
 mod dock;
 mod easyeffects;
+mod game_mode;
 mod icons;
 mod ipc;
 mod kitty;
@@ -12,6 +13,7 @@ mod motion;
 mod popup;
 mod settings;
 mod theme;
+mod wallpaper_luma;
 mod widgets;
 
 use bar::BarHandle;
@@ -22,15 +24,21 @@ use settings::{BarEdge, Settings};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
+use widgets::boot_greeting;
 use widgets::capture_ui::CaptureOverlay;
+use widgets::cheatsheet::Cheatsheet;
+use widgets::clipboard_popup::ClipboardPopup;
 use widgets::control_center::ControlCenter;
 use widgets::desktop_widgets::DesktopWidgets;
 use widgets::launcher::AppLauncher;
 use widgets::lockscreen::Lockscreen;
 use widgets::osd::{self, OsdEvent, OsdHandle};
+use widgets::recording_osd::RecordingOsd;
+use widgets::screen_corners::ScreenCorners;
 use widgets::settings::SettingsWindow;
 use widgets::sidebar_overview::SidebarOverview;
 use widgets::wallpaper_picker::WallpaperPicker;
+use widgets::workspace_strip::WorkspaceStrip;
 
 const APP_ID: &str = "id.dawnshell.Bar";
 
@@ -69,6 +77,10 @@ fn main() {
     let capture_slot: Rc<RefCell<Option<CaptureOverlay>>> = Rc::new(RefCell::new(None));
     let settings_slot: Rc<RefCell<Option<SettingsWindow>>> = Rc::new(RefCell::new(None));
     let overview_slot: Rc<RefCell<Option<SidebarOverview>>> = Rc::new(RefCell::new(None));
+    let ws_strip_slot: Rc<RefCell<Option<WorkspaceStrip>>> = Rc::new(RefCell::new(None));
+    let clipboard_slot: Rc<RefCell<Option<ClipboardPopup>>> = Rc::new(RefCell::new(None));
+    let cheatsheet_slot: Rc<RefCell<Option<Cheatsheet>>> = Rc::new(RefCell::new(None));
+    let gamemode_slot: Rc<RefCell<Option<game_mode::GameMode>>> = Rc::new(RefCell::new(None));
     let shared_settings_global: Rc<RefCell<Option<Rc<RefCell<Settings>>>>> = Rc::new(RefCell::new(None));
     let lock_slot: Rc<RefCell<Option<Lockscreen>>> = Rc::new(RefCell::new(None));
     let widgets_slot: Rc<RefCell<Option<DesktopWidgets>>> = Rc::new(RefCell::new(None));
@@ -82,6 +94,10 @@ fn main() {
     let capture_cmd = capture_slot.clone();
     let settings_cmd = settings_slot.clone();
     let overview_cmd = overview_slot.clone();
+    let ws_strip_cmd = ws_strip_slot.clone();
+    let clipboard_cmd = clipboard_slot.clone();
+    let cheatsheet_cmd = cheatsheet_slot.clone();
+    let gamemode_cmd = gamemode_slot.clone();
     let shared_settings_cmd = shared_settings_global.clone();
     let lock_cmd = lock_slot.clone();
     let widgets_cmd = widgets_slot.clone();
@@ -105,6 +121,12 @@ fn main() {
         let want_widgets = args.iter().any(|s| s == "widgets" || s == "--widgets");
         let want_cloud = args.iter().any(|s| s == "cloud" || s == "--cloud");
         let want_overview = args.iter().any(|s| s == "overview" || s == "--overview");
+        let want_ws_strip = args
+            .iter()
+            .any(|s| s == "workspace-strip" || s == "--workspace-strip" || s == "ws-strip");
+        let want_clipboard = args.iter().any(|s| s == "clipboard" || s == "--clipboard");
+        let want_cheatsheet = args.iter().any(|s| s == "cheatsheet" || s == "--cheatsheet");
+        let want_gamemode = args.iter().any(|s| s == "gamemode" || s == "--gamemode");
 
         if !started_cmd.replace(true) {
             let shared_settings = Rc::new(RefCell::new(initial_settings.clone()));
@@ -265,7 +287,7 @@ fn main() {
             );
             let desktop_clear = desktop_handle.clone();
             let desktop_apply = desktop_handle.clone();
-            let picker = WallpaperPicker::new(app, desktop_handle, shared_settings.clone());
+            let picker = WallpaperPicker::new(app, desktop_handle.clone(), shared_settings.clone());
             *wall_cmd.borrow_mut() = Some(picker.clone());
 
             let dock_handle = dock::build_dock(
@@ -278,11 +300,15 @@ fn main() {
             *launcher_cmd.borrow_mut() = Some(launcher.clone());
 
             let bar_rec = bar_slot.clone();
+            let stop_recording_osd = stop_recording_bar.clone();
+            let rec_osd = RecordingOsd::new(app, stop_recording_osd);
+            let rec_osd_cb = rec_osd.clone();
             let capture_overlay =
                 CaptureOverlay::new(app, shared_settings.clone(), move |recording| {
                     if let Some(bar) = bar_rec.borrow().as_ref() {
                         bar.set_recording(recording);
                     }
+                    rec_osd_cb.set_recording(recording);
                 });
             *capture_cmd.borrow_mut() = Some(capture_overlay);
 
@@ -402,12 +428,23 @@ fn main() {
             *bar_slot.borrow_mut() = Some(bar_handle.clone());
             *bar_cmd.borrow_mut() = Some(bar_handle.clone());
 
+            let _screen_corners = ScreenCorners::new(app);
+            boot_greeting::show_once(app, &shared_settings.borrow());
+            let clipboard = ClipboardPopup::new(app);
+            *clipboard_cmd.borrow_mut() = Some(clipboard);
+            let cheatsheet = Cheatsheet::new(app);
+            *cheatsheet_cmd.borrow_mut() = Some(cheatsheet);
+            let gm = game_mode::GameMode::new(desktop_handle.clone(), initial_settings.animations);
+            *gamemode_cmd.borrow_mut() = Some(gm.clone());
+
             let overview = SidebarOverview::new(app);
             *overview_cmd.borrow_mut() = Some(overview.clone());
+            let ws_strip = WorkspaceStrip::new(app);
+            *ws_strip_cmd.borrow_mut() = Some(ws_strip.clone());
             let last_ws: Rc<RefCell<Vec<ipc::Workspace>>> = Rc::new(RefCell::new(Vec::new()));
             let last_wins: Rc<RefCell<Vec<ipc::WindowInfo>>> = Rc::new(RefCell::new(Vec::new()));
 
-            // Satu koneksi IPC Umbriel terpusat untuk Bar, Dock, Overview, dan penjaga batas bar floating
+            // Satu koneksi IPC Umbriel terpusat untuk Bar, Dock, Overview, WorkspaceStrip, GameMode, dan penjaga batas bar floating
             let rx = spawn_ipc_listener();
             glib::timeout_add_local(Duration::from_millis(100), move || {
                 while let Ok(event) = rx.try_recv() {
@@ -416,14 +453,17 @@ fn main() {
                             bar_handle.update_workspaces(&ws_list);
                             *last_ws.borrow_mut() = ws_list;
                             overview.update(&last_ws.borrow(), &last_wins.borrow());
+                            ws_strip.update(&last_ws.borrow(), &last_wins.borrow());
                         }
                         IpcEvent::Windows(win_list) => {
                             if bar_handle.position() == BarEdge::Top {
                                 ipc::clamp_floating_below_bar(&win_list, bar_handle.bar_height());
                             }
                             dock_handle.update_windows(&win_list);
+                            gm.update_windows(&win_list);
                             *last_wins.borrow_mut() = win_list;
                             overview.update(&last_ws.borrow(), &last_wins.borrow());
+                            ws_strip.update(&last_ws.borrow(), &last_wins.borrow());
                         }
                     }
                 }
@@ -602,8 +642,61 @@ fn main() {
             if let Some(sw) = settings_cmd.borrow().as_ref() {
                 sw.close();
             }
+            if let Some(ws) = ws_strip_cmd.borrow().as_ref() {
+                ws.close();
+            }
             if let Some(ov) = overview_cmd.borrow().as_ref() {
                 ov.toggle();
+            }
+        } else if want_ws_strip {
+            if let Some(picker) = wall_cmd.borrow().as_ref() {
+                picker.close();
+            }
+            if let Some(launcher) = launcher_cmd.borrow().as_ref() {
+                launcher.close();
+            }
+            if let Some(cc) = control_cmd.borrow().as_ref() {
+                cc.close();
+            }
+            if let Some(cap) = capture_cmd.borrow().as_ref() {
+                cap.close();
+            }
+            if let Some(sw) = settings_cmd.borrow().as_ref() {
+                sw.close();
+            }
+            if let Some(ov) = overview_cmd.borrow().as_ref() {
+                ov.close();
+            }
+            if let Some(ws) = ws_strip_cmd.borrow().as_ref() {
+                ws.toggle();
+            }
+        } else if want_clipboard {
+            if let Some(cs) = cheatsheet_cmd.borrow().as_ref() {
+                cs.close();
+            }
+            if let Some(cp) = clipboard_cmd.borrow().as_ref() {
+                cp.toggle();
+            }
+        } else if want_cheatsheet {
+            if let Some(cp) = clipboard_cmd.borrow().as_ref() {
+                cp.close();
+            }
+            if let Some(cs) = cheatsheet_cmd.borrow().as_ref() {
+                cs.toggle();
+            }
+        } else if want_gamemode {
+            if let Some(gm) = gamemode_cmd.borrow().as_ref() {
+                let on = gm.toggle_manual();
+                if let Some(osd) = osd_cmd.borrow().as_ref() {
+                    osd.show(OsdEvent::Notification {
+                        title: "Game Mode".to_string(),
+                        body: if on {
+                            "Aktif — animasi & live wallpaper dijeda".to_string()
+                        } else {
+                            "Nonaktif — animasi & live wallpaper kembali normal".to_string()
+                        },
+                    });
+                }
             }
         } else if want_widgets {
             if let Some(dw) = widgets_cmd.borrow().as_ref() {
@@ -693,6 +786,12 @@ fn describe_settings_diff(prev: &Settings, next: &Settings) -> Option<(&'static 
     }
     if prev.bar_compact != next.bar_compact {
         return Some(("Status Bar Diterapkan", format!("Mode kompak: {}", on_off(next.bar_compact))));
+    }
+    if prev.bar_auto_hide != next.bar_auto_hide {
+        return Some(("Status Bar Diterapkan", format!("Auto-hide: {}", on_off(next.bar_auto_hide))));
+    }
+    if prev.bar_reserve_space != next.bar_reserve_space {
+        return Some(("Status Bar Diterapkan", format!("Reserve space: {}", on_off(next.bar_reserve_space))));
     }
     if prev.bar_show_layout != next.bar_show_layout {
         return Some(("Status Bar Diterapkan", format!("Tombol layout: {}", on_off(next.bar_show_layout))));

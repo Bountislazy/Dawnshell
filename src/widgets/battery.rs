@@ -1,10 +1,12 @@
 use crate::motion;
+use crate::theme;
 use gtk::cairo;
 use gtk::prelude::*;
-use gtk::{gdk_pixbuf, gio, glib, Box, Button, DrawingArea, Image, Label, Orientation};
+use gtk::{glib, Align, Box, Button, DrawingArea, Label, Orientation};
 use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,17 +24,38 @@ impl BatteryWidget {
     where
         F: Fn(&Button) + 'static,
     {
-        // Placeholder, langsung ditimpa oleh update_battery
-        let icon = Image::new();
-        icon.set_pixel_size(25);
+        let state = Rc::new(Cell::new(BatteryState {
+            capacity: 0,
+            charging: false,
+        }));
+
+        let icon = DrawingArea::builder()
+            .content_width(28)
+            .content_height(18)
+            .valign(Align::Center)
+            .can_target(false)
+            .css_classes(["battery-icon"])
+            .build();
+
+        let state_draw = state.clone();
+        icon.set_draw_func(move |area, cr, w, h| {
+            draw_battery(area, cr, w, h, state_draw.get());
+        });
+
+        let weak_icon = icon.downgrade();
+        theme::on_change(move || {
+            if let Some(a) = weak_icon.upgrade() {
+                a.queue_draw();
+            }
+        });
 
         let label = Label::new(Some("--%"));
         label.add_css_class("battery-label");
         label.set_xalign(0.0);
 
-        // Jarak ikon-teks dibuat rapat
-        let inner = Box::new(Orientation::Horizontal, 4);
-        inner.set_valign(gtk::Align::Center);
+        // Jarak ikon-teks dibuat rapat & sejajar optis
+        let inner = Box::new(Orientation::Horizontal, 6);
+        inner.set_valign(Align::Center);
         inner.append(&icon);
         inner.append(&label);
 
@@ -52,10 +75,25 @@ impl BatteryWidget {
             let btn_clone = button.clone();
             let icon_clone = icon.clone();
             let label_clone = label.clone();
-            update_battery(&btn_clone, &icon_clone, &label_clone, &path, &last);
+            let state_clone = state.clone();
+            update_battery(
+                &btn_clone,
+                &icon_clone,
+                &label_clone,
+                &path,
+                &last,
+                &state_clone,
+            );
 
             glib::timeout_add_local(Duration::from_secs(10), move || {
-                update_battery(&btn_clone, &icon_clone, &label_clone, &path, &last);
+                update_battery(
+                    &btn_clone,
+                    &icon_clone,
+                    &label_clone,
+                    &path,
+                    &last,
+                    &state_clone,
+                );
                 glib::ControlFlow::Continue
             });
         } else {
@@ -77,51 +115,13 @@ fn find_battery_path() -> Option<PathBuf> {
     None
 }
 
-fn battery_svg(capacity: i32, charging: bool, low: bool) -> String {
-    let color = if charging {
-        "#a6e3a1" // hijau
-    } else if low {
-        "#f38ba8" // merah
-    } else {
-        "#cdd6f4" // normal
-    };
-
-    // Lebar isi maksimal 22 satuan
-    let fill_w = 22.0 * capacity as f64 / 100.0;
-
-    // Petir hanya muncul saat mengisi daya
-    let bolt = if charging {
-        r##"<polygon points="17,3.5 10,11 14.5,11 12.5,16.5 20.5,8.5 16,8.5"
-                fill="#1e1e2e" stroke="#ffffff" stroke-width="0.8"
-                stroke-linejoin="round"/>"##
-    } else {
-        ""
-    };
-
-    format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 20">
-  <rect x="1" y="2" width="26" height="16" rx="4.5" fill="none"
-        stroke="{color}" stroke-width="1.6" opacity="0.9"/>
-  <rect x="28.5" y="7" width="2.5" height="6" rx="1.2" fill="{color}"/>
-  <rect x="3.5" y="4.5" width="{fill_w:.2}" height="11" rx="2.2" fill="{color}"/>
-  {bolt}
-</svg>"##
-    )
-}
-
-fn svg_to_pixbuf(svg: &str, width: i32, height: i32) -> Option<gdk_pixbuf::Pixbuf> {
-    let bytes = glib::Bytes::from(svg.as_bytes());
-    let stream = gio::MemoryInputStream::from_bytes(&bytes);
-    gdk_pixbuf::Pixbuf::from_stream_at_scale(&stream, width, height, true, gio::Cancellable::NONE)
-        .ok()
-}
-
 fn update_battery(
     button: &Button,
-    icon: &Image,
+    icon: &DrawingArea,
     label: &Label,
     path: &Path,
     last: &Cell<Option<BatteryState>>,
+    state_ref: &Cell<BatteryState>,
 ) {
     let capacity: i32 = fs::read_to_string(path.join("capacity"))
         .ok()
@@ -138,18 +138,27 @@ fn update_battery(
         return;
     }
     last.set(Some(state));
+    state_ref.set(state);
 
     let low = !charging && capacity <= 20;
+    let full = capacity >= 98;
     motion::set_class(button, "charging", charging);
     motion::set_class(button, "low", low);
+    motion::set_class(button, "full", full && !low);
 
-    if let Some(pixbuf) = svg_to_pixbuf(&battery_svg(capacity, charging, low), 40, 25) {
-        icon.set_from_pixbuf(Some(&pixbuf));
-    }
+    icon.queue_draw();
     label.set_label(&format!("{capacity}%"));
+    let tip = if charging {
+        format!("Baterai {capacity}% — Mengisi daya")
+    } else if low {
+        format!("Baterai {capacity}% — Daya rendah")
+    } else {
+        format!("Baterai {capacity}% — Klik untuk profil daya")
+    };
+    button.set_tooltip_text(Some(&tip));
 }
 
-/// Menggambar ikon baterai via Cairo mengikuti warna CSS (`color`) widget `DrawingArea`.
+/// Menggambar ikon baterai flat tonal via Cairo mengikuti warna CSS (`color`) widget `DrawingArea`.
 pub(crate) fn draw_battery(
     area: &DrawingArea,
     cr: &cairo::Context,
@@ -175,40 +184,46 @@ pub(crate) fn draw_battery(
     cr.translate(ox, oy);
     cr.scale(scale, scale);
 
-    // Rangka luar baterai
-    cr.set_source_rgba(r, g, b, a * 0.9);
-    cr.set_line_width(1.6);
-    rounded_rect(cr, 1.0, 2.0, 26.0, 16.0, 4.5);
+    // Track latar halus di dalam kapsul baterai (flat tonal, tanpa outline ramai)
+    cr.set_source_rgba(r, g, b, a * 0.16);
+    rounded_rect(cr, 1.0, 2.5, 26.0, 15.0, 5.0);
+    let _ = cr.fill();
+
+    // Rangka tipis kapsul baterai
+    cr.set_source_rgba(r, g, b, a * 0.58);
+    cr.set_line_width(1.3);
+    rounded_rect(cr, 1.0, 2.5, 26.0, 15.0, 5.0);
     let _ = cr.stroke();
 
     // Terminal positif di kanan
-    cr.set_source_rgba(r, g, b, a);
-    rounded_rect(cr, 28.5, 7.0, 2.5, 6.0, 1.2);
+    cr.set_source_rgba(r, g, b, a * 0.72);
+    rounded_rect(cr, 28.4, 7.0, 2.4, 6.0, 1.2);
     let _ = cr.fill();
 
     // Batang isi kapasitas
     let cap = state.capacity.clamp(0, 100);
     if cap > 0 {
-        let fill_w = (21.0 * cap as f64 / 100.0).max(2.5);
-        cr.set_source_rgba(r, g, b, a);
-        rounded_rect(cr, 3.5, 4.5, fill_w, 11.0, 2.2);
+        let fill_w = (21.6 * cap as f64 / 100.0).max(3.2);
+        cr.set_source_rgba(r, g, b, a * 0.96);
+        rounded_rect(cr, 3.2, 4.7, fill_w, 10.6, 3.0);
         let _ = cr.fill();
     }
 
-    // Ikon petir saat charging
+    // Ikon petir kontras saat charging
     if state.charging {
         cr.new_path();
-        cr.move_to(17.0, 3.5);
-        cr.line_to(10.0, 11.0);
-        cr.line_to(14.5, 11.0);
-        cr.line_to(12.5, 16.5);
-        cr.line_to(20.5, 8.5);
-        cr.line_to(16.0, 8.5);
+        cr.move_to(16.2, 3.2);
+        cr.line_to(9.8, 10.8);
+        cr.line_to(14.0, 10.8);
+        cr.line_to(11.8, 16.8);
+        cr.line_to(18.6, 9.0);
+        cr.line_to(14.4, 9.0);
         cr.close_path();
 
-        cr.set_source_rgba(0.12, 0.12, 0.18, a);
+        let (br, bg, bb) = theme::current_palette().bg_rgb();
+        cr.set_source_rgba(br, bg, bb, 0.92);
         let _ = cr.fill_preserve();
-        cr.set_source_rgba(1.0, 1.0, 1.0, a * 0.9);
+        cr.set_source_rgba(1.0, 1.0, 1.0, a * 0.92);
         cr.set_line_width(0.8);
         cr.set_line_join(cairo::LineJoin::Round);
         let _ = cr.stroke();

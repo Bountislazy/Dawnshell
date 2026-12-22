@@ -1,0 +1,130 @@
+/* Workspace Strip Cards ala iNiR: flat tonal, hairline sheen tipis, tanpa outline ramai */
+window.ws-strip-window {
+    background-color: transparent;
+}
+
+.ws-strip-scrim {
+    background-color: rgba(0, 0, 0, 0.0);
+    transition: background-color 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ws-strip-scrim.open {
+    background-color: rgba(0, 0, 0, 0.28);
+}
+
+.ws-strip-shell {
+    background-color: var(--bg);
+    border: none;
+    border-radius: 22px;
+    padding: 16px 18px 18px 18px;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.07),
+        0 14px 40px rgba(0, 0, 0, 0.34);
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+    transition:
+        opacity 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ws-strip-scrim.open .ws-strip-shell {
+    opacity: 1;
+    transform: translateY(0) scale(1.0);
+}
+
+.ws-strip-scrim.reduced-motion,
+.ws-strip-scrim.reduced-motion .ws-strip-shell,
+.ws-strip-scrim.reduced-motion .ws-strip-card {
+    transition: none;
+}
+
+.ws-strip-title {
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 700;
+    padding: 0 2px;
+}
+
+.ws-strip-hint {
+    color: var(--muted);
+    font-size: 11px;
+    background-color: var(--surface);
+    border-radius: 999px;
+    padding: 3px 10px;
+}
+
+.ws-strip-row {
+    padding: 2px;
+}
+
+.ws-strip-card {
+    background-color: var(--surface);
+    color: var(--text);
+    border: none;
+    border-radius: 19px;
+    padding: 12px 14px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    transition:
+        background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ws-strip-card:hover {
+    background-color: var(--surface-hover);
+    transform: translateY(-2px);
+}
+
+.ws-strip-card.focused {
+    background-color: var(--surface-active);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.10),
+        0 6px 18px rgba(0, 0, 0, 0.22);
+}
+
+.ws-strip-card.urgent {
+    background-color: rgba(191, 97, 106, 0.18);
+}
+
+.ws-card-title {
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.ws-strip-card.focused .ws-card-title {
+    color: var(--accent);
+}
+
+.ws-card-badge {
+    background-color: var(--bg);
+    color: var(--subtext);
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 10.5px;
+    font-weight: 700;
+}
+
+.ws-card-empty {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.ws-card-win {
+    background-color: var(--bg);
+    color: var(--subtext);
+    border-radius: 10px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.ws-card-win.active {
+    color: var(--text);
+}
+
+.ws-strip-empty {
+    color: var(--muted);
+    font-size: 12px;
+    padding: 18px 24px;
+}

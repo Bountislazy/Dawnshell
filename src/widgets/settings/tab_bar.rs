@@ -40,15 +40,31 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             BarStyle::Frame,
             BarStyle::Frame.label(),
             "Bar menyatu dengan sudut rounded keluar & popup menempel.",
+            "Klasik",
         ),
         (
             BarStyle::Transparent,
             BarStyle::Transparent.label(),
             "Tanpa background bar, workspace dot, & popup mengambang.",
+            "macOS",
+        ),
+        (
+            BarStyle::Island,
+            BarStyle::Island.label(),
+            "Satu kapsul tonal mengambang di tepi layar dengan sudut pill penuh.",
+            "iNiR",
+        ),
+        (
+            BarStyle::Pill,
+            BarStyle::Pill.label(),
+            "Tiga pulau pill terpisah (kiri, tengah, kanan) flat tonal.",
+            "Pill",
         ),
     ];
 
-    for (col, (st, label, subtitle)) in specs.into_iter().enumerate() {
+    for (idx, (st, label, subtitle, badge_text)) in specs.into_iter().enumerate() {
+        let col = (idx % 2) as i32;
+        let row = (idx / 2) as i32;
         let inner = Box::builder()
             .orientation(Orientation::Vertical)
             .spacing(10)
@@ -89,11 +105,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
                 .build(),
         );
         let badge = Label::builder()
-            .label(if st == BarStyle::Transparent {
-                "macOS"
-            } else {
-                "Klasik"
-            })
+            .label(badge_text)
             .css_classes(["sp-theme-badge"])
             .build();
         title_row.append(&badge);
@@ -118,7 +130,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             .css_classes(["sp-style-card"])
             .build();
         motion::set_class(&btn, "active", st == current_style);
-        style_grid.attach(&btn, col as i32, 0, 1, 1);
+        style_grid.attach(&btn, col, row, 1, 1);
         style_cards.push((st, btn));
     }
 
@@ -197,6 +209,48 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         &sw_compact,
     );
     bar_blob.add_row(&r_compact);
+
+    let sw_auto_hide = make_synced_switch(
+        ctx,
+        |s| s.bar_auto_hide,
+        |s, v| s.bar_auto_hide = v,
+    );
+    let (r_auto_hide, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Tataletak & Modul Bar",
+            icon: "view-conceal-symbolic",
+            title: "Auto-Hide Status Bar",
+            desc: "Sembunyikan bar otomatis agar ruang layar penuh; arahkan kursor ke tepi untuk memunculkan.",
+            keywords: "bar auto hide sembunyi hover tepi layar",
+        },
+        &sw_auto_hide,
+    );
+    bar_blob.add_row(&r_auto_hide);
+
+    let sw_reserve = make_synced_switch(
+        ctx,
+        |s| s.bar_reserve_space,
+        |s, v| s.bar_reserve_space = v,
+    );
+    let (r_reserve, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Tataletak & Modul Bar",
+            icon: "object-flip-vertical-symbolic",
+            title: "Reserve Space Status Bar",
+            desc: "Matikan agar window tidak terdorong/terpental menjauh dari tepi layar (exclusive zone 0).",
+            keywords: "bar reserve space exclusive zone window terpental dorong",
+        },
+        &sw_reserve,
+    );
+    bar_blob.add_row(&r_reserve);
 
     let sw_layout = make_synced_switch(
         ctx,
@@ -311,6 +365,99 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     clock_blob.add_row(&r_date);
 
     body.append(&clock_blob.container);
+
+    // 4. Mode Tampilan Popup Orbital (dipusatkan di Settings)
+    body.append(&section_heading("Tampilan Popup Orbital"));
+    let mut orb_blob = SettingsBlob::new();
+
+    let sw_orb_audio = make_synced_switch(
+        ctx,
+        |s| s.orbital_audio,
+        |s, v| s.orbital_audio = v,
+    );
+    let (r_orb_audio, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Tampilan Popup Orbital",
+            icon: "audio-volume-high-symbolic",
+            title: "Orbital Audio",
+            desc: "Gunakan tampilan tata surya orbital untuk popup volume (matikan untuk daftar klasik).",
+            keywords: "orbital audio volume suara klasik popup",
+        },
+        &sw_orb_audio,
+    );
+    orb_blob.add_row(&r_orb_audio);
+
+    let sw_orb_bat = make_synced_switch(
+        ctx,
+        |s| s.orbital_battery,
+        |s, v| s.orbital_battery = v,
+    );
+    let (r_orb_bat, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Tampilan Popup Orbital",
+            icon: "battery-good-symbolic",
+            title: "Orbital Baterai",
+            desc: "Gunakan tampilan orbital untuk popup baterai & profil daya.",
+            keywords: "orbital battery baterai power klasik popup",
+        },
+        &sw_orb_bat,
+    );
+    orb_blob.add_row(&r_orb_bat);
+
+    let sw_orb_cal = make_synced_switch(
+        ctx,
+        |s| s.orbital_calendar,
+        |s, v| s.orbital_calendar = v,
+    );
+    let (r_orb_cal, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Tampilan Popup Orbital",
+            icon: "x-office-calendar-symbolic",
+            title: "Orbital Kalender",
+            desc: "Gunakan tampilan orbital untuk popup jam & kalender.",
+            keywords: "orbital calendar kalender jam klasik popup",
+        },
+        &sw_orb_cal,
+    );
+    orb_blob.add_row(&r_orb_cal);
+
+    let sw_orb_net = make_synced_switch(
+        ctx,
+        |s| s.orbital_wifi,
+        |s, v| {
+            s.orbital_wifi = v;
+            s.orbital_bluetooth = v;
+        },
+    );
+    let (r_orb_net, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Tampilan Popup Orbital",
+            icon: "network-wireless-symbolic",
+            title: "Orbital Wi-Fi & Bluetooth",
+            desc: "Gunakan tampilan orbital ala iNiR untuk popup Wi-Fi & Bluetooth.",
+            keywords: "orbital wifi bluetooth network klasik popup",
+        },
+        &sw_orb_net,
+    );
+    orb_blob.add_row(&r_orb_net);
+
+    body.append(&orb_blob.container);
 
     scroller
 }
@@ -466,6 +613,118 @@ fn draw_bar_style_preview(cr: &cairo::Context, w: f64, h: f64, style: BarStyle) 
             for i in 0..3 {
                 rounded_rect(cr, px + 8.0, py + 9.0 + i as f64 * 12.0, pw - 16.0, 7.0, 3.5);
                 cr.set_source_rgba(txt_r, txt_g, txt_b, if i == 0 { 0.35 } else { 0.16 });
+                let _ = cr.fill();
+            }
+        }
+        BarStyle::Island => {
+            // Satu kapsul flat tonal mengambang di tepi layar
+            let mx = 10.0;
+            let my = 6.0;
+            let iw = w - mx * 2.0;
+            let ih = 18.0;
+            // Bayangan halus
+            rounded_rect(cr, mx, my + 2.0, iw, ih, ih * 0.5);
+            cr.set_source_rgba(0.0, 0.0, 0.0, 0.28);
+            let _ = cr.fill();
+            // Badan kapsul
+            rounded_rect(cr, mx, my, iw, ih, ih * 0.5);
+            cr.set_source_rgb(bg_r, bg_g, bg_b);
+            let _ = cr.fill();
+
+            // Workspaces pill di kiri
+            rounded_rect(cr, mx + 8.0, my + 5.0, 14.0, 8.0, 4.0);
+            cr.set_source_rgb(acc_r, acc_g, acc_b);
+            let _ = cr.fill();
+            cr.set_source_rgba(txt_r, txt_g, txt_b, 0.45);
+            cr.arc(mx + 28.0, my + 9.0, 2.2, 0.0, std::f64::consts::TAU);
+            let _ = cr.fill();
+            cr.arc(mx + 36.0, my + 9.0, 2.2, 0.0, std::f64::consts::TAU);
+            let _ = cr.fill();
+
+            // Jam di tengah
+            rounded_rect(cr, w * 0.5 - 18.0, my + 5.5, 36.0, 7.0, 3.5);
+            cr.set_source_rgba(txt_r, txt_g, txt_b, 0.85);
+            let _ = cr.fill();
+
+            // Ikon kanan
+            for i in 0..3 {
+                cr.set_source_rgba(txt_r, txt_g, txt_b, 0.65);
+                cr.arc(w - mx - 10.0 - i as f64 * 9.0, my + 9.0, 2.3, 0.0, std::f64::consts::TAU);
+                let _ = cr.fill();
+            }
+
+            // Detached floating popup card
+            let pw = 66.0;
+            let ph = 42.0;
+            let px = w - pw - 10.0;
+            let py = my + ih + 7.0;
+            rounded_rect(cr, px, py + 2.0, pw, ph, 12.0);
+            cr.set_source_rgba(0.0, 0.0, 0.0, 0.26);
+            let _ = cr.fill();
+            rounded_rect(cr, px, py, pw, ph, 12.0);
+            cr.set_source_rgb(bg_r, bg_g, bg_b);
+            let _ = cr.fill();
+            for i in 0..3 {
+                rounded_rect(cr, px + 8.0, py + 8.0 + i as f64 * 11.0, pw - 16.0, 6.0, 3.0);
+                cr.set_source_rgba(txt_r, txt_g, txt_b, if i == 0 { 0.34 } else { 0.16 });
+                let _ = cr.fill();
+            }
+        }
+        BarStyle::Pill => {
+            // Tiga pulau pill terpisah flat tonal (kiri / tengah / kanan)
+            let my = 6.0;
+            let ih = 18.0;
+
+            let pills = [
+                (10.0, 48.0),            // kiri
+                (w * 0.5 - 26.0, 52.0),  // tengah
+                (w - 64.0, 54.0),        // kanan
+            ];
+            for (px, pw) in pills {
+                rounded_rect(cr, px, my + 2.0, pw, ih, ih * 0.5);
+                cr.set_source_rgba(0.0, 0.0, 0.0, 0.26);
+                let _ = cr.fill();
+                rounded_rect(cr, px, my, pw, ih, ih * 0.5);
+                cr.set_source_rgb(bg_r, bg_g, bg_b);
+                let _ = cr.fill();
+            }
+
+            // Isi pill kiri (workspaces)
+            rounded_rect(cr, 18.0, my + 5.0, 14.0, 8.0, 4.0);
+            cr.set_source_rgb(acc_r, acc_g, acc_b);
+            let _ = cr.fill();
+            cr.set_source_rgba(txt_r, txt_g, txt_b, 0.45);
+            cr.arc(38.0, my + 9.0, 2.2, 0.0, std::f64::consts::TAU);
+            let _ = cr.fill();
+            cr.arc(46.0, my + 9.0, 2.2, 0.0, std::f64::consts::TAU);
+            let _ = cr.fill();
+
+            // Isi pill tengah (jam)
+            rounded_rect(cr, w * 0.5 - 16.0, my + 5.5, 32.0, 7.0, 3.5);
+            cr.set_source_rgba(txt_r, txt_g, txt_b, 0.88);
+            let _ = cr.fill();
+
+            // Isi pill kanan (ikon)
+            for i in 0..3 {
+                cr.set_source_rgba(txt_r, txt_g, txt_b, 0.65);
+                cr.arc(w - 22.0 - i as f64 * 10.0, my + 9.0, 2.3, 0.0, std::f64::consts::TAU);
+                let _ = cr.fill();
+            }
+
+            // Detached floating popup card
+            let pw = 66.0;
+            let ph = 42.0;
+            let px = w - pw - 10.0;
+            let py = my + ih + 7.0;
+            rounded_rect(cr, px, py + 2.0, pw, ph, 12.0);
+            cr.set_source_rgba(0.0, 0.0, 0.0, 0.26);
+            let _ = cr.fill();
+            rounded_rect(cr, px, py, pw, ph, 12.0);
+            cr.set_source_rgb(bg_r, bg_g, bg_b);
+            let _ = cr.fill();
+            for i in 0..3 {
+                rounded_rect(cr, px + 8.0, py + 8.0 + i as f64 * 11.0, pw - 16.0, 6.0, 3.0);
+                cr.set_source_rgba(txt_r, txt_g, txt_b, if i == 0 { 0.34 } else { 0.16 });
                 let _ = cr.fill();
             }
         }

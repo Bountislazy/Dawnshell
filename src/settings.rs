@@ -61,7 +61,7 @@ impl BarEdge {
     }
 }
 
-/// Gaya tampilan status bar (frame solid dengan sudut rounded keluar vs tanpa background ala iOS).
+/// Gaya tampilan status bar (frame solid, transparan macOS, floating island, atau pill terpisah).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum BarStyle {
@@ -70,17 +70,27 @@ pub enum BarStyle {
     Frame,
     /// Tampilan tanpa background (transparan seperti status bar iOS)
     Transparent,
+    /// Satu kapsul mengambang flat tonal di tepi layar (ala iNiR Island)
+    Island,
+    /// Tiga pulau pill terpisah (kiri / tengah / kanan) flat tonal (ala iNiR Pill)
+    Pill,
 }
 
 impl BarStyle {
     #[allow(dead_code)]
-    pub const ALL: [Self; 2] = [Self::Frame, Self::Transparent];
+    pub const ALL: [Self; 4] = [Self::Frame, Self::Transparent, Self::Island, Self::Pill];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Frame => "Frame",
             Self::Transparent => "Transparan (macOS)",
+            Self::Island => "Floating Island",
+            Self::Pill => "Pill Islands",
         }
+    }
+
+    pub fn is_detached(self) -> bool {
+        !matches!(self, Self::Frame)
     }
 }
 
@@ -217,13 +227,17 @@ pub struct Settings {
     #[serde(default)]
     pub cc_tile_order: Option<Vec<String>>,
 
-    // Mode tampilan Orbital View untuk Audio, Kalender, & Baterai (default: aktif)
+    // Mode tampilan Orbital View untuk Audio, Kalender, Baterai, Wi-Fi, & Bluetooth (default: aktif)
     #[serde(default = "default_true")]
     pub orbital_audio: bool,
     #[serde(default = "default_true")]
     pub orbital_calendar: bool,
     #[serde(default = "default_true")]
     pub orbital_battery: bool,
+    #[serde(default = "default_true")]
+    pub orbital_wifi: bool,
+    #[serde(default = "default_true")]
+    pub orbital_bluetooth: bool,
 
     // Bar & Jam
     pub bar_position: BarEdge,
@@ -235,6 +249,10 @@ pub struct Settings {
     pub bar_show_capture: bool,
     #[serde(default)]
     pub bar_compact: bool,
+    #[serde(default)]
+    pub bar_auto_hide: bool,
+    #[serde(default = "default_true")]
+    pub bar_reserve_space: bool,
     #[serde(default = "default_true")]
     pub clock_24h: bool,
     #[serde(default)]
@@ -339,11 +357,15 @@ impl Default for Settings {
             orbital_audio: true,
             orbital_calendar: true,
             orbital_battery: true,
+            orbital_wifi: true,
+            orbital_bluetooth: true,
             bar_position: BarEdge::Top,
             bar_style: BarStyle::Frame,
             bar_show_layout: true,
             bar_show_capture: true,
             bar_compact: false,
+            bar_auto_hide: false,
+            bar_reserve_space: true,
             clock_24h: true,
             clock_show_seconds: false,
             clock_show_date: true,
@@ -475,11 +497,15 @@ mod tests {
             orbital_audio: true,
             orbital_calendar: true,
             orbital_battery: true,
+            orbital_wifi: true,
+            orbital_bluetooth: true,
             bar_position: BarEdge::Bottom,
             bar_style: BarStyle::Transparent,
             bar_show_layout: false,
             bar_show_capture: true,
             bar_compact: true,
+            bar_auto_hide: true,
+            bar_reserve_space: false,
             clock_24h: false,
             clock_show_seconds: true,
             clock_show_date: false,

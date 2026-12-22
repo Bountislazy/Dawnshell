@@ -151,21 +151,31 @@ pub fn make_tab_page() -> (ScrolledWindow, Box) {
     (scroller, body)
 }
 
-/// Header tab di sisi kanan konten (judul besar + deskripsi modul).
+/// Hero card header tab bergaya flat tonal iNiR (`PillTheme`: card ~22px, sheen tipis, tanpa outline ramai).
 pub fn tab_header(title: &str, subtitle: &str) -> Box {
     let wrap = Box::builder()
+        .orientation(Orientation::Horizontal)
+        .spacing(14)
+        .valign(Align::Center)
+        .hexpand(true)
+        .css_classes(["sp-tab-header", "sp-hero-card"])
+        .build();
+
+    let text_col = Box::builder()
         .orientation(Orientation::Vertical)
         .spacing(4)
-        .css_classes(["sp-tab-header"])
+        .hexpand(true)
+        .valign(Align::Center)
         .build();
-    wrap.append(
+
+    text_col.append(
         &Label::builder()
             .label(title)
             .halign(Align::Start)
             .css_classes(["sp-tab-title"])
             .build(),
     );
-    wrap.append(
+    text_col.append(
         &Label::builder()
             .label(subtitle)
             .halign(Align::Start)
@@ -173,6 +183,17 @@ pub fn tab_header(title: &str, subtitle: &str) -> Box {
             .css_classes(["sp-tab-subtitle"])
             .build(),
     );
+
+    let accent_dot = Box::builder()
+        .width_request(10)
+        .height_request(10)
+        .valign(Align::Center)
+        .halign(Align::End)
+        .css_classes(["sp-hero-dot"])
+        .build();
+
+    wrap.append(&text_col);
+    wrap.append(&accent_dot);
     wrap
 }
 

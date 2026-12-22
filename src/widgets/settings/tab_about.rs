@@ -3,10 +3,9 @@ use super::row::{
     SettingsBlob, SettingsCtx,
 };
 use crate::settings::Settings;
+use crate::widgets::heat_hold;
 use gtk::prelude::*;
-use gtk::{glib, Label, ScrolledWindow};
-use std::cell::Cell;
-use std::rc::Rc;
+use gtk::{Label, ScrolledWindow};
 
 pub const ID: &str = "about";
 pub const TITLE: &str = "Tentang";
@@ -69,49 +68,15 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
 
     body.append(&info_blob.container);
 
-    // Reset Pengaturan (konfirmasi 2 klik aman)
+    // Reset Pengaturan (tekan-tahan HeatHold ala iNiR ~1s agar tidak kepencet tidak sengaja)
     body.append(&section_heading("Pemulihan"));
     let mut reset_blob = SettingsBlob::new();
 
-    let armed = Rc::new(Cell::new(false));
-    let reset_btn = make_action_button("view-refresh-symbolic", "Reset Semua", "sp-btn-danger");
-    {
-        let ctx_r = ctx.clone();
-        let armed_c = armed.clone();
-        let btn_c = reset_btn.clone();
-        reset_btn.connect_clicked(move |_| {
-            if !armed_c.get() {
-                armed_c.set(true);
-                if let Some(box_child) = btn_c.child().and_then(|w| w.downcast::<gtk::Box>().ok()) {
-                    if let Some(lbl) = box_child.last_child().and_then(|w| w.downcast::<Label>().ok()) {
-                        lbl.set_label("Klik Lagi untuk Reset");
-                    }
-                }
-                let a_timeout = armed_c.clone();
-                let b_timeout = btn_c.clone();
-                glib::timeout_add_local_once(std::time::Duration::from_secs(3), move || {
-                    a_timeout.set(false);
-                    if let Some(box_child) =
-                        b_timeout.child().and_then(|w| w.downcast::<gtk::Box>().ok())
-                    {
-                        if let Some(lbl) =
-                            box_child.last_child().and_then(|w| w.downcast::<Label>().ok())
-                        {
-                            lbl.set_label("Reset Semua");
-                        }
-                    }
-                });
-                return;
-            }
-            armed_c.set(false);
-            if let Some(box_child) = btn_c.child().and_then(|w| w.downcast::<gtk::Box>().ok()) {
-                if let Some(lbl) = box_child.last_child().and_then(|w| w.downcast::<Label>().ok()) {
-                    lbl.set_label("Reset Semua");
-                }
-            }
-            ctx_r.reset_all_to_default();
-        });
-    }
+    let reset_btn = make_action_button("view-refresh-symbolic", "Tahan untuk Reset", "sp-btn-danger");
+    let ctx_r = ctx.clone();
+    let reset_hold = heat_hold::wrap_button(&reset_btn, 1000, 9.0, move || {
+        ctx_r.reset_all_to_default();
+    });
 
     let (r_reset, _) = build_row(
         ctx,
@@ -122,10 +87,10 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             section: "Pemulihan",
             icon: "edit-undo-symbolic",
             title: "Kembalikan ke Pengaturan Bawaan",
-            desc: "Mengembalikan tema Nord, tata letak bar/dock/launcher, dan opsi capture ke default.",
-            keywords: "reset default restore kembalikan bawaan",
+            desc: "Tekan dan tahan ~1 detik untuk mengembalikan seluruh pengaturan ke default.",
+            keywords: "reset default restore kembalikan bawaan tahan",
         },
-        &reset_btn,
+        &reset_hold,
     );
     reset_blob.add_row(&r_reset);
     body.append(&reset_blob.container);

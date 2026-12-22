@@ -25,7 +25,7 @@
     padding: 2px 9px;
     font-size: 10.5px;
     font-weight: 700;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .music-time {
@@ -68,16 +68,16 @@
 .music-tabs {
     background-color: var(--surface);
     border: none;
-    border-radius: 12px;
+    border-radius: 14px;
     padding: 3px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .music-tab-btn {
     background-color: transparent;
     color: var(--subtext);
     border: none;
-    border-radius: 9px;
+    border-radius: 11px;
     padding: 5px 16px;
     font-size: 11.5px;
     font-weight: 700;
@@ -99,15 +99,14 @@
     background-color: var(--surface);
     color: var(--subtext);
     border: none;
-    border-radius: 10px;
+    border-radius: 13px;
     padding: 4px 11px;
     font-size: 11px;
     font-weight: 700;
     transition:
-        background-color 150ms ease,
-        color 150ms ease,
-        border-color 150ms ease;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+        background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 200ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .music-action-btn:hover {
@@ -118,7 +117,6 @@
 .music-action-btn.active {
     background-color: var(--surface-active);
     color: var(--accent);
-    border-color: var(--accent);
 }
 
 /* Equalizer 10-band */
@@ -163,15 +161,14 @@ scale.eq-scale > trough > slider {
     background-color: var(--surface);
     color: var(--subtext);
     border: none;
-    border-radius: 9px;
+    border-radius: 13px;
     padding: 5px 8px;
     font-size: 10.5px;
     font-weight: 700;
     transition:
-        background-color 150ms ease,
-        color 150ms ease,
-        border-color 150ms ease;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+        background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 200ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .eq-preset-btn:hover {
@@ -182,7 +179,6 @@ scale.eq-scale > trough > slider {
 .eq-preset-btn.active {
     background-color: var(--accent);
     color: var(--on-accent);
-    border-color: var(--accent);
 }
 
 /* Lyrics View */

@@ -22,7 +22,7 @@ pub fn is_video_path(path: &Path) -> bool {
 
 /// Surface latar belakang layar utama (`Layer::Background`, penuh 100% layar):
 /// - Mendukung wallpaper gambar statis dan wallpaper live (video via GTK4 `MediaFile` native)
-/// - `resizable(true)` + `ContentFit::Cover` mengisi 100% layar tanpa tepi kosong
+/// - `resizable(true)` + `ContentFit::Fill` mengisi 100% layar penuh tanpa di-crop
 /// - Klik kanan di titik mana saja pada layar utama membuka context menu Desktop
 #[derive(Clone)]
 pub struct DesktopHandle {
@@ -34,12 +34,24 @@ pub struct DesktopHandle {
 impl DesktopHandle {
     pub fn set_wallpaper(&self, path: Option<PathBuf>) {
         self.apply_media_or_image(path.as_deref());
+        if let Some(ref p) = path {
+            if !is_video_path(p) {
+                let _ = crate::wallpaper_luma::sample_luminance(p);
+            }
+        }
 
         let mut s = self.settings.borrow_mut();
         s.wallpaper = path
             .filter(|p| p.is_file())
             .map(|p| p.to_string_lossy().to_string());
         s.save();
+    }
+
+    /// Jeda atau lanjutkan pemutaran live video wallpaper (dipakai Game Mode saat fullscreen).
+    pub fn set_paused(&self, paused: bool) {
+        if let Some(ref mf) = *self.media.borrow() {
+            mf.set_playing(!paused);
+        }
     }
 
     fn apply_media_or_image(&self, path: Option<&Path>) {
@@ -130,7 +142,7 @@ where
         .build();
 
     let picture = Picture::builder()
-        .content_fit(ContentFit::Cover)
+        .content_fit(ContentFit::Fill)
         .hexpand(true)
         .vexpand(true)
         .halign(Align::Fill)

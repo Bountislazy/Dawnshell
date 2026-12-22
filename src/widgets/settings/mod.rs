@@ -308,7 +308,7 @@ impl SettingsWindow {
             .label("Ctrl+F Cari  •  Ctrl+Tab Pindah Tab  •  Esc Tutup")
             .halign(Align::Start)
             .valign(Align::Center)
-            .css_classes(["sp-key-hint"])
+            .css_classes(["sp-key-hint", "sp-key-pill"])
             .build();
         let close_btn = Button::builder()
             .child(

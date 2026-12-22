@@ -12,16 +12,20 @@ use gtk::{
 };
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::f64::consts::{FRAC_PI_2, PI};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const EAR_R: f64 = 18.0;
+const CAPTURE_DEBOUNCE_MS: u64 = 100;
+const CAPTURE_COOLDOWN_MS: u64 = 2000;
+const FRESH_ACTIVE_SECS: u64 = 10;
+const FRESH_BG_SECS: u64 = 45;
 
 #[derive(Clone)]
 pub struct SidebarOverview {
@@ -33,7 +37,9 @@ pub struct SidebarOverview {
     count_lbl: Label,
     workspaces: Rc<RefCell<Vec<Workspace>>>,
     windows: Rc<RefCell<Vec<WindowInfo>>>,
-    snapshots: Rc<RefCell<HashMap<i32, PathBuf>>>,
+    snapshots: Rc<RefCell<HashMap<i32, (PathBuf, Instant)>>>,
+    dirty_ws: Rc<RefCell<HashSet<i32>>>,
+    last_capture_at: Rc<Cell<Option<Instant>>>,
     last_ws_id: Rc<Cell<Option<i32>>>,
     selected_idx: Rc<Cell<usize>>,
     anim_gen: Rc<Cell<u64>>,
@@ -223,6 +229,8 @@ impl SidebarOverview {
             workspaces: Rc::new(RefCell::new(Vec::new())),
             windows: Rc::new(RefCell::new(Vec::new())),
             snapshots: Rc::new(RefCell::new(HashMap::new())),
+            dirty_ws: Rc::new(RefCell::new(HashSet::new())),
+            last_capture_at: Rc::new(Cell::new(None)),
             last_ws_id: Rc::new(Cell::new(None)),
             selected_idx: Rc::new(Cell::new(0)),
             anim_gen: Rc::new(Cell::new(0)),
@@ -293,21 +301,44 @@ impl SidebarOverview {
         *self.workspaces.borrow_mut() = workspaces.to_vec();
         *self.windows.borrow_mut() = windows.to_vec();
 
-        // Ketika berpindah workspace, diam-diam simpan snapshot kecil (~20 KB via `grim`)
-        // agar semua workspace punya preview layar asli tanpa stream berat & 0% CPU idle.
+        // Bersihkan cache snapshot untuk workspace yang sudah ditutup
+        let alive: HashSet<i32> = workspaces.iter().map(|w| w.id).collect();
+        self.snapshots.borrow_mut().retain(|id, (p, _)| {
+            if alive.contains(id) {
+                true
+            } else {
+                let _ = std::fs::remove_file(p);
+                false
+            }
+        });
+        self.dirty_ws.borrow_mut().retain(|id| alive.contains(id));
+
+        // Strategi smart preview ala iNiR `WindowPreviewService`:
+        // tandai workspace lama dirty saat berpindah, debounce 100ms, dan cooldown 2s antar capture
         if let Some(active_ws) = workspaces.iter().find(|w| w.focused) {
             let prev = self.last_ws_id.replace(Some(active_ws.id));
+            if let Some(old_id) = prev {
+                if old_id != active_ws.id {
+                    self.dirty_ws.borrow_mut().insert(old_id);
+                }
+            }
             if prev != Some(active_ws.id) && !self.window.is_visible() {
-                let gen = self.cap_gen.get().wrapping_add(1);
-                self.cap_gen.set(gen);
-                let ov = self.clone();
-                let target_ws = active_ws.id;
-                let cg = self.cap_gen.clone();
-                glib::timeout_add_local_once(Duration::from_millis(220), move || {
-                    if cg.get() == gen && !ov.window.is_visible() {
-                        ov.capture_workspace_snapshot(target_ws, false);
-                    }
-                });
+                let ws_id = active_ws.id;
+                let needs = self.needs_capture(ws_id, true);
+                if needs {
+                    let gen = self.cap_gen.get().wrapping_add(1);
+                    self.cap_gen.set(gen);
+                    let ov = self.clone();
+                    let cg = self.cap_gen.clone();
+                    glib::timeout_add_local_once(
+                        Duration::from_millis(CAPTURE_DEBOUNCE_MS),
+                        move || {
+                            if cg.get() == gen && !ov.window.is_visible() {
+                                ov.capture_workspace_snapshot(ws_id, false, false);
+                            }
+                        },
+                    );
+                }
             }
         }
 
@@ -322,7 +353,31 @@ impl SidebarOverview {
         }
     }
 
-    fn capture_workspace_snapshot(&self, ws_id: i32, redraw_after: bool) {
+    fn needs_capture(&self, ws_id: i32, is_active: bool) -> bool {
+        if self.dirty_ws.borrow().contains(&ws_id) {
+            return true;
+        }
+        let max_age = Duration::from_secs(if is_active {
+            FRESH_ACTIVE_SECS
+        } else {
+            FRESH_BG_SECS
+        });
+        match self.snapshots.borrow().get(&ws_id) {
+            Some((_, ts)) => ts.elapsed() > max_age,
+            None => true,
+        }
+    }
+
+    fn capture_workspace_snapshot(&self, ws_id: i32, redraw_after: bool, force: bool) {
+        if !force {
+            if let Some(last) = self.last_capture_at.get() {
+                if last.elapsed() < Duration::from_millis(CAPTURE_COOLDOWN_MS) {
+                    return;
+                }
+            }
+        }
+        self.last_capture_at.set(Some(Instant::now()));
+
         let out_path = PathBuf::from(format!("/tmp/dawnshell-ws-{ws_id}.jpg"));
         let path_bg = out_path.clone();
         let (tx, rx) = mpsc::channel::<bool>();
@@ -349,7 +404,10 @@ impl SidebarOverview {
         let ticks = Cell::new(0u8);
         glib::timeout_add_local(Duration::from_millis(25), move || match rx.try_recv() {
             Ok(true) => {
-                ov.snapshots.borrow_mut().insert(ws_id, out_path.clone());
+                ov.dirty_ws.borrow_mut().remove(&ws_id);
+                ov.snapshots
+                    .borrow_mut()
+                    .insert(ws_id, (out_path.clone(), Instant::now()));
                 if redraw_after && ov.window.is_visible() {
                     ov.rebuild_workspaces();
                 }
@@ -411,7 +469,7 @@ impl SidebarOverview {
 
         // Segarkan snapshot workspace aktif tepat sebelum sidebar muncul menutupi tepi kiri
         if let Some(ws_id) = active_ws_id {
-            self.capture_workspace_snapshot(ws_id, true);
+            self.capture_workspace_snapshot(ws_id, true, true);
         }
 
         self.sidebar_bg.queue_draw();
@@ -521,8 +579,8 @@ impl SidebarOverview {
                 .snapshots
                 .borrow()
                 .get(&ws.id)
-                .filter(|p| p.is_file())
-                .and_then(|p| Pixbuf::from_file_at_scale(p, 288, 152, false).ok());
+                .filter(|(p, _)| p.is_file())
+                .and_then(|(p, _)| Pixbuf::from_file_at_scale(p, 288, 152, false).ok());
             live_area.set_draw_func(move |_, cr, pw, ph| {
                 let wf = pw as f64;
                 let hf = ph as f64;

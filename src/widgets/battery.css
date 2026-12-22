@@ -10,25 +10,33 @@
     padding: 2px 10px 2px 8px;
     transition:
         background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
-        color 300ms cubic-bezier(0.16, 1, 0.3, 1);
+        color 280ms cubic-bezier(0.16, 1, 0.3, 1),
+        box-shadow 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .battery .battery-label {
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 700;
+    letter-spacing: -0.1px;
 }
 
 .battery:hover {
     background-color: var(--surface-hover);
-    color: var(--frost);
+    color: var(--text);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .battery.popup-open {
     background-color: var(--surface-active);
-    color: var(--frost);
+    color: var(--accent);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 .battery.charging {
+    color: var(--green);
+}
+
+.battery.full {
     color: var(--green);
 }
 
@@ -48,22 +56,29 @@
     min-width: 288px;
 }
 
-/* 1 Main Card (Hero + Bar dalam satu wadah bersih) */
+/* 1 Main Card (Hero + Bar dalam satu wadah flat tonal dengan sheen tipis) */
 .battery-hero {
     background-color: var(--surface);
+    background-image: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.04),
+        rgba(255, 255, 255, 0.0)
+    );
     border: none;
-    border-radius: 16px;
-    padding: 14px 16px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+    border-radius: 20px;
+    padding: 16px 18px;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.07),
+        0 4px 16px rgba(0, 0, 0, 0.14);
 }
 
 .battery-hero-icon-wrap {
     background-color: var(--bg);
     border: none;
-    border-radius: 12px;
-    min-width: 44px;
-    min-height: 44px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+    border-radius: 14px;
+    min-width: 46px;
+    min-height: 46px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .battery-hero-icon {
@@ -71,7 +86,7 @@
 }
 
 .battery-hero-icon.charging {
-    color: var(--accent);
+    color: var(--green);
 }
 
 .battery-hero-icon.low {
@@ -80,9 +95,9 @@
 
 .battery-hero-pct {
     color: var(--text);
-    font-size: 26px;
+    font-size: 27px;
     font-weight: 800;
-    letter-spacing: -0.5px;
+    letter-spacing: -0.6px;
 }
 
 .battery-hero-status {
@@ -101,7 +116,7 @@ progressbar.battery-level-bar > trough {
     background-color: var(--bg);
     border: none;
     border-radius: 999px;
-    min-height: 6px;
+    min-height: 8px;
 }
 
 progressbar.battery-level-bar > trough > progress {
@@ -109,7 +124,12 @@ progressbar.battery-level-bar > trough > progress {
     background-color: var(--accent);
     border: none;
     border-radius: 999px;
-    min-height: 6px;
+    min-height: 8px;
+    transition: background-color 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+progressbar.battery-level-bar.charging > trough > progress {
+    background-color: var(--green);
 }
 
 progressbar.battery-level-bar.low > trough > progress {
@@ -120,9 +140,9 @@ progressbar.battery-level-bar.low > trough > progress {
 .battery-stat-card {
     background-color: var(--surface);
     border: none;
-    border-radius: 12px;
-    padding: 8px 10px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+    border-radius: 14px;
+    padding: 9px 11px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .battery-stat-lbl {
@@ -148,14 +168,14 @@ progressbar.battery-level-bar.low > trough > progress {
     background-color: var(--surface);
     color: var(--subtext);
     border: none;
-    border-radius: 12px;
+    border-radius: 14px;
     padding: 9px 6px;
     min-height: 44px;
     transition:
         background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
         color 220ms cubic-bezier(0.16, 1, 0.3, 1),
-        border-color 220ms cubic-bezier(0.16, 1, 0.3, 1);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+        box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .battery-profile-btn:hover {

@@ -84,7 +84,7 @@ impl AppLauncher {
             .build();
 
         let blur_pic = Picture::builder()
-            .content_fit(ContentFit::Cover)
+            .content_fit(ContentFit::Fill)
             .can_shrink(true)
             .hexpand(true)
             .vexpand(true)
