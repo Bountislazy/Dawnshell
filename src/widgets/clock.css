@@ -6,7 +6,7 @@
     padding: 2px 12px;
     min-height: 26px;
     min-width: 0;
-    transition: background-color 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: background-color 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .clock-btn:hover {

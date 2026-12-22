@@ -115,8 +115,8 @@
     min-width: 28px;
     font-size: 14px;
     transition:
-        background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
-        color 240ms cubic-bezier(0.22, 1, 0.36, 1);
+        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .settings-btn:hover {
@@ -139,8 +139,8 @@
     min-height: 26px;
     min-width: 28px;
     transition:
-        background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
-        color 240ms cubic-bezier(0.22, 1, 0.36, 1);
+        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .capture-btn:hover {

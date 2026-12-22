@@ -69,6 +69,7 @@ pub struct WindowInfo {
     pub height: i32,
     pub visible: bool,
     pub urgent: bool,
+    pub workspace: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -407,6 +408,7 @@ fn parse_windows(win_data: &Value, ws_data: &Value) -> Vec<WindowInfo> {
             height,
             visible,
             urgent: w["urgent"].as_bool() == Some(true),
+            workspace: w["workspace"].as_str().map(str::to_string),
         });
     }
     out
@@ -485,6 +487,7 @@ mod tests {
             height: 600,
             visible: true,
             urgent: false,
+            workspace: Some("ws-1".into()),
         };
         assert_eq!(floating_top_correction(&w, 37), 29);
 

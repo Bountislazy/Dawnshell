@@ -10,7 +10,7 @@ popover.ctx-menu > contents {
     background-image: none;
     background-color: var(--bg);
     color: var(--text);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 10px;
     padding: 5px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
@@ -42,8 +42,8 @@ popover.ctx-menu > contents {
     min-height: 24px;
     font-size: 12px;
     transition:
-        background-color 180ms cubic-bezier(0.2, 0, 0, 1),
-        color 180ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .ctx-item:hover {

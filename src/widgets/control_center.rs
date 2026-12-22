@@ -1,7 +1,7 @@
 use crate::desktop::is_video_path;
 use crate::ipc;
 use crate::motion;
-use crate::settings::{MediaArtStyle, Settings};
+use crate::settings::{BarEdge, BarStyle, ControlCenterStyle, MediaArtStyle, Settings};
 use crate::theme::{self, ThemeId};
 use crate::widgets::avatar::AvatarView;
 use crate::widgets::battery::{draw_battery, BatteryState};
@@ -12,7 +12,7 @@ use gtk::prelude::*;
 use gtk::{
     gdk, gio, glib, Adjustment, Align, Application, ApplicationWindow, Box, Button, CenterBox,
     DrawingArea, EventControllerKey, GestureClick, GestureDrag, Grid, Image, Label, Orientation,
-    ProgressBar, Scale, Stack, StackTransitionType,
+    ProgressBar, Revealer, RevealerTransitionType, Scale, Stack, StackTransitionType,
 };
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
@@ -636,10 +636,47 @@ struct MonitorRefs {
     prev_cpu: Cell<(u64, u64)>,
 }
 
+struct TileAnimState {
+    id: &'static str,
+    button: Button,
+    cur_x: f64,
+    cur_y: f64,
+    cur_w: f64,
+    cur_h: f64,
+    tgt_x: f64,
+    tgt_y: f64,
+    tgt_w: f64,
+    tgt_h: f64,
+}
+
+const TILE_GAP: f64 = 12.0;
+const TILE_ROW_H: f64 = 86.0;
+const TILE_GRID_H: i32 = (4.0 * TILE_ROW_H + 3.0 * TILE_GAP) as i32; // 380
+
 #[derive(Clone)]
 pub struct ControlCenter {
     window: ApplicationWindow,
     scrim: CenterBox,
+    sidebar_revealer: Revealer,
+    sidebar_shell: gtk::Overlay,
+    sidebar_bg: DrawingArea,
+    card: Box,
+    head_row: Box,
+    time_col: Box,
+    head_sep: Box,
+    tab_bar: Box,
+    controls_body: Box,
+    right_col: Box,
+    tiles_fixed: gtk::Fixed,
+    tile_states: Rc<RefCell<Vec<TileAnimState>>>,
+    tile_dragging: Rc<Cell<Option<&'static str>>>,
+    tile_animating: Rc<Cell<bool>>,
+    tile_last_width: Rc<Cell<i32>>,
+    wifi_anchor: Rc<Cell<(i32, i32)>>,
+    edit_btn: Button,
+    edit_mode: Rc<Cell<bool>>,
+    edit_pick: Rc<Cell<Option<&'static str>>>,
+    tile_order: Rc<RefCell<Vec<&'static str>>>,
     stack: Stack,
     tab_buttons: Rc<Vec<(&'static str, Button)>>,
     settings: Rc<RefCell<Settings>>,
@@ -813,6 +850,17 @@ impl ControlCenter {
             .spacing(4)
             .valign(Align::Center)
             .build();
+        let edit_btn = Button::builder()
+            .child(
+                &Image::builder()
+                    .icon_name("document-edit-symbolic")
+                    .pixel_size(15)
+                    .build(),
+            )
+            .can_focus(false)
+            .tooltip_text("Atur Posisi Widget")
+            .css_classes(["popup-icon-btn"])
+            .build();
         let capture_btn = Button::builder()
             .child(
                 &Image::builder()
@@ -835,15 +883,24 @@ impl ControlCenter {
             .tooltip_text("Tutup (Esc)")
             .css_classes(["popup-icon-btn"])
             .build();
+        util_box.append(&edit_btn);
         util_box.append(&capture_btn);
         util_box.append(&close_btn);
 
-        head_row.append(&avatar);
-        head_row.append(&greet_col);
+        let head_top = Box::builder()
+            .orientation(Orientation::Horizontal)
+            .spacing(12)
+            .valign(Align::Center)
+            .hexpand(true)
+            .build();
+        head_top.append(&avatar);
+        head_top.append(&greet_col);
+        head_top.append(&util_box);
+
+        head_row.append(&head_top);
         head_row.append(&time_col);
         head_row.append(&head_sep);
         head_row.append(&tab_bar);
-        head_row.append(&util_box);
 
         // === Stack Konten Tab (slide directional + morph + interpolasi tinggi) ===
         let stack = Stack::builder()
@@ -872,11 +929,11 @@ impl ControlCenter {
             .hexpand(true)
             .build();
 
-        let tiles_grid = Grid::builder()
-            .column_homogeneous(true)
-            .row_homogeneous(false)
-            .column_spacing(12)
-            .row_spacing(12)
+        let tiles_fixed = gtk::Fixed::builder()
+            .hexpand(true)
+            .vexpand(false)
+            .height_request(TILE_GRID_H)
+            .overflow(gtk::Overflow::Hidden)
             .build();
 
         let wifi_tile = QuickTile::new_hero(
@@ -900,15 +957,66 @@ impl ControlCenter {
         airplane_tile.button.add_css_class("tone-yellow");
         power_tile.button.add_css_class("tone-teal");
 
-        tiles_grid.attach(&wifi_tile.button, 0, 0, 2, 2);
-        tiles_grid.attach(&bt_tile.button, 2, 0, 1, 1);
-        tiles_grid.attach(&dnd_tile.button, 2, 1, 1, 1);
-        tiles_grid.attach(&night_tile.button, 0, 2, 1, 1);
-        tiles_grid.attach(&awake_tile.button, 1, 2, 1, 1);
-        tiles_grid.attach(&airplane_tile.button, 2, 2, 1, 1);
-        tiles_grid.attach(&power_tile.button, 0, 3, 1, 1);
-        tiles_grid.attach(&wall_tile.button, 1, 3, 1, 1);
-        tiles_grid.attach(&theme_tile.button, 2, 3, 1, 1);
+        let (initial_anchor, initial_order) =
+            load_tile_layout(settings.borrow().cc_tile_order.as_deref());
+        let wifi_anchor = Rc::new(Cell::new(initial_anchor));
+        let tile_order: Rc<RefCell<Vec<&'static str>>> = Rc::new(RefCell::new(initial_order));
+
+        let make_state = |id: &'static str, btn: &Button| TileAnimState {
+            id,
+            button: btn.clone(),
+            cur_x: 0.0,
+            cur_y: 0.0,
+            cur_w: 180.0,
+            cur_h: if id == "wifi" {
+                2.0 * TILE_ROW_H + TILE_GAP
+            } else {
+                TILE_ROW_H
+            },
+            tgt_x: 0.0,
+            tgt_y: 0.0,
+            tgt_w: 180.0,
+            tgt_h: if id == "wifi" {
+                2.0 * TILE_ROW_H + TILE_GAP
+            } else {
+                TILE_ROW_H
+            },
+        };
+        let tile_states: Rc<RefCell<Vec<TileAnimState>>> = Rc::new(RefCell::new(vec![
+            make_state("wifi", &wifi_tile.button),
+            make_state("bt", &bt_tile.button),
+            make_state("dnd", &dnd_tile.button),
+            make_state("night", &night_tile.button),
+            make_state("awake", &awake_tile.button),
+            make_state("airplane", &airplane_tile.button),
+            make_state("power", &power_tile.button),
+            make_state("wall", &wall_tile.button),
+            make_state("theme", &theme_tile.button),
+        ]));
+        for st in tile_states.borrow().iter() {
+            st.button.set_hexpand(false);
+            st.button.set_vexpand(false);
+            st.button.set_halign(Align::Start);
+            st.button.set_valign(Align::Start);
+            tiles_fixed.put(&st.button, 0.0, 0.0);
+        }
+        let tile_dragging: Rc<Cell<Option<&'static str>>> = Rc::new(Cell::new(None));
+        let tile_animating: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+        let tile_last_width: Rc<Cell<i32>> = Rc::new(Cell::new(0));
+        // Penempatan awal (snap sesuai lebar default mode Center / Sidebar)
+        let init_w = if settings.borrow().cc_style == ControlCenterStyle::Sidebar {
+            394.0
+        } else {
+            610.0
+        };
+        apply_tile_targets(
+            &tiles_fixed,
+            &tile_states,
+            &tile_order.borrow(),
+            wifi_anchor.get(),
+            init_w,
+            true,
+        );
 
         // 3 Slider Card
         let sliders_box = Box::builder()
@@ -928,7 +1036,7 @@ impl ControlCenter {
         sliders_box.append(&mic_row);
         sliders_box.append(&bright_row);
 
-        left_col.append(&tiles_grid);
+        left_col.append(&tiles_fixed);
         left_col.append(&sliders_box);
 
         // Kolom Kanan: Media Card + 5 Tombol Daya
@@ -1166,7 +1274,78 @@ impl ControlCenter {
 
         card.append(&head_row);
         card.append(&stack);
-        scrim.set_center_widget(Some(&card));
+
+        // Satu path Cairo utuh untuk mode Sidebar menyatu dengan bar:
+        // top-left concave ear + seluruh background card + bottom-left concave ear (100% tanpa seam warna!)
+        let sidebar_bg = DrawingArea::builder()
+            .hexpand(true)
+            .vexpand(true)
+            .halign(Align::Fill)
+            .valign(Align::Fill)
+            .can_target(false)
+            .visible(false)
+            .build();
+        sidebar_bg.set_draw_func(move |_, cr, w, h| {
+            let wf = w as f64;
+            let hf = h as f64;
+            let r = 18.0_f64.min(hf * 0.25).min(wf * 0.25);
+            if wf <= r + 1.0 || hf <= 2.0 * r {
+                return;
+            }
+            let _ = cr.save();
+            cr.set_operator(cairo::Operator::Clear);
+            let _ = cr.paint();
+            let _ = cr.restore();
+
+            let _ = cr.save();
+            cr.set_operator(cairo::Operator::Over);
+            cr.new_path();
+            cr.move_to(0.0, 0.0);
+            cr.line_to(wf, 0.0);
+            cr.line_to(wf, hf);
+            cr.line_to(0.0, hf);
+            // Bottom-left concave ear (rounded keluar ke tepi bawah layar)
+            cr.arc_negative(0.0, hf - r, r, std::f64::consts::FRAC_PI_2, 0.0);
+            // Sisi kiri lurus
+            cr.line_to(r, r);
+            // Top-left concave ear (rounded keluar menyatu ke bar atas)
+            cr.arc_negative(0.0, r, r, 0.0, -std::f64::consts::FRAC_PI_2);
+            cr.close_path();
+
+            let pal = theme::current_palette();
+            let (br, bg, bb) = pal.bg_rgb();
+            cr.set_source_rgb(br, bg, bb);
+            let _ = cr.fill();
+            let _ = cr.restore();
+        });
+        {
+            let weak_bg = sidebar_bg.downgrade();
+            theme::on_change(move || {
+                if let Some(a) = weak_bg.upgrade() {
+                    a.queue_draw();
+                }
+            });
+        }
+
+        let sidebar_shell = gtk::Overlay::builder()
+            .vexpand(true)
+            .valign(Align::Fill)
+            .halign(Align::End)
+            .build();
+        sidebar_shell.set_child(Some(&sidebar_bg));
+        sidebar_shell.add_overlay(&card);
+        sidebar_shell.set_measure_overlay(&card, true);
+
+        let sidebar_revealer = Revealer::builder()
+            .transition_type(RevealerTransitionType::None)
+            .transition_duration(0)
+            .reveal_child(true)
+            .vexpand(true)
+            .valign(Align::Fill)
+            .halign(Align::Fill)
+            .child(&sidebar_shell)
+            .build();
+        scrim.set_center_widget(Some(&sidebar_revealer));
 
         if motion::reduced_motion() {
             window.add_css_class("reduced-motion");
@@ -1296,6 +1475,26 @@ impl ControlCenter {
         let cc = Self {
             window: window.clone(),
             scrim: scrim.clone(),
+            sidebar_revealer,
+            sidebar_shell,
+            sidebar_bg,
+            card: card.clone(),
+            head_row: head_row.clone(),
+            time_col: time_col.clone(),
+            head_sep: head_sep.clone(),
+            tab_bar: tab_bar.clone(),
+            controls_body: controls_body.clone(),
+            right_col: right_col.clone(),
+            tiles_fixed: tiles_fixed.clone(),
+            tile_states,
+            tile_dragging,
+            tile_animating,
+            tile_last_width,
+            wifi_anchor,
+            edit_btn: edit_btn.clone(),
+            edit_mode: Rc::new(Cell::new(false)),
+            edit_pick: Rc::new(Cell::new(None)),
+            tile_order,
             stack: stack.clone(),
             tab_buttons: tab_buttons.clone(),
             settings: settings.clone(),
@@ -1311,12 +1510,17 @@ impl ControlCenter {
             dnd_on: Rc::new(Cell::new(false)),
             night_on: Rc::new(Cell::new(false)),
         };
+        cc.apply_layout_mode(settings.borrow().cc_style);
 
         let key_ctrl = EventControllerKey::new();
         let cc_esc = cc.clone();
         key_ctrl.connect_key_pressed(move |_, key, _, _| {
             if key == gdk::Key::Escape {
-                cc_esc.close();
+                if cc_esc.edit_mode.get() {
+                    cc_esc.set_edit_mode(false);
+                } else {
+                    cc_esc.close();
+                }
                 return glib::Propagation::Stop;
             }
             glib::Propagation::Proceed
@@ -1338,6 +1542,236 @@ impl ControlCenter {
 
         let cc_close = cc.clone();
         close_btn.connect_clicked(move |_| cc_close.close());
+
+        let cc_edit = cc.clone();
+        edit_btn.connect_clicked(move |_| cc_edit.toggle_edit_mode());
+
+        // Drag-to-reorder cair 60fps untuk SEMUA 9 widget (termasuk Wi-Fi 2x2, Bluetooth, DND).
+        // Tile yang diseret mengikuti kursor 1:1; tile lain mengalir halus mengisi ruang kosong seperti air!
+        {
+            let drag_reorder = GestureDrag::builder()
+                .button(1)
+                .propagation_phase(gtk::PropagationPhase::Capture)
+                .build();
+            let drag_start: Rc<Cell<(f64, f64)>> = Rc::new(Cell::new((0.0, 0.0)));
+            let grab_off: Rc<Cell<(f64, f64)>> = Rc::new(Cell::new((0.0, 0.0)));
+            let drag_claimed: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+            let drag_dirty: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+            let drag_id_slot: Rc<Cell<Option<&'static str>>> = Rc::new(Cell::new(None));
+
+            // Snap otomatis ketika lebar tiles_fixed berubah (misal pindah Center <-> Sidebar)
+            {
+                let tf = cc.tiles_fixed.clone();
+                let st_r = cc.tile_states.clone();
+                let ord_r = cc.tile_order.clone();
+                let anc_r = cc.wifi_anchor.clone();
+                let lw = cc.tile_last_width.clone();
+                let drg = cc.tile_dragging.clone();
+                cc.tiles_fixed.add_tick_callback(move |w, _| {
+                    let cur_w = w.width();
+                    if cur_w > 40 && cur_w != lw.get() && drg.get().is_none() {
+                        lw.set(cur_w);
+                        apply_tile_targets(
+                            &tf,
+                            &st_r,
+                            &ord_r.borrow(),
+                            anc_r.get(),
+                            cur_w as f64,
+                            true,
+                        );
+                    }
+                    glib::ControlFlow::Continue
+                });
+            }
+
+            let cc_b = cc.clone();
+            let start_b = drag_start.clone();
+            let off_b = grab_off.clone();
+            let claimed_b = drag_claimed.clone();
+            let dirty_b = drag_dirty.clone();
+            let id_b = drag_id_slot.clone();
+            drag_reorder.connect_drag_begin(move |_, x, y| {
+                id_b.set(None);
+                claimed_b.set(false);
+                dirty_b.set(false);
+                if !cc_b.edit_mode.get() {
+                    return;
+                }
+                let hit = cc_b.tile_states.borrow().iter().find_map(|st| {
+                    if x >= st.cur_x
+                        && x <= st.cur_x + st.cur_w
+                        && y >= st.cur_y
+                        && y <= st.cur_y + st.cur_h
+                    {
+                        Some((st.id, x - st.cur_x, y - st.cur_y))
+                    } else {
+                        None
+                    }
+                });
+                if let Some((tid, ox, oy)) = hit {
+                    id_b.set(Some(tid));
+                    start_b.set((x, y));
+                    off_b.set((ox, oy));
+                }
+            });
+
+            let cc_u = cc.clone();
+            let start_u = drag_start.clone();
+            let off_u = grab_off.clone();
+            let claimed_u = drag_claimed.clone();
+            let dirty_u = drag_dirty.clone();
+            let id_u = drag_id_slot.clone();
+            drag_reorder.connect_drag_update(move |gesture, dx, dy| {
+                let Some(moving_id) = id_u.get() else {
+                    return;
+                };
+                if !cc_u.edit_mode.get() {
+                    return;
+                }
+                if !claimed_u.get() {
+                    if dx.hypot(dy) <= 6.0 {
+                        return;
+                    }
+                    claimed_u.set(true);
+                    gesture.set_state(gtk::EventSequenceState::Claimed);
+                    cc_u.edit_pick.set(None);
+                    cc_u.tile_dragging.set(Some(moving_id));
+                    // Naikkan tile yang diseret ke lapisan paling atas
+                    if let Some(btn) = cc_u
+                        .tile_states
+                        .borrow()
+                        .iter()
+                        .find(|s| s.id == moving_id)
+                        .map(|s| s.button.clone())
+                    {
+                        btn.insert_before(&cc_u.tiles_fixed, None::<&gtk::Widget>);
+                    }
+                    for (tid, btn) in cc_u.movable_tiles() {
+                        motion::set_class(btn, "cc-tile-pick", tid == moving_id);
+                    }
+                }
+
+                let total_w = (cc_u.tiles_fixed.width() as f64).max(300.0);
+                let col_w = (total_w - 2.0 * TILE_GAP) / 3.0;
+                let step_x = col_w + TILE_GAP;
+                let step_y = TILE_ROW_H + TILE_GAP;
+
+                // Posisikan tile yang diseret 1:1 mengikuti kursor, namun TERKUNCI di dalam batas grid
+                // agar ukuran Control Center tidak pernah melar saat digeser!
+                let (mw, mh) = {
+                    let states = cc_u.tile_states.borrow();
+                    let Some(st) = states.iter().find(|s| s.id == moving_id) else {
+                        return;
+                    };
+                    (st.cur_w, st.cur_h)
+                };
+                let (sx, sy) = start_u.get();
+                let (ox, oy) = off_u.get();
+                let ptr_x = sx + dx;
+                let ptr_y = sy + dy;
+                let nx = (ptr_x - ox).clamp(0.0, (total_w - mw).max(0.0));
+                let ny = (ptr_y - oy).clamp(0.0, (TILE_GRID_H as f64 - mh).max(0.0));
+
+                {
+                    let mut states = cc_u.tile_states.borrow_mut();
+                    if let Some(st) = states.iter_mut().find(|s| s.id == moving_id) {
+                        st.cur_x = nx;
+                        st.cur_y = ny;
+                    }
+                }
+                if let Some(btn) = cc_u
+                    .tile_states
+                    .borrow()
+                    .iter()
+                    .find(|s| s.id == moving_id)
+                    .map(|s| s.button.clone())
+                {
+                    cc_u.tiles_fixed.move_(&btn, nx, ny);
+                }
+
+                let mut changed = false;
+                if moving_id == "wifi" {
+                    // Hitung anchor 2x2 terdekat dari titik tengah Wi-Fi
+                    let cx = nx + mw * 0.5;
+                    let cy = ny + mh * 0.5;
+                    let acol = ((cx / step_x) - 1.0).round().clamp(0.0, 1.0) as i32;
+                    let arow = ((cy / step_y) - 1.0).round().clamp(0.0, 2.0) as i32;
+                    let next_anc = (acol, arow);
+                    if next_anc != cc_u.wifi_anchor.get() {
+                        cc_u.wifi_anchor.set(next_anc);
+                        changed = true;
+                    }
+                } else {
+                    // Hit-test pointer terhadap 8 slot non-wifi (berurutan kiri->kanan, atas->bawah)
+                    let slots = free_cells_for_anchor(cc_u.wifi_anchor.get());
+                    let hit_slot = slots.iter().position(|&(c, r)| {
+                        let bx = c as f64 * step_x;
+                        let by = r as f64 * step_y;
+                        ptr_x >= bx - 4.0
+                            && ptr_x <= bx + col_w + 4.0
+                            && ptr_y >= by - 4.0
+                            && ptr_y <= by + TILE_ROW_H + 4.0
+                    });
+                    if let Some(to_idx) = hit_slot {
+                        let mut order = cc_u.tile_order.borrow_mut();
+                        if let Some(from_idx) = order.iter().position(|&k| k == moving_id) {
+                            if from_idx != to_idx && to_idx < order.len() {
+                                let moved = order.remove(from_idx);
+                                order.insert(to_idx, moved);
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+
+                if changed {
+                    dirty_u.set(true);
+                    apply_tile_targets(
+                        &cc_u.tiles_fixed,
+                        &cc_u.tile_states,
+                        &cc_u.tile_order.borrow(),
+                        cc_u.wifi_anchor.get(),
+                        total_w,
+                        false,
+                    );
+                    start_tile_anim(
+                        &cc_u.tiles_fixed,
+                        &cc_u.tile_states,
+                        &cc_u.tile_dragging,
+                        &cc_u.tile_animating,
+                    );
+                }
+            });
+
+            let cc_e = cc.clone();
+            let claimed_e = drag_claimed;
+            let dirty_e = drag_dirty;
+            let id_e = drag_id_slot;
+            drag_reorder.connect_drag_end(move |_, _, _| {
+                let _ = id_e.take();
+                let was_claimed = claimed_e.replace(false);
+                let was_dirty = dirty_e.replace(false);
+                cc_e.tile_dragging.set(None);
+
+                if was_claimed {
+                    for (_, btn) in cc_e.movable_tiles() {
+                        motion::set_class(btn, "cc-tile-pick", false);
+                    }
+                    // Biarkan tile yang baru dilepas meluncur halus masuk ke slot tujuannya!
+                    start_tile_anim(
+                        &cc_e.tiles_fixed,
+                        &cc_e.tile_states,
+                        &cc_e.tile_dragging,
+                        &cc_e.tile_animating,
+                    );
+                }
+                if was_dirty {
+                    cc_e.save_tile_layout();
+                }
+            });
+
+            tiles_fixed.add_controller(drag_reorder);
+        }
 
         let cc_cap = cc.clone();
         let open_cap = Rc::new(on_open_capture);
@@ -1367,6 +1801,9 @@ impl ControlCenter {
 
         let cc_wifi = cc.clone();
         ui.wifi_tile.button.connect_clicked(move |_| {
+            if cc_wifi.handle_edit_tile_click("wifi") {
+                return;
+            }
             let next = !cc_wifi.ui.wifi_state.get();
             cc_wifi.ui.wifi_state.set(next);
             cc_wifi
@@ -1378,6 +1815,9 @@ impl ControlCenter {
 
         let cc_bt = cc.clone();
         ui.bt_tile.button.connect_clicked(move |_| {
+            if cc_bt.handle_edit_tile_click("bt") {
+                return;
+            }
             if !cc_bt.ui.bt_avail.get() {
                 return;
             }
@@ -1392,6 +1832,9 @@ impl ControlCenter {
 
         let cc_dnd = cc.clone();
         ui.dnd_tile.button.connect_clicked(move |_| {
+            if cc_dnd.handle_edit_tile_click("dnd") {
+                return;
+            }
             let next = !cc_dnd.dnd_on.get();
             cc_dnd.dnd_on.set(next);
             cc_dnd
@@ -1403,6 +1846,9 @@ impl ControlCenter {
 
         let cc_night = cc.clone();
         ui.night_tile.button.connect_clicked(move |_| {
+            if cc_night.handle_edit_tile_click("night") {
+                return;
+            }
             let next = !cc_night.night_on.get();
             cc_night.night_on.set(next);
             cc_night
@@ -1414,6 +1860,9 @@ impl ControlCenter {
 
         let cc_awake = cc.clone();
         ui.awake_tile.button.connect_clicked(move |_| {
+            if cc_awake.handle_edit_tile_click("awake") {
+                return;
+            }
             let mut slot = cc_awake.inhibit_child.borrow_mut();
             if let Some(mut child) = slot.take() {
                 let _ = child.kill();
@@ -1444,6 +1893,9 @@ impl ControlCenter {
 
         let cc_air = cc.clone();
         ui.airplane_tile.button.connect_clicked(move |_| {
+            if cc_air.handle_edit_tile_click("airplane") {
+                return;
+            }
             let next = !cc_air.ui.airplane_state.get();
             cc_air.ui.airplane_state.set(next);
             cc_air
@@ -1455,6 +1907,9 @@ impl ControlCenter {
 
         let cc_pwr = cc.clone();
         ui.power_tile.button.connect_clicked(move |_| {
+            if cc_pwr.handle_edit_tile_click("power") {
+                return;
+            }
             let next = match cc_pwr.ui.power_state.get() {
                 PowerProfile::PowerSaver => PowerProfile::Balanced,
                 PowerProfile::Balanced => PowerProfile::Performance,
@@ -1471,12 +1926,18 @@ impl ControlCenter {
         let cc_wall = cc.clone();
         let open_wall = Rc::new(on_open_wallpaper);
         ui.wall_tile.button.connect_clicked(move |_| {
+            if cc_wall.handle_edit_tile_click("wall") {
+                return;
+            }
             cc_wall.close();
             open_wall();
         });
 
         let cc_theme = cc.clone();
         ui.theme_tile.button.connect_clicked(move |_| {
+            if cc_theme.handle_edit_tile_click("theme") {
+                return;
+            }
             let next = {
                 let mut s = cc_theme.settings.borrow_mut();
                 let target = if s.theme.is_dark() {
@@ -1607,31 +2068,80 @@ impl ControlCenter {
         let gen = self.anim_gen.get().wrapping_add(1);
         self.anim_gen.set(gen);
 
+        self.apply_layout_mode(self.settings.borrow().cc_style);
+        self.set_edit_mode(false);
         self.select_tab(tab);
         self.sync_local_tiles();
         self.refresh_all_svgs();
         self.send_tracked(ControlCmd::Refresh);
 
         self.scrim.remove_css_class("open");
-        self.window.present();
+        let is_sidebar = self.settings.borrow().cc_style == ControlCenterStyle::Sidebar;
+        if is_sidebar && !motion::reduced_motion() {
+            // Slide fisik kanan → kiri via GTK4 Revealer native (tanpa pop/fade!)
+            self.sidebar_revealer
+                .set_transition_type(RevealerTransitionType::SlideLeft);
+            self.sidebar_revealer.set_transition_duration(0);
+            self.sidebar_revealer.set_reveal_child(false);
+            self.scrim.add_css_class("open");
+            self.window.present();
 
-        let scrim = self.scrim.clone();
-        let gen_ref = self.anim_gen.clone();
-        glib::idle_add_local_once(move || {
-            if gen_ref.get() == gen {
-                scrim.add_css_class("open");
-            }
-        });
+            let rev = self.sidebar_revealer.clone();
+            let gen_ref = self.anim_gen.clone();
+            let ticks = Cell::new(0u8);
+            self.window.add_tick_callback(move |_, _| {
+                if gen_ref.get() != gen {
+                    return glib::ControlFlow::Break;
+                }
+                let n = ticks.get().saturating_add(1);
+                ticks.set(n);
+                if n >= 1 {
+                    rev.set_transition_duration(motion::dur(320));
+                    rev.set_reveal_child(true);
+                    return glib::ControlFlow::Break;
+                }
+                glib::ControlFlow::Continue
+            });
+        } else {
+            self.sidebar_revealer
+                .set_transition_type(RevealerTransitionType::None);
+            self.sidebar_revealer.set_transition_duration(0);
+            self.sidebar_revealer.set_reveal_child(true);
+            self.window.present();
+
+            let scrim = self.scrim.clone();
+            let gen_ref = self.anim_gen.clone();
+            let ticks = Cell::new(0u8);
+            self.window.add_tick_callback(move |_, _| {
+                if gen_ref.get() != gen {
+                    return glib::ControlFlow::Break;
+                }
+                let n = ticks.get().saturating_add(1);
+                ticks.set(n);
+                if n >= 2 {
+                    scrim.add_css_class("open");
+                    return glib::ControlFlow::Break;
+                }
+                glib::ControlFlow::Continue
+            });
+        }
     }
 
     pub fn close(&self) {
         let gen = self.anim_gen.get().wrapping_add(1);
         self.anim_gen.set(gen);
 
+        self.set_edit_mode(false);
         self.monitor_active.set(false);
+        let is_sidebar = self.settings.borrow().cc_style == ControlCenterStyle::Sidebar;
+        if is_sidebar && !motion::reduced_motion() {
+            self.sidebar_revealer
+                .set_transition_duration(motion::dur(240));
+            self.sidebar_revealer.set_reveal_child(false);
+        }
         self.scrim.remove_css_class("open");
 
-        let dur = motion::dur(150);
+        let dur = motion::dur(if is_sidebar { 260 } else { 160 });
         if dur == 0 || !self.window.is_visible() {
             self.window.set_visible(false);
             return;
@@ -1645,6 +2155,211 @@ impl ControlCenter {
         });
     }
 
+    fn apply_layout_mode(&self, style: ControlCenterStyle) {
+        let is_sidebar = style == ControlCenterStyle::Sidebar;
+        let (bar_style, bar_edge) = {
+            let s = self.settings.borrow();
+            (s.bar_style, s.bar_position)
+        };
+        let attach_frame = is_sidebar && bar_style == BarStyle::Frame;
+
+        motion::set_class(&self.scrim, "sidebar-mode", is_sidebar);
+        motion::set_class(&self.scrim, "bar-attached", attach_frame);
+        motion::set_class(&self.card, "sidebar-mode", is_sidebar);
+        motion::set_class(&self.card, "bar-attached", attach_frame);
+        motion::set_class(
+            &self.card,
+            "bar-bottom",
+            attach_frame && bar_edge == BarEdge::Bottom,
+        );
+
+        self.sidebar_bg.set_visible(attach_frame);
+        self.card.set_margin_start(if attach_frame { 18 } else { 0 });
+        if attach_frame {
+            self.sidebar_bg.queue_draw();
+        }
+
+        self.scrim.set_center_widget(None::<&gtk::Widget>);
+        self.scrim.set_end_widget(None::<&gtk::Widget>);
+        if is_sidebar {
+            // Biarkan top/bottom bar tetap terlihat 100% dan kartu menyatu tepat di tepinya
+            self.window.set_layer(Layer::Top);
+            self.window.set_exclusive_zone(0);
+            self.window.set_margin(
+                Edge::Top,
+                if attach_frame && bar_edge == BarEdge::Top {
+                    -1
+                } else {
+                    0
+                },
+            );
+            self.window.set_margin(
+                Edge::Bottom,
+                if attach_frame && bar_edge == BarEdge::Bottom {
+                    -1
+                } else {
+                    0
+                },
+            );
+
+            self.scrim.set_orientation(Orientation::Horizontal);
+            self.sidebar_shell.set_halign(Align::End);
+            self.sidebar_shell.set_valign(Align::Fill);
+            self.sidebar_shell.set_vexpand(true);
+            self.sidebar_revealer.set_halign(Align::End);
+            self.sidebar_revealer.set_valign(Align::Fill);
+            self.sidebar_revealer.set_vexpand(true);
+            self.card.set_halign(Align::End);
+            self.card.set_vexpand(true);
+            self.card.set_valign(Align::Fill);
+            self.card.set_width_request(430);
+            self.head_row.set_orientation(Orientation::Vertical);
+            self.head_row.set_spacing(10);
+            self.time_col.set_visible(false);
+            self.head_sep.set_visible(false);
+            self.tab_bar.set_homogeneous(true);
+            self.tab_bar.set_hexpand(true);
+            self.controls_body.set_orientation(Orientation::Vertical);
+            self.right_col.set_width_request(-1);
+            self.right_col.set_hexpand(true);
+            self.scrim.set_end_widget(Some(&self.sidebar_revealer));
+        } else {
+            self.window.set_layer(Layer::Overlay);
+            self.window.set_exclusive_zone(-1);
+            self.window.set_margin(Edge::Top, 0);
+            self.window.set_margin(Edge::Bottom, 0);
+
+            self.scrim.set_orientation(Orientation::Vertical);
+            self.sidebar_shell.set_halign(Align::Center);
+            self.sidebar_shell.set_valign(Align::Center);
+            self.sidebar_shell.set_vexpand(false);
+            self.sidebar_revealer
+                .set_transition_type(RevealerTransitionType::None);
+            self.sidebar_revealer.set_reveal_child(true);
+            self.sidebar_revealer.set_halign(Align::Center);
+            self.sidebar_revealer.set_valign(Align::Center);
+            self.sidebar_revealer.set_vexpand(false);
+            self.card.set_halign(Align::Center);
+            self.card.set_vexpand(false);
+            self.card.set_valign(Align::Center);
+            self.card.set_width_request(-1);
+            self.head_row.set_orientation(Orientation::Horizontal);
+            self.head_row.set_spacing(16);
+            self.time_col.set_visible(true);
+            self.head_sep.set_visible(true);
+            self.tab_bar.set_homogeneous(false);
+            self.tab_bar.set_hexpand(false);
+            self.controls_body.set_orientation(Orientation::Horizontal);
+            self.right_col.set_width_request(380);
+            self.right_col.set_hexpand(false);
+            self.scrim.set_center_widget(Some(&self.sidebar_revealer));
+        }
+    }
+
+    fn toggle_edit_mode(&self) {
+        let next = !self.edit_mode.get();
+        self.set_edit_mode(next);
+    }
+
+    fn set_edit_mode(&self, on: bool) {
+        self.edit_mode.set(on);
+        self.edit_pick.set(None);
+        self.tile_dragging.set(None);
+        motion::set_class(&self.edit_btn, "cc-edit-active", on);
+        for (_, btn) in self.movable_tiles() {
+            motion::set_class(btn, "cc-editing", on);
+            motion::set_class(btn, "cc-tile-pick", false);
+        }
+    }
+
+    fn movable_tiles(&self) -> [(&'static str, &Button); 9] {
+        [
+            ("wifi", &self.ui.wifi_tile.button),
+            ("bt", &self.ui.bt_tile.button),
+            ("dnd", &self.ui.dnd_tile.button),
+            ("night", &self.ui.night_tile.button),
+            ("awake", &self.ui.awake_tile.button),
+            ("airplane", &self.ui.airplane_tile.button),
+            ("power", &self.ui.power_tile.button),
+            ("wall", &self.ui.wall_tile.button),
+            ("theme", &self.ui.theme_tile.button),
+        ]
+    }
+
+    fn save_tile_layout(&self) {
+        let (ac, ar) = self.wifi_anchor.get();
+        let mut saved: Vec<String> = Vec::with_capacity(9);
+        saved.push(format!("wifi@{ac},{ar}"));
+        for id in self.tile_order.borrow().iter() {
+            saved.push((*id).to_string());
+        }
+        let mut s = self.settings.borrow_mut();
+        s.cc_tile_order = Some(saved);
+        s.save();
+    }
+
+    fn handle_edit_tile_click(&self, id: &'static str) -> bool {
+        if !self.edit_mode.get() {
+            return false;
+        }
+        let Some(first) = self.edit_pick.get() else {
+            self.edit_pick.set(Some(id));
+            for (tid, btn) in self.movable_tiles() {
+                motion::set_class(btn, "cc-tile-pick", tid == id);
+            }
+            return true;
+        };
+        if first == id {
+            self.edit_pick.set(None);
+            for (_, btn) in self.movable_tiles() {
+                motion::set_class(btn, "cc-tile-pick", false);
+            }
+            return true;
+        }
+
+        // Tukar posisi kedua tile (termasuk Wi-Fi 2x2 yang berpindah anchor secara otomatis!)
+        if first == "wifi" || id == "wifi" {
+            let other = if first == "wifi" { id } else { first };
+            let slots = free_cells_for_anchor(self.wifi_anchor.get());
+            if let Some(pos) = self.tile_order.borrow().iter().position(|&k| k == other) {
+                if let Some(&(c, r)) = slots.get(pos) {
+                    let next_anc = (c.clamp(0, 1), r.clamp(0, 2));
+                    self.wifi_anchor.set(next_anc);
+                }
+            }
+        } else {
+            let mut order = self.tile_order.borrow_mut();
+            if let (Some(a), Some(b)) = (
+                order.iter().position(|&k| k == first),
+                order.iter().position(|&k| k == id),
+            ) {
+                order.swap(a, b);
+            }
+        }
+        self.save_tile_layout();
+        self.edit_pick.set(None);
+        for (_, btn) in self.movable_tiles() {
+            motion::set_class(btn, "cc-tile-pick", false);
+        }
+
+        let total_w = (self.tiles_fixed.width() as f64).max(300.0);
+        apply_tile_targets(
+            &self.tiles_fixed,
+            &self.tile_states,
+            &self.tile_order.borrow(),
+            self.wifi_anchor.get(),
+            total_w,
+            false,
+        );
+        start_tile_anim(
+            &self.tiles_fixed,
+            &self.tile_states,
+            &self.tile_dragging,
+            &self.tile_animating,
+        );
+        true
+    }
+
     pub fn set_reduced_motion(&self, reduced: bool) {
         motion::set_class(&self.window, "reduced-motion", reduced);
         self.stack
@@ -1652,6 +2367,7 @@ impl ControlCenter {
     }
 
     pub fn apply_settings(&self, s: &Settings) {
+        self.apply_layout_mode(s.cc_style);
         self.ui.avatar_view.set_path(s.profile_avatar.as_deref());
         self.ui.wifi_tile.set_bg_path(s.wifi_card_bg.as_deref());
         self.ui.media_art_style.set(s.media_art_style);
@@ -2978,6 +3694,173 @@ fn lock_session() {
             return;
         }
     }
+}
+
+fn load_tile_layout(saved: Option<&[String]>) -> ((i32, i32), Vec<&'static str>) {
+    const DEFAULT_SMALL: [&str; 8] = [
+        "bt", "dnd", "night", "awake", "airplane", "power", "wall", "theme",
+    ];
+    let mut anchor = (0, 0);
+    let Some(list) = saved else {
+        return (anchor, DEFAULT_SMALL.to_vec());
+    };
+    let mut out: Vec<&'static str> = Vec::with_capacity(8);
+    for raw in list {
+        if let Some(coords) = raw.strip_prefix("wifi@") {
+            let mut parts = coords.split(',');
+            if let (Some(c), Some(r)) = (
+                parts.next().and_then(|v| v.parse::<i32>().ok()),
+                parts.next().and_then(|v| v.parse::<i32>().ok()),
+            ) {
+                anchor = (c.clamp(0, 1), r.clamp(0, 2));
+            }
+            continue;
+        }
+        if let Some(&k) = DEFAULT_SMALL.iter().find(|&&d| d == raw.as_str()) {
+            if !out.contains(&k) {
+                out.push(k);
+            }
+        }
+    }
+    for &k in &DEFAULT_SMALL {
+        if !out.contains(&k) {
+            out.push(k);
+        }
+    }
+    (anchor, out)
+}
+
+/// 8 sel kosong (kiri->kanan, atas->bawah) di grid 3x4 setelah Wi-Fi 2x2 menempati `(ac, ar)`.
+fn free_cells_for_anchor(anchor: (i32, i32)) -> [(i32, i32); 8] {
+    let ac = anchor.0.clamp(0, 1);
+    let ar = anchor.1.clamp(0, 2);
+    let mut out = [(0, 0); 8];
+    let mut idx = 0;
+    for r in 0..4 {
+        for c in 0..3 {
+            let in_wifi = c >= ac && c < ac + 2 && r >= ar && r < ar + 2;
+            if !in_wifi && idx < 8 {
+                out[idx] = (c, r);
+                idx += 1;
+            }
+        }
+    }
+    out
+}
+
+fn apply_tile_targets(
+    fixed: &gtk::Fixed,
+    tile_states: &Rc<RefCell<Vec<TileAnimState>>>,
+    order: &[&'static str],
+    wifi_anchor: (i32, i32),
+    total_w: f64,
+    snap: bool,
+) {
+    let col_w = ((total_w - 2.0 * TILE_GAP) / 3.0).max(60.0);
+    let step_x = col_w + TILE_GAP;
+    let step_y = TILE_ROW_H + TILE_GAP;
+    let ac = wifi_anchor.0.clamp(0, 1);
+    let ar = wifi_anchor.1.clamp(0, 2);
+    let slots = free_cells_for_anchor((ac, ar));
+
+    let mut states = tile_states.borrow_mut();
+    for st in states.iter_mut() {
+        let (tx, ty, tw, th) = if st.id == "wifi" {
+            (
+                ac as f64 * step_x,
+                ar as f64 * step_y,
+                2.0 * col_w + TILE_GAP,
+                2.0 * TILE_ROW_H + TILE_GAP,
+            )
+        } else {
+            let pos = order.iter().position(|&k| k == st.id).unwrap_or(0).min(7);
+            let (c, r) = slots[pos];
+            (c as f64 * step_x, r as f64 * step_y, col_w, TILE_ROW_H)
+        };
+        st.tgt_x = tx;
+        st.tgt_y = ty;
+        st.tgt_w = tw;
+        st.tgt_h = th;
+        if snap {
+            st.cur_x = tx;
+            st.cur_y = ty;
+            st.cur_w = tw;
+            st.cur_h = th;
+            st.button
+                .set_size_request(tw.round() as i32, th.round() as i32);
+            fixed.move_(&st.button, tx, ty);
+        }
+    }
+}
+
+/// Animasi 60fps VSync cairan (exponential smooth glide) agar perpindahan setiap tile terlihat jelas.
+fn start_tile_anim(
+    fixed: &gtk::Fixed,
+    tile_states: &Rc<RefCell<Vec<TileAnimState>>>,
+    dragging: &Rc<Cell<Option<&'static str>>>,
+    animating: &Rc<Cell<bool>>,
+) {
+    if animating.replace(true) {
+        return;
+    }
+    let st_ref = tile_states.clone();
+    let drg_ref = dragging.clone();
+    let anim_ref = animating.clone();
+    let last_us = Cell::new(0i64);
+    fixed.add_tick_callback(move |w, fc| {
+        let now_us = fc.frame_time();
+        let prev = last_us.replace(now_us);
+        let dt = if prev == 0 {
+            1.0 / 60.0
+        } else {
+            ((now_us - prev) as f64 / 1_000_000.0).clamp(0.001, 0.05)
+        };
+        let k = if motion::reduced_motion() {
+            1.0
+        } else {
+            1.0 - (-dt * 14.0).exp()
+        };
+
+        let cur_drag = drg_ref.get();
+        let mut any_moving = false;
+        let Some(fixed_w) = w.downcast_ref::<gtk::Fixed>() else {
+            anim_ref.set(false);
+            return glib::ControlFlow::Break;
+        };
+
+        for st in st_ref.borrow_mut().iter_mut() {
+            if cur_drag == Some(st.id) {
+                any_moving = true;
+                continue;
+            }
+            let dx = st.tgt_x - st.cur_x;
+            let dy = st.tgt_y - st.cur_y;
+            let dw = st.tgt_w - st.cur_w;
+            let dh = st.tgt_h - st.cur_h;
+            if dx.abs() > 0.35 || dy.abs() > 0.35 || dw.abs() > 0.35 || dh.abs() > 0.35 {
+                st.cur_x += dx * k;
+                st.cur_y += dy * k;
+                st.cur_w += dw * k;
+                st.cur_h += dh * k;
+                any_moving = true;
+            } else {
+                st.cur_x = st.tgt_x;
+                st.cur_y = st.tgt_y;
+                st.cur_w = st.tgt_w;
+                st.cur_h = st.tgt_h;
+            }
+            st.button
+                .set_size_request(st.cur_w.round() as i32, st.cur_h.round() as i32);
+            fixed_w.move_(&st.button, st.cur_x, st.cur_y);
+        }
+
+        if any_moving {
+            glib::ControlFlow::Continue
+        } else {
+            anim_ref.set(false);
+            glib::ControlFlow::Break
+        }
+    });
 }
 
 fn spawn_detached(bin: &str, args: &[&str]) {

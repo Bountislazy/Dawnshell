@@ -542,6 +542,9 @@ impl MusicPopup {
         self.active.set(false);
         self.anim_running.set(false);
         self.poll_running.set(false);
+        // Bebaskan tekstur album art dari RAM saat popup ditutup
+        *self.art_pixbuf.borrow_mut() = None;
+        *self.art_url_loaded.borrow_mut() = None;
     }
 
     fn set_tab(&self, tab: &str) {

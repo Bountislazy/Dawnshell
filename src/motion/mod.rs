@@ -11,23 +11,25 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-/// Durasi standar (ms) untuk animasi slide mulus tanpa bounce, sedikit diperlambat
-/// agar transisi mudah diamati dan bebas glitch.
-pub const ENTER_MS: u32 = 360;
-pub const EXIT_MS: u32 = 260;
-pub const MORPH_MS: u32 = 320;
-pub const DIGIT_MS: u32 = 400;
-pub const WS_REVEAL_MS: u32 = 340;
+/// Durasi standar (ms) selaras kurva critically-damped Orbital (`cubic-bezier(0.16, 1, 0.3, 1)`):
+/// start responsif lalu meluncur panjang & halus hingga berhenti tanpa sentakan.
+pub const ENTER_MS: u32 = 380;
+pub const EXIT_MS: u32 = 280;
+pub const MORPH_MS: u32 = 340;
+pub const DIGIT_MS: u32 = 420;
+pub const WS_REVEAL_MS: u32 = 360;
 
-/// Kurva cubic Bézier (x1, y1, x2, y2) non-overshoot yang diadaptasi dari Monolith (`draw.rs`).
+/// Kurva cubic Bézier (x1, y1, x2, y2) non-overshoot yang selaras dengan fisika spring Orbital.
 #[allow(dead_code)]
-pub const CURVE_STANDARD: [f32; 4] = [0.2, 0.0, 0.0, 1.0];
+pub const CURVE_ORBITAL: [f32; 4] = [0.16, 1.0, 0.3, 1.0];
 #[allow(dead_code)]
-pub const CURVE_ENTER: [f32; 4] = [0.05, 0.7, 0.1, 1.0];
+pub const CURVE_STANDARD: [f32; 4] = [0.16, 1.0, 0.3, 1.0];
 #[allow(dead_code)]
-pub const CURVE_AWAY: [f32; 4] = [0.45, 0.0, 0.25, 1.0];
+pub const CURVE_ENTER: [f32; 4] = [0.16, 1.0, 0.3, 1.0];
 #[allow(dead_code)]
-pub const CURVE_OUT_CUBIC: [f32; 4] = [0.215, 0.61, 0.355, 1.0];
+pub const CURVE_AWAY: [f32; 4] = [0.4, 0.0, 0.2, 1.0];
+#[allow(dead_code)]
+pub const CURVE_OUT_CUBIC: [f32; 4] = [0.16, 1.0, 0.3, 1.0];
 
 static ANIMATIONS_ENABLED: AtomicBool = AtomicBool::new(true);
 static ANIM_SPEED_MILLI: AtomicU32 = AtomicU32::new(1000);

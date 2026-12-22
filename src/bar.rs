@@ -15,6 +15,9 @@ use crate::widgets::layout_mode::LayoutModeWidget;
 use crate::widgets::music_popup::MusicPopup;
 use crate::widgets::network::NetworkWidget;
 use crate::widgets::network_popup::NetworkPopup;
+use crate::widgets::orbital_popup::{
+    build_view_toggle, AudioOrbital, BatteryOrbital, CalendarOrbital,
+};
 use crate::widgets::sysmon::SysmonWidget;
 use crate::widgets::workspaces::WorkspacesWidget;
 use gtk::cairo;
@@ -294,9 +297,110 @@ where
 
     let net_popup = Rc::new(NetworkPopup::new());
     let audio_popup = Rc::new(AudioPopup::new());
+    let audio_orbital = Rc::new(AudioOrbital::new());
     let battery_popup = Rc::new(BatteryPopup::new());
+    let battery_orbital = Rc::new(BatteryOrbital::new());
     let calendar_popup = Rc::new(CalendarPopup::new());
+    let calendar_orbital = Rc::new(CalendarOrbital::new());
     let music_popup = Rc::new(MusicPopup::new());
+
+    let save_orbital_pref = |field: &'static str, is_orbital: bool| {
+        let mut s = Settings::load();
+        match field {
+            "audio" => s.orbital_audio = is_orbital,
+            "calendar" => s.orbital_calendar = is_orbital,
+            "battery" => s.orbital_battery = is_orbital,
+            _ => {}
+        }
+        s.save();
+    };
+
+    // Wrapper Audio dengan toggle [Orbital | Klasik] + persistensi
+    let audio_wrapper = Box::builder()
+        .orientation(Orientation::Vertical)
+        .spacing(8)
+        .build();
+    let audio_stack = gtk::Stack::new();
+    audio_stack.add_named(&audio_orbital.content, Some("orbital"));
+    audio_stack.add_named(&audio_popup.content, Some("classic"));
+    audio_stack.set_visible_child_name(if initial.orbital_audio {
+        "orbital"
+    } else {
+        "classic"
+    });
+    let audio_toggle_bar = {
+        let ao_ref = audio_orbital.clone();
+        let ac_ref = audio_popup.clone();
+        build_view_toggle(&audio_stack, initial.orbital_audio, move |is_orbital| {
+            save_orbital_pref("audio", is_orbital);
+            if is_orbital {
+                ao_ref.refresh();
+            } else {
+                ao_ref.on_close();
+                ac_ref.refresh();
+            }
+        })
+    };
+    audio_wrapper.append(&audio_toggle_bar);
+    audio_wrapper.append(&audio_stack);
+
+    // Wrapper Baterai dengan toggle [Orbital | Klasik] + persistensi
+    let battery_wrapper = Box::builder()
+        .orientation(Orientation::Vertical)
+        .spacing(8)
+        .build();
+    let battery_stack = gtk::Stack::new();
+    battery_stack.add_named(&battery_orbital.content, Some("orbital"));
+    battery_stack.add_named(&battery_popup.content, Some("classic"));
+    battery_stack.set_visible_child_name(if initial.orbital_battery {
+        "orbital"
+    } else {
+        "classic"
+    });
+    let battery_toggle_bar = {
+        let bo_ref = battery_orbital.clone();
+        let bc_ref = battery_popup.clone();
+        build_view_toggle(&battery_stack, initial.orbital_battery, move |is_orbital| {
+            save_orbital_pref("battery", is_orbital);
+            if is_orbital {
+                bo_ref.refresh();
+            } else {
+                bo_ref.on_close();
+                bc_ref.refresh();
+            }
+        })
+    };
+    battery_wrapper.append(&battery_toggle_bar);
+    battery_wrapper.append(&battery_stack);
+
+    // Wrapper Kalender dengan toggle [Orbital | Klasik] + persistensi
+    let calendar_wrapper = Box::builder()
+        .orientation(Orientation::Vertical)
+        .spacing(8)
+        .build();
+    let calendar_stack = gtk::Stack::new();
+    calendar_stack.add_named(&calendar_orbital.content, Some("orbital"));
+    calendar_stack.add_named(&calendar_popup.content, Some("classic"));
+    calendar_stack.set_visible_child_name(if initial.orbital_calendar {
+        "orbital"
+    } else {
+        "classic"
+    });
+    let calendar_toggle_bar = {
+        let co_ref = calendar_orbital.clone();
+        let cc_ref = calendar_popup.clone();
+        build_view_toggle(&calendar_stack, initial.orbital_calendar, move |is_orbital| {
+            save_orbital_pref("calendar", is_orbital);
+            if is_orbital {
+                co_ref.refresh();
+            } else {
+                co_ref.on_close();
+                cc_ref.refresh();
+            }
+        })
+    };
+    calendar_wrapper.append(&calendar_toggle_bar);
+    calendar_wrapper.append(&calendar_stack);
 
     popups.register(
         "wifi",
@@ -304,7 +408,7 @@ where
     );
     popups.register(
         "audio",
-        PopupCard::new(app, popup_pos, 290, "popup-audio", &audio_popup.content),
+        PopupCard::new(app, popup_pos, 396, "popup-audio", &audio_wrapper),
     );
     popups.register(
         "music",
@@ -312,17 +416,11 @@ where
     );
     popups.register(
         "battery",
-        PopupCard::new(app, popup_pos, 300, "popup-battery", &battery_popup.content),
+        PopupCard::new(app, popup_pos, 396, "popup-battery", &battery_wrapper),
     );
     popups.register(
         "calendar",
-        PopupCard::new(
-            app,
-            popup_pos,
-            490,
-            "popup-calendar",
-            &calendar_popup.content,
-        ),
+        PopupCard::new(app, popup_pos, 490, "popup-calendar", &calendar_wrapper),
     );
 
     // Section Kiri: Workspaces pill track + toggle layout Umbriel (gaya Serpantinum BarLayout)
@@ -347,11 +445,19 @@ where
 
     let popups_cal = popups.clone();
     let cal_click = calendar_popup.clone();
+    let cal_orb_click = calendar_orbital.clone();
+    let cal_stack_click = calendar_stack.clone();
     let root_cal = root.clone();
     let clock_widget = ClockWidget::new(move |btn| {
         let cal_refresh = cal_click.clone();
+        let orb_refresh = cal_orb_click.clone();
+        let st = cal_stack_click.clone();
         popups_cal.toggle_for("calendar", btn, &root_cal, move || {
-            cal_refresh.refresh();
+            if st.visible_child_name().as_deref() == Some("orbital") {
+                orb_refresh.refresh();
+            } else {
+                cal_refresh.refresh();
+            }
         });
     });
     center_section.append(&clock_widget.button);
@@ -366,11 +472,19 @@ where
 
     let popups_audio = popups.clone();
     let audio_click = audio_popup.clone();
+    let audio_orb_click = audio_orbital.clone();
+    let audio_stack_click = audio_stack.clone();
     let root_audio = root.clone();
     let audio_widget = AudioWidget::new(move |btn| {
         let audio_refresh = audio_click.clone();
+        let orb_refresh = audio_orb_click.clone();
+        let st = audio_stack_click.clone();
         popups_audio.toggle_for("audio", btn, &root_audio, move || {
-            audio_refresh.refresh();
+            if st.visible_child_name().as_deref() == Some("orbital") {
+                orb_refresh.refresh();
+            } else {
+                audio_refresh.refresh();
+            }
         });
     });
 
@@ -398,11 +512,19 @@ where
 
     let popups_bat = popups.clone();
     let bat_click = battery_popup.clone();
+    let bat_orb_click = battery_orbital.clone();
+    let bat_stack_click = battery_stack.clone();
     let root_bat = root.clone();
     let battery_widget = BatteryWidget::new(move |btn| {
         let bat_refresh = bat_click.clone();
+        let orb_refresh = bat_orb_click.clone();
+        let st = bat_stack_click.clone();
         popups_bat.toggle_for("battery", btn, &root_bat, move || {
-            bat_refresh.refresh();
+            if st.visible_child_name().as_deref() == Some("orbital") {
+                orb_refresh.refresh();
+            } else {
+                bat_refresh.refresh();
+            }
         });
     });
 
@@ -474,24 +596,35 @@ where
 
     // Sinkronkan highlight tombol aktif di bar dengan kartu popup yang sedang terbuka
     let clock_btn_state = clock_widget.button.clone();
+    let cal_orb_state = calendar_orbital.clone();
     let audio_btn_state = audio_widget.button.clone();
+    let audio_orb_state = audio_orbital.clone();
     let music_btn_state = music_btn.clone();
     let music_state_ref = music_popup.clone();
     let bat_btn_state = battery_widget.button.clone();
+    let bat_orb_state = battery_orbital.clone();
     let net_btn_state = net_widget.button.clone();
     popups.connect_state_changed(move |active_page| {
-        motion::set_class(
-            &clock_btn_state,
-            "popup-open",
-            active_page == Some("calendar"),
-        );
-        motion::set_class(&audio_btn_state, "popup-open", active_page == Some("audio"));
+        let cal_open = active_page == Some("calendar");
+        motion::set_class(&clock_btn_state, "popup-open", cal_open);
+        if !cal_open {
+            cal_orb_state.on_close();
+        }
+        let audio_open = active_page == Some("audio");
+        motion::set_class(&audio_btn_state, "popup-open", audio_open);
+        if !audio_open {
+            audio_orb_state.on_close();
+        }
         let music_open = active_page == Some("music");
         motion::set_class(&music_btn_state, "popup-open", music_open);
         if !music_open {
             music_state_ref.on_close();
         }
-        motion::set_class(&bat_btn_state, "popup-open", active_page == Some("battery"));
+        let bat_open = active_page == Some("battery");
+        motion::set_class(&bat_btn_state, "popup-open", bat_open);
+        if !bat_open {
+            bat_orb_state.on_close();
+        }
         motion::set_class(&net_btn_state, "popup-open", active_page == Some("wifi"));
     });
 

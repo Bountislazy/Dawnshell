@@ -5,7 +5,7 @@
     background-color: rgba(16, 20, 27, 0.52);
     padding: 28px;
     opacity: 0;
-    transition: opacity 180ms cubic-bezier(0.2, 0, 0, 1);
+    transition: opacity 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .cc-scrim.open {
@@ -15,7 +15,7 @@
 .cc-card {
     background-color: var(--bg);
     color: var(--text);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 24px;
     padding: 24px 26px;
     box-shadow:
@@ -30,13 +30,105 @@
     transform: scale(1.0);
 }
 
+/* Mode Sidebar Penuh (Atas ke Bawah menyatu di tepi kanan, slide kanan → kiri via GTK4 Revealer) */
+.cc-scrim.sidebar-mode {
+    background-color: rgba(16, 20, 27, 0.22);
+    padding: 0;
+}
+
+.cc-card.sidebar-mode {
+    border-radius: 20px 0 0 20px;
+    padding: 18px 18px 16px 18px;
+    min-width: 430px;
+    transform: none;
+    transition: none;
+    box-shadow: -8px 0 32px rgba(0, 0, 0, 0.28);
+}
+
+.cc-scrim.sidebar-mode.bar-attached {
+    background-color: transparent;
+    opacity: 1;
+    transition: none;
+}
+
+/* Menyatu 1 frame utuh dengan bar solid (latar & kedua concave ear digambar 1 path Cairo) */
+.cc-card.sidebar-mode.bar-attached {
+    background-color: transparent;
+    background-image: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.cc-card.sidebar-mode.bar-attached.bar-bottom {
+    background-color: transparent;
+    background-image: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.cc-card.sidebar-mode .cc-greeting {
+    font-size: 15.5px;
+}
+
+.cc-card.sidebar-mode .cc-tab {
+    padding: 6px 8px;
+    font-size: 11px;
+}
+
+.cc-card.sidebar-mode .cc-power-btn {
+    padding: 8px 4px;
+}
+
+.cc-scrim.sidebar-mode.open .cc-card.sidebar-mode {
+    transform: none;
+}
+
+/* Edit Mode Widget Control Center: animasi fluid bounce saat dipilih/ditukar */
+@keyframes cc-tile-wiggle {
+    0%   { transform: rotate(0deg) scale(1.0); }
+    25%  { transform: rotate(-0.8deg) scale(0.99); }
+    75%  { transform: rotate(0.8deg) scale(0.99); }
+    100% { transform: rotate(0deg) scale(1.0); }
+}
+
+.cc-tile.cc-editing {
+    animation: cc-tile-wiggle 480ms ease-in-out infinite;
+    transition:
+        transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1),
+        background-color 180ms ease,
+        box-shadow 220ms ease;
+}
+
+.cc-tile.cc-editing.cc-tile-pick {
+    animation: none;
+    transform: scale(1.055);
+    box-shadow:
+        0 0 0 2px var(--accent),
+        0 10px 24px rgba(0, 0, 0, 0.34);
+}
+
+@keyframes cc-tile-pop {
+    0%   { transform: scale(0.90); }
+    55%  { transform: scale(1.06); }
+    100% { transform: scale(1.0); }
+}
+
+.cc-tile.cc-tile-pop {
+    animation: cc-tile-pop 340ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.popup-icon-btn.cc-edit-active {
+    background-color: var(--accent);
+    color: var(--on-accent);
+}
+
 /* Efek morph halus saat berpindah tab di Control Center */
 .cc-stack {
     transform: scale(1.0) translateY(0px);
     opacity: 1.0;
     transition:
         transform 300ms cubic-bezier(0.16, 1, 0.3, 1),
-        opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+        opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .cc-stack.tab-morph {
@@ -51,7 +143,7 @@
 
 .cc-avatar {
     background-color: var(--surface);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 13px;
 }
 
@@ -97,9 +189,10 @@
 
 .cc-tabs {
     background-color: var(--surface);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 999px;
     padding: 3px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .cc-tab {
@@ -112,8 +205,8 @@
     font-size: 12px;
     font-weight: bold;
     transition:
-        background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-        color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .cc-tab:hover {
@@ -131,13 +224,14 @@
 .cc-tile {
     background-color: var(--surface);
     color: var(--text);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 14px;
     padding: 14px 16px;
     transition:
-        background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
-        border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
-        color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+        background-color 300ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 300ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 300ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .cc-tile.hero {
@@ -174,12 +268,13 @@
 
 .cc-tile-icon-circle {
     background-color: var(--bg);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 999px;
     transition:
-        background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
-        border-radius 260ms cubic-bezier(0.22, 1, 0.36, 1),
-        box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+        background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-radius 300ms cubic-bezier(0.16, 1, 0.3, 1),
+        box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 /* Tema gelap: beri efek glow tipis agar ikon jelas timbul */
@@ -237,8 +332,8 @@
     opacity: 0.32;
     border-radius: 999px;
     transition:
-        background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
-        opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+        background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .cc-tile.active .cc-sig-bar {
@@ -380,14 +475,15 @@ scale.cc-scale > trough > slider {
 /* Kartu Media Player di kolom kanan (`cc.rs`: Tag + Cover + Vinyl Disc + Transport) */
 .cc-media-card {
     background-color: var(--surface);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 18px;
     padding: 18px 20px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .cc-media-tag {
     background-color: transparent;
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 999px;
     padding: 3px 10px;
     color: var(--subtext);
@@ -401,7 +497,7 @@ scale.cc-scale > trough > slider {
 
 .cc-media-art {
     background-color: var(--bg);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 14px;
 }
 
@@ -423,14 +519,15 @@ scale.cc-scale > trough > slider {
 .cc-media-btn {
     background-color: var(--bg);
     color: var(--text);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 10px;
     min-width: 36px;
     min-height: 36px;
     padding: 0;
     transition:
-        background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-        color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 240ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .cc-media-btn:hover {
@@ -441,14 +538,14 @@ scale.cc-scale > trough > slider {
 .cc-media-play {
     background-color: var(--surface-active);
     color: var(--accent);
-    border: 1px solid var(--drift-border);
+    border: none;
     border-radius: 15px;
     min-width: 50px;
     min-height: 46px;
     padding: 0;
     transition:
-        background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-        color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .cc-media-play:hover {
@@ -460,13 +557,14 @@ scale.cc-scale > trough > slider {
 .cc-power-btn {
     background-color: var(--surface);
     color: var(--subtext);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 14px;
     padding: 8px 6px;
     transition:
-        background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-        color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-        border-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 240ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .cc-power-btn:hover {
@@ -493,18 +591,19 @@ scale.cc-scale > trough > slider {
 /* Tab Monitor & Settings di dalam Control Center */
 .cc-mon-card {
     background-color: var(--surface);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 14px;
     padding: 20px;
     transition:
-        border-color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+        border-color 300ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .cc-mon-val {
     color: var(--accent);
     font-size: 12px;
     font-weight: bold;
-    transition: color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: color 300ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .cc-mon-big {
@@ -517,7 +616,7 @@ scale.cc-scale > trough > slider {
 .cc-mon-bat-icon {
     color: var(--subtext);
     margin-right: 2px;
-    transition: color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: color 300ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .cc-mon-card.charging .cc-mon-bat-icon,

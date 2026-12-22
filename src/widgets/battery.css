@@ -9,8 +9,8 @@
     font-weight: bold;
     padding: 2px 10px 2px 8px;
     transition:
-        background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
-        color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 300ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .battery .battery-label {
@@ -51,17 +51,19 @@
 /* 1 Main Card (Hero + Bar dalam satu wadah bersih) */
 .battery-hero {
     background-color: var(--surface);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 16px;
     padding: 14px 16px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .battery-hero-icon-wrap {
     background-color: var(--bg);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 12px;
     min-width: 44px;
     min-height: 44px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .battery-hero-icon {
@@ -117,9 +119,10 @@ progressbar.battery-level-bar.low > trough > progress {
 /* Mini-Stat Cards kecil di bawah Main Card */
 .battery-stat-card {
     background-color: var(--surface);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 12px;
     padding: 8px 10px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .battery-stat-lbl {
@@ -144,14 +147,15 @@ progressbar.battery-level-bar.low > trough > progress {
 .battery-profile-btn {
     background-color: var(--surface);
     color: var(--subtext);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 12px;
     padding: 9px 6px;
     min-height: 44px;
     transition:
-        background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
-        color 160ms cubic-bezier(0.22, 1, 0.36, 1),
-        border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+        background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .battery-profile-btn:hover {

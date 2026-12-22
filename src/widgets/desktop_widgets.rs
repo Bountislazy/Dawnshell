@@ -26,10 +26,11 @@ pub enum WidgetKind {
     User,
     Notes,
     Uptime,
+    Cloud,
 }
 
 impl WidgetKind {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Clock,
         Self::Battery,
         Self::Usage,
@@ -37,6 +38,7 @@ impl WidgetKind {
         Self::User,
         Self::Notes,
         Self::Uptime,
+        Self::Cloud,
     ];
 
     pub fn label(self) -> &'static str {
@@ -48,6 +50,7 @@ impl WidgetKind {
             Self::User => "Profil",
             Self::Notes => "Catatan",
             Self::Uptime => "Uptime",
+            Self::Cloud => "Cloud",
         }
     }
 
@@ -60,6 +63,7 @@ impl WidgetKind {
             Self::User => "avatar-default-symbolic",
             Self::Notes => "accessories-text-editor-symbolic",
             Self::Uptime => "preferences-system-time-symbolic",
+            Self::Cloud => "folder-remote-symbolic",
         }
     }
 }
@@ -762,6 +766,7 @@ impl DesktopWidgets {
                 None,
             ),
             WidgetKind::Uptime => build_uptime_face(inst.style),
+            WidgetKind::Cloud => build_cloud_face(),
         };
         wrapper.append(&inner);
         (wrapper, binding)
@@ -1161,6 +1166,63 @@ fn build_notes_face(
     });
     card.append(&tv);
     card
+}
+
+fn build_cloud_face() -> (Box, Option<LiveBinding>) {
+    let card = Box::builder()
+        .orientation(Orientation::Vertical)
+        .spacing(4)
+        .width_request(196)
+        .css_classes(["dw-card"])
+        .build();
+    let head = Box::new(Orientation::Horizontal, 6);
+    head.append(
+        &Image::builder()
+            .icon_name("folder-remote-symbolic")
+            .pixel_size(14)
+            .build(),
+    );
+    head.append(
+        &Label::builder()
+            .label("GOOGLE DRIVE")
+            .halign(Align::Start)
+            .css_classes(["dw-title"])
+            .build(),
+    );
+    let val = Label::builder()
+        .label("--")
+        .halign(Align::Start)
+        .css_classes(["dw-sub"])
+        .build();
+    let sub = Label::builder()
+        .label("")
+        .halign(Align::Start)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .max_width_chars(24)
+        .css_classes(["dw-title"])
+        .build();
+    card.append(&head);
+    card.append(&val);
+    card.append(&sub);
+
+    let tick_count = Rc::new(Cell::new(0u32));
+    let binding = LiveBinding {
+        update: std::boxed::Box::new(move |_| {
+            let n = tick_count.get();
+            tick_count.set(n.wrapping_add(1));
+            // Perbarui status cloud hanya tiap ~15 tick (~30 dtk) agar 0 beban CPU
+            if n % 15 == 0 {
+                let (connected, count, summary) = crate::cloud::status_summary();
+                val.set_label(if connected { "Terhubung" } else { "Belum Login" });
+                sub.set_label(&if count > 0 {
+                    format!("{count} folder • {summary}")
+                } else {
+                    summary
+                });
+            }
+        }),
+    };
+    (card, Some(binding))
 }
 
 fn build_uptime_face(style: u8) -> (Box, Option<LiveBinding>) {

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::rc::Rc;
 
-pub const VIDEO_EXTS: &[&str] = &["mp4", "webm", "mkv", "mov", "m4v", "gif"];
+pub const VIDEO_EXTS: &[&str] = &["mp4", "webm", "mkv", "mov", "m4v", "avi", "ogv", "gif"];
 
 pub fn is_video_path(path: &Path) -> bool {
     path.extension()
@@ -54,6 +54,20 @@ impl DesktopHandle {
                 let mf = MediaFile::for_filename(p);
                 mf.set_muted(true);
                 mf.set_loop(true);
+                // Pastikan video selalu auto-reload/replay di backend GStreamer GTK4
+                mf.connect_ended_notify(|m| {
+                    if m.is_ended() {
+                        m.seek(0);
+                        m.set_playing(true);
+                    }
+                });
+                mf.connect_prepared_notify(|m| {
+                    if m.is_prepared() {
+                        m.set_muted(true);
+                        m.set_loop(true);
+                        m.set_playing(true);
+                    }
+                });
                 mf.set_playing(true);
                 self.picture.set_paintable(Some(&mf));
                 self.picture.set_visible(true);

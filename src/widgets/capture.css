@@ -8,7 +8,7 @@
 .sp-toolbar {
     background-color: var(--bg);
     color: var(--text);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 16px;
     padding: 10px 14px 12px 14px;
     box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
@@ -30,8 +30,8 @@
     padding: 0 12px;
     min-height: 32px;
     transition:
-        background-color 180ms cubic-bezier(0.2, 0, 0, 1),
-        color 180ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-switch-opt:hover {
@@ -52,8 +52,8 @@
     min-height: 36px;
     padding: 0 8px;
     transition:
-        background-color 180ms cubic-bezier(0.2, 0, 0, 1),
-        color 180ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-icon-btn:hover {
@@ -80,8 +80,8 @@
     font-size: 11px;
     font-weight: bold;
     transition:
-        background-color 180ms cubic-bezier(0.2, 0, 0, 1),
-        color 180ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-backend-btn:hover {
@@ -97,7 +97,7 @@
     min-width: 36px;
     min-height: 36px;
     padding: 0;
-    transition: opacity 160ms cubic-bezier(0.2, 0, 0, 1);
+    transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-close-btn:hover {
@@ -113,7 +113,7 @@
     min-height: 4px;
     border-radius: 999px;
     background-color: var(--surface-hover);
-    transition: background-image 220ms cubic-bezier(0.2, 0, 0, 1);
+    transition: background-image 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-shutter-row:hover .sp-track-left {
@@ -140,8 +140,8 @@
     min-height: 36px;
     padding: 0;
     transition:
-        background-color 200ms cubic-bezier(0.2, 0, 0, 1),
-        border-color 200ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 300ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 300ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-shutter-btn:hover {
@@ -161,7 +161,7 @@
 .review-card {
     background-color: var(--bg);
     color: var(--text);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 18px;
     padding: 18px 20px;
     box-shadow: 0 20px 48px rgba(0, 0, 0, 0.48);
@@ -173,7 +173,7 @@
 
 .review-media-frame {
     background-color: var(--surface);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 12px;
     padding: 8px;
 }
@@ -181,12 +181,13 @@
 .review-mini-btn {
     background-color: var(--bg);
     color: var(--text);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 8px;
     padding: 4px 12px;
     min-height: 26px;
     font-size: 11px;
     font-weight: bold;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .review-mini-btn:hover {
@@ -195,7 +196,7 @@
 
 .review-text-scroll {
     background-color: var(--surface);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 12px;
 }
 
@@ -230,15 +231,16 @@ textview.review-text-view > text {
     font-size: 12px;
     font-weight: bold;
     transition:
-        background-color 180ms cubic-bezier(0.2, 0, 0, 1),
-        color 180ms cubic-bezier(0.2, 0, 0, 1),
-        border-color 180ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .review-btn {
     background-color: var(--surface);
     color: var(--subtext);
-    border: 1px solid var(--border);
+    border: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .review-btn:hover {

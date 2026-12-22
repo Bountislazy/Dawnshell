@@ -2,14 +2,14 @@
 .settings-switch {
     background-image: none;
     background-color: var(--bg);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 999px;
     min-width: 50px;
     min-height: 28px;
     box-shadow: none;
     transition:
-        background-color 200ms cubic-bezier(0.2, 0, 0, 1),
-        border-color 200ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 300ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 300ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .settings-switch:checked {
@@ -28,8 +28,8 @@
     margin: 2px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
     transition:
-        background-color 200ms cubic-bezier(0.2, 0, 0, 1),
-        transform 200ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 300ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .settings-switch:checked > slider {
@@ -42,7 +42,7 @@
 .sp-settings-card {
     background-color: var(--bg);
     color: var(--text);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 24px;
     box-shadow:
         0 2px 6px rgba(0, 0, 0, 0.14),
@@ -77,13 +77,13 @@
 .sp-search-toggle {
     background-color: var(--surface-hover);
     color: var(--text);
-    border: 1px solid transparent;
+    border: none;
     border-radius: 999px;
     padding: 0;
     transition:
-        background-color 140ms cubic-bezier(0.2, 0, 0, 1),
-        color 140ms cubic-bezier(0.2, 0, 0, 1),
-        border-color 140ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 140ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-search-toggle:hover {
@@ -117,8 +117,8 @@
     font-size: 13px;
     font-weight: 600;
     transition:
-        background-color 140ms cubic-bezier(0.2, 0, 0, 1),
-        color 140ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-nav-group-btn:hover {
@@ -137,15 +137,16 @@
 .sp-nav-btn {
     background-color: transparent;
     color: var(--muted);
-    border: 1px solid transparent;
+    border: none;
     border-radius: 12px;
     padding: 7px 12px;
     min-height: 34px;
     font-size: 12.5px;
     font-weight: 500;
     transition:
-        background-color 140ms cubic-bezier(0.2, 0, 0, 1),
-        color 140ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 140ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .sp-nav-btn:hover {
@@ -176,13 +177,13 @@
 .sp-settings-close {
     background-color: var(--surface);
     color: var(--muted);
-    border: 1px solid transparent;
+    border: none;
     border-radius: 999px;
     padding: 0;
     transition:
-        background-color 130ms cubic-bezier(0.2, 0, 0, 1),
-        color 130ms cubic-bezier(0.2, 0, 0, 1),
-        border-color 130ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 130ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 130ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 130ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-settings-close:hover {
@@ -221,7 +222,7 @@
 
 .sp-blob {
     background-color: var(--surface);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 20px;
 }
 
@@ -233,7 +234,7 @@
     padding: 14px 18px;
     background-color: transparent;
     border-radius: 16px;
-    transition: background-color 280ms cubic-bezier(0.2, 0, 0, 1);
+    transition: background-color 340ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-row.sp-row-highlight {
@@ -250,8 +251,9 @@
 .sp-row-icon {
     background-color: var(--bg);
     color: var(--accent);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .sp-row-title {
@@ -268,12 +270,13 @@
 .sp-theme-card {
     background-color: var(--bg);
     color: var(--text);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 16px;
     padding: 14px 16px;
     transition:
-        background-color 150ms cubic-bezier(0.2, 0, 0, 1),
-        border-color 150ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .sp-theme-card:hover {
@@ -288,13 +291,14 @@
 .sp-style-card {
     background-color: var(--bg);
     color: var(--text);
-    border: 1.5px solid var(--border);
+    border: none;
     border-radius: 16px;
     padding: 12px;
     transition:
-        background-color 150ms cubic-bezier(0.2, 0, 0, 1),
-        border-color 150ms cubic-bezier(0.2, 0, 0, 1),
-        box-shadow 150ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .sp-style-card:hover {
@@ -323,9 +327,10 @@
 
 .sp-chip-group {
     background-color: var(--bg);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 999px;
     padding: 3px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .sp-chip {
@@ -338,8 +343,8 @@
     font-size: 12px;
     font-weight: 600;
     transition:
-        background-color 150ms cubic-bezier(0.2, 0, 0, 1),
-        color 150ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-chip:hover {
@@ -361,9 +366,9 @@
     font-size: 12px;
     font-weight: 600;
     transition:
-        background-color 140ms cubic-bezier(0.2, 0, 0, 1),
-        color 140ms cubic-bezier(0.2, 0, 0, 1),
-        border-color 140ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 140ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-btn,
@@ -375,9 +380,10 @@
 .sp-icon-action-btn {
     background-color: var(--bg);
     color: var(--subtext);
-    border: 1px solid var(--border);
+    border: none;
     padding: 0;
     min-width: 30px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .sp-icon-action-btn:hover {
@@ -388,7 +394,8 @@
 .sp-btn {
     background-color: var(--bg);
     color: var(--subtext);
-    border: 1px solid var(--border);
+    border: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .sp-btn:hover {
@@ -420,7 +427,7 @@
 .sp-status-pill {
     background-color: var(--bg);
     color: var(--muted);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 999px;
     padding: 3px 10px;
     font-size: 11px;
@@ -459,12 +466,13 @@ entry.sp-search-input {
 .sp-search-item {
     background-color: var(--surface);
     color: var(--text);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 12px;
     padding: 11px 14px;
     transition:
-        background-color 120ms cubic-bezier(0.2, 0, 0, 1),
-        border-color 120ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 120ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .sp-search-item:hover {

@@ -20,11 +20,12 @@
 .music-chip {
     background-color: var(--surface);
     color: var(--subtext);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 999px;
     padding: 2px 9px;
     font-size: 10.5px;
     font-weight: 700;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .music-time {
@@ -42,8 +43,8 @@
     min-height: 36px;
     padding: 0;
     transition:
-        background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
-        color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+        background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .music-transport-btn:hover {
@@ -66,9 +67,10 @@
 /* Segmented Tabs: Equalizer / Lyrics */
 .music-tabs {
     background-color: var(--surface);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 12px;
     padding: 3px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .music-tab-btn {
@@ -80,8 +82,8 @@
     font-size: 11.5px;
     font-weight: 700;
     transition:
-        background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
-        color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+        background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .music-tab-btn:hover {
@@ -96,7 +98,7 @@
 .music-action-btn {
     background-color: var(--surface);
     color: var(--subtext);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 10px;
     padding: 4px 11px;
     font-size: 11px;
@@ -105,6 +107,7 @@
         background-color 150ms ease,
         color 150ms ease,
         border-color 150ms ease;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .music-action-btn:hover {
@@ -159,7 +162,7 @@ scale.eq-scale > trough > slider {
 .eq-preset-btn {
     background-color: var(--surface);
     color: var(--subtext);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 9px;
     padding: 5px 8px;
     font-size: 10.5px;
@@ -168,6 +171,7 @@ scale.eq-scale > trough > slider {
         background-color 150ms ease,
         color 150ms ease,
         border-color 150ms ease;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .eq-preset-btn:hover {
@@ -188,8 +192,8 @@ scale.eq-scale > trough > slider {
     font-weight: 600;
     padding: 3px 4px;
     transition:
-        color 200ms cubic-bezier(0.22, 1, 0.36, 1),
-        font-size 200ms cubic-bezier(0.22, 1, 0.36, 1);
+        color 300ms cubic-bezier(0.16, 1, 0.3, 1),
+        font-size 300ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .lyric-line.near {

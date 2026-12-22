@@ -717,27 +717,11 @@ impl WallpaperPicker {
         };
         let dir = self.wallpaper_dir();
         let mut files = list_media(&dir, exts);
+        if mode == WallMode::Live {
+            files.retain(|p| is_video_path(p));
+        }
 
-        // Jika tab Live kosong di folder saat ini, otomatis bantu cek ~/Videos
-        let shown_dir = if mode == WallMode::Live && files.is_empty() {
-            let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
-            let videos = PathBuf::from(&home).join("Videos");
-            if videos.is_dir() && videos != dir {
-                let vfiles = list_media(&videos, exts);
-                if !vfiles.is_empty() {
-                    files = vfiles;
-                    videos
-                } else {
-                    dir
-                }
-            } else {
-                dir
-            }
-        } else {
-            dir
-        };
-
-        self.dir_label.set_label(&shown_dir.to_string_lossy());
+        self.dir_label.set_label(&dir.to_string_lossy());
         *self.all_files.borrow_mut() = files;
         self.render_grid(crossfade);
     }
@@ -1164,26 +1148,40 @@ fn thumb_cache_path(path: &Path, is_live: bool) -> PathBuf {
     thumb_dir.join(format!("{:016x}.jpg", hasher.finish()))
 }
 
-fn ensure_cached_thumb(path: &Path, is_live: bool) -> Option<PathBuf> {
-    let thumb = thumb_cache_path(path, is_live);
-    if thumb.is_file() {
-        return Some(thumb);
+fn extract_video_thumb(path: &Path, thumb: &Path, width: u32) -> bool {
+    let is_gif = path
+        .extension()
+        .is_some_and(|e| e.to_string_lossy().eq_ignore_ascii_case("gif"));
+    if is_gif {
+        let h = ((width as f64) * 0.6).round() as i32;
+        if let Ok(pb) = Pixbuf::from_file_at_scale(path, width as i32, h, true) {
+            if pb.savev(thumb, "jpeg", &[("quality", "88")]).is_ok()
+                && std::fs::metadata(thumb).is_ok_and(|m| m.len() > 0)
+            {
+                return true;
+            }
+        }
     }
 
-    if is_live {
+    let scale = format!("scale={width}:-2");
+    for seek in ["00:00:00.5", "0"] {
         let ok = Command::new("ffmpeg")
             .args([
                 "-y",
                 "-loglevel",
                 "error",
                 "-ss",
-                "00:00:01",
+                seek,
                 "-i",
                 path.to_string_lossy().as_ref(),
-                "-vframes",
+                "-frames:v",
                 "1",
                 "-vf",
-                "scale=260:-2",
+                &scale,
+                "-q:v",
+                "4",
+                "-f",
+                "image2",
                 thumb.to_string_lossy().as_ref(),
             ])
             .stdin(Stdio::null())
@@ -1191,16 +1189,29 @@ fn ensure_cached_thumb(path: &Path, is_live: bool) -> Option<PathBuf> {
             .stderr(Stdio::null())
             .status()
             .is_ok_and(|s| s.success());
-        return if ok && thumb.is_file() {
-            Some(thumb)
-        } else {
-            None
-        };
+        if ok && std::fs::metadata(thumb).is_ok_and(|m| m.len() > 0) {
+            return true;
+        }
+        let _ = std::fs::remove_file(thumb);
+    }
+    false
+}
+
+fn ensure_cached_thumb(path: &Path, is_live: bool) -> Option<PathBuf> {
+    let thumb = thumb_cache_path(path, is_live);
+    if std::fs::metadata(&thumb).is_ok_and(|m| m.len() > 0) {
+        return Some(thumb);
+    }
+
+    if is_live {
+        return extract_video_thumb(path, &thumb, 320).then_some(thumb);
     }
 
     let pixbuf = gtk::gdk_pixbuf::Pixbuf::from_file_at_scale(path, 260, 152, true).ok()?;
     pixbuf.savev(&thumb, "jpeg", &[("quality", "88")]).ok()?;
-    thumb.is_file().then_some(thumb)
+    std::fs::metadata(&thumb)
+        .is_ok_and(|m| m.len() > 0)
+        .then_some(thumb)
 }
 
 /// Pindai file gambar/video di folder & 1 tingkat subfolder.
@@ -1348,7 +1359,10 @@ impl WallpaperPicker {
         if len == 0 {
             return;
         }
-        let target = self.slanted_target.get() + delta as f64;
+        let mut target = self.slanted_target.get() + delta as f64;
+        if len <= 15 {
+            target = target.clamp(0.0, (len - 1) as f64);
+        }
         self.slanted_target.set(target);
         let logical_idx = (target.round() as isize).rem_euclid(len as isize) as usize;
         self.slanted_idx.set(logical_idx);
@@ -1490,11 +1504,7 @@ impl WallpaperPicker {
         let (tx, rx) = mpsc::channel::<(PathBuf, Option<PathBuf>)>();
         thread::spawn(move || {
             for path in to_load {
-                let thumb = if is_video_path(&path) {
-                    None
-                } else {
-                    ensure_slanted_cached_thumb(&path)
-                };
+                let thumb = ensure_slanted_cached_thumb(&path);
                 if tx.send((path, thumb)).is_err() {
                     return;
                 }
@@ -1641,15 +1651,26 @@ fn snapshot_slanted_carousel(
         cw: f64,
         ch: f64,
     }
+    let allow_wrap = len > raw.len();
     let mut slots: Vec<Slot> = raw
         .iter()
         .enumerate()
-        .map(|(i, &(rel, dist, cw, ch))| Slot {
-            dist,
-            file_idx: (base_idx + rel).rem_euclid(len as isize) as usize,
-            x_center: centers[i],
-            cw,
-            ch,
+        .filter_map(|(i, &(rel, dist, cw, ch))| {
+            let abs_idx = base_idx + rel;
+            let file_idx = if allow_wrap {
+                abs_idx.rem_euclid(len as isize) as usize
+            } else if abs_idx >= 0 && abs_idx < len as isize {
+                abs_idx as usize
+            } else {
+                return None;
+            };
+            Some(Slot {
+                dist,
+                file_idx,
+                x_center: centers[i],
+                cw,
+                ch,
+            })
         })
         .collect();
 
@@ -1758,10 +1779,15 @@ fn ensure_slanted_cached_thumb(path: &Path) -> Option<PathBuf> {
         meta.len().hash(&mut hasher);
     }
     let thumb = dir.join(format!("{:016x}.jpg", hasher.finish()));
-    if thumb.is_file() {
+    if std::fs::metadata(&thumb).is_ok_and(|m| m.len() > 0) {
         return Some(thumb);
+    }
+    if is_video_path(path) {
+        return extract_video_thumb(path, &thumb, 680).then_some(thumb);
     }
     let pb = Pixbuf::from_file_at_scale(path, 680, 440, true).ok()?;
     pb.savev(&thumb, "jpeg", &[("quality", "88")]).ok()?;
-    thumb.is_file().then_some(thumb)
+    std::fs::metadata(&thumb)
+        .is_ok_and(|m| m.len() > 0)
+        .then_some(thumb)
 }

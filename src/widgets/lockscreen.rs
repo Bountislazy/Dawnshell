@@ -403,6 +403,9 @@ impl Lockscreen {
         self.error_lbl.set_label("");
         self.power_revealer.set_reveal_child(false);
         self.tick_active.set(false);
+        // Bebaskan tekstur wallpaper & avatar dari RAM saat lockscreen tertutup
+        self.backdrop.set_paintable(None::<&gdk::Paintable>);
+        self.avatar_view.set_path(None);
     }
 
     pub fn apply_settings(&self) {

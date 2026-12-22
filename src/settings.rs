@@ -95,6 +95,28 @@ pub enum MediaArtStyle {
     RoundedSpin,
 }
 
+/// Gaya layout Control Center (kartu di tengah layar vs sidebar penuh atas-bawah).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ControlCenterStyle {
+    /// Kartu mengambang di tengah layar (default)
+    #[default]
+    Center,
+    /// Panel samping penuh atas ke bawah menempel di sisi kanan bar
+    Sidebar,
+}
+
+impl ControlCenterStyle {
+    pub const ALL: [Self; 2] = [Self::Center, Self::Sidebar];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Center => "Tengah",
+            Self::Sidebar => "Sidebar (Kanan)",
+        }
+    }
+}
+
 impl MediaArtStyle {
     pub const ALL: [Self; 2] = [Self::Full, Self::RoundedSpin];
 
@@ -188,6 +210,20 @@ pub struct Settings {
     // Gaya album art di Control Center (Full cover vs Rounded berputar)
     #[serde(default)]
     pub media_art_style: MediaArtStyle,
+    // Gaya layout Control Center (Tengah vs Sidebar penuh kanan)
+    #[serde(default)]
+    pub cc_style: ControlCenterStyle,
+    // Urutan custom tile cepat di Control Center (edit mode)
+    #[serde(default)]
+    pub cc_tile_order: Option<Vec<String>>,
+
+    // Mode tampilan Orbital View untuk Audio, Kalender, & Baterai (default: aktif)
+    #[serde(default = "default_true")]
+    pub orbital_audio: bool,
+    #[serde(default = "default_true")]
+    pub orbital_calendar: bool,
+    #[serde(default = "default_true")]
+    pub orbital_battery: bool,
 
     // Bar & Jam
     pub bar_position: BarEdge,
@@ -298,6 +334,11 @@ impl Default for Settings {
             profile_avatar: None,
             wifi_card_bg: None,
             media_art_style: MediaArtStyle::Full,
+            cc_style: ControlCenterStyle::Center,
+            cc_tile_order: None,
+            orbital_audio: true,
+            orbital_calendar: true,
+            orbital_battery: true,
             bar_position: BarEdge::Top,
             bar_style: BarStyle::Frame,
             bar_show_layout: true,
@@ -429,6 +470,11 @@ mod tests {
             profile_avatar: Some("/home/bagus/.config/dawnshell/avatar.png".to_string()),
             wifi_card_bg: Some("/home/bagus/Pictures/wifi.png".to_string()),
             media_art_style: MediaArtStyle::RoundedSpin,
+            cc_style: ControlCenterStyle::Sidebar,
+            cc_tile_order: Some(vec!["night".to_string(), "theme".to_string()]),
+            orbital_audio: true,
+            orbital_calendar: true,
+            orbital_battery: true,
             bar_position: BarEdge::Bottom,
             bar_style: BarStyle::Transparent,
             bar_show_layout: false,

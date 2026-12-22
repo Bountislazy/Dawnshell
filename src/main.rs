@@ -1,5 +1,6 @@
 mod bar;
 mod capture;
+mod cloud;
 mod context_menu;
 mod desktop;
 mod dock;
@@ -28,11 +29,18 @@ use widgets::launcher::AppLauncher;
 use widgets::lockscreen::Lockscreen;
 use widgets::osd::{self, OsdEvent, OsdHandle};
 use widgets::settings::SettingsWindow;
+use widgets::sidebar_overview::SidebarOverview;
 use widgets::wallpaper_picker::WallpaperPicker;
 
 const APP_ID: &str = "id.dawnshell.Bar";
 
 fn main() {
+    // Default ke renderer OpenGL (`gl`) yang jauh lebih hemat RAM daripada Vulkan swapchain di iGPU AMD,
+    // tetap 100% GPU-accelerated dan dapat di-override lewat `GSK_RENDERER=vulkan`.
+    if std::env::var_os("GSK_RENDERER").is_none() {
+        std::env::set_var("GSK_RENDERER", "gl");
+    }
+
     let initial_settings = Settings::load();
     motion::set_animations_enabled(initial_settings.animations);
     motion::set_anim_speed(initial_settings.anim_speed);
@@ -60,6 +68,8 @@ fn main() {
     let control_slot: Rc<RefCell<Option<ControlCenter>>> = Rc::new(RefCell::new(None));
     let capture_slot: Rc<RefCell<Option<CaptureOverlay>>> = Rc::new(RefCell::new(None));
     let settings_slot: Rc<RefCell<Option<SettingsWindow>>> = Rc::new(RefCell::new(None));
+    let overview_slot: Rc<RefCell<Option<SidebarOverview>>> = Rc::new(RefCell::new(None));
+    let shared_settings_global: Rc<RefCell<Option<Rc<RefCell<Settings>>>>> = Rc::new(RefCell::new(None));
     let lock_slot: Rc<RefCell<Option<Lockscreen>>> = Rc::new(RefCell::new(None));
     let widgets_slot: Rc<RefCell<Option<DesktopWidgets>>> = Rc::new(RefCell::new(None));
     let osd_slot: Rc<RefCell<Option<OsdHandle>>> = Rc::new(RefCell::new(None));
@@ -71,6 +81,8 @@ fn main() {
     let control_cmd = control_slot.clone();
     let capture_cmd = capture_slot.clone();
     let settings_cmd = settings_slot.clone();
+    let overview_cmd = overview_slot.clone();
+    let shared_settings_cmd = shared_settings_global.clone();
     let lock_cmd = lock_slot.clone();
     let widgets_cmd = widgets_slot.clone();
     let osd_cmd = osd_slot.clone();
@@ -91,9 +103,12 @@ fn main() {
         let want_lock = args.iter().any(|s| s == "lock" || s == "--lock");
         let want_music = args.iter().any(|s| s == "music" || s == "--music");
         let want_widgets = args.iter().any(|s| s == "widgets" || s == "--widgets");
+        let want_cloud = args.iter().any(|s| s == "cloud" || s == "--cloud");
+        let want_overview = args.iter().any(|s| s == "overview" || s == "--overview");
 
         if !started_cmd.replace(true) {
             let shared_settings = Rc::new(RefCell::new(initial_settings.clone()));
+            *shared_settings_cmd.borrow_mut() = Some(shared_settings.clone());
             let bar_slot: Rc<RefCell<Option<BarHandle>>> = Rc::new(RefCell::new(None));
 
             let open_settings_any = {
@@ -280,9 +295,8 @@ fn main() {
             );
             *control_cmd.borrow_mut() = Some(control_center);
 
-            let lockscreen = Lockscreen::new(app, shared_settings.clone());
-            *lock_cmd.borrow_mut() = Some(lockscreen);
-
+            // `Lockscreen` dibuat lazy (hanya dialokasikan saat pertama kali dikunci)
+            // agar hemat RAM & GPU surface saat idle.
             let desktop_widgets = DesktopWidgets::new(app, shared_settings.clone());
             *widgets_cmd.borrow_mut() = Some(desktop_widgets);
 
@@ -388,19 +402,59 @@ fn main() {
             *bar_slot.borrow_mut() = Some(bar_handle.clone());
             *bar_cmd.borrow_mut() = Some(bar_handle.clone());
 
-            // Satu koneksi IPC Umbriel terpusat untuk Bar, Dock, dan penjaga batas bar floating
+            let overview = SidebarOverview::new(app);
+            *overview_cmd.borrow_mut() = Some(overview.clone());
+            let last_ws: Rc<RefCell<Vec<ipc::Workspace>>> = Rc::new(RefCell::new(Vec::new()));
+            let last_wins: Rc<RefCell<Vec<ipc::WindowInfo>>> = Rc::new(RefCell::new(Vec::new()));
+
+            // Satu koneksi IPC Umbriel terpusat untuk Bar, Dock, Overview, dan penjaga batas bar floating
             let rx = spawn_ipc_listener();
             glib::timeout_add_local(Duration::from_millis(100), move || {
                 while let Ok(event) = rx.try_recv() {
                     match event {
-                        IpcEvent::Workspaces(ws_list) => bar_handle.update_workspaces(&ws_list),
+                        IpcEvent::Workspaces(ws_list) => {
+                            bar_handle.update_workspaces(&ws_list);
+                            *last_ws.borrow_mut() = ws_list;
+                            overview.update(&last_ws.borrow(), &last_wins.borrow());
+                        }
                         IpcEvent::Windows(win_list) => {
                             if bar_handle.position() == BarEdge::Top {
                                 ipc::clamp_floating_below_bar(&win_list, bar_handle.bar_height());
                             }
                             dock_handle.update_windows(&win_list);
+                            *last_wins.borrow_mut() = win_list;
+                            overview.update(&last_ws.borrow(), &last_wins.borrow());
                         }
                     }
+                }
+                glib::ControlFlow::Continue
+            });
+
+            // Scheduler ringan untuk auto-backup Google Drive (hanya bekerja bila `interval_mins > 0`)
+            let osd_cloud = osd_cmd.clone();
+            let last_cloud_run = Rc::new(Cell::new(std::time::Instant::now()));
+            glib::timeout_add_local(Duration::from_secs(60), move || {
+                let cfg = cloud::load_config();
+                if cfg.interval_mins > 0
+                    && last_cloud_run.get().elapsed() >= Duration::from_secs(cfg.interval_mins as u64 * 60)
+                {
+                    last_cloud_run.set(std::time::Instant::now());
+                    let rx = cloud::spawn_sync(cfg);
+                    let osd_ref = osd_cloud.clone();
+                    glib::timeout_add_local(Duration::from_millis(200), move || match rx.try_recv() {
+                        Ok(cloud::SyncEvent::Finished { summary, .. }) => {
+                            if let Some(osd) = osd_ref.borrow().as_ref() {
+                                osd.show(OsdEvent::Notification {
+                                    title: "Google Drive Backup".to_string(),
+                                    body: summary,
+                                });
+                            }
+                            glib::ControlFlow::Break
+                        }
+                        Ok(cloud::SyncEvent::Started(_)) => glib::ControlFlow::Continue,
+                        Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+                    });
                 }
                 glib::ControlFlow::Continue
             });
@@ -502,6 +556,14 @@ fn main() {
             if let Some(sw) = settings_cmd.borrow().as_ref() {
                 sw.close();
             }
+            if lock_cmd.borrow().is_none() {
+                let ss = shared_settings_cmd
+                    .borrow()
+                    .clone()
+                    .unwrap_or_else(|| Rc::new(RefCell::new(Settings::load())));
+                let lk = Lockscreen::new(app, ss);
+                *lock_cmd.borrow_mut() = Some(lk);
+            }
             if let Some(lk) = lock_cmd.borrow().as_ref() {
                 lk.lock();
             }
@@ -524,6 +586,25 @@ fn main() {
             if let Some(bar) = bar_cmd.borrow().as_ref() {
                 bar.toggle_music();
             }
+        } else if want_overview {
+            if let Some(picker) = wall_cmd.borrow().as_ref() {
+                picker.close();
+            }
+            if let Some(launcher) = launcher_cmd.borrow().as_ref() {
+                launcher.close();
+            }
+            if let Some(cc) = control_cmd.borrow().as_ref() {
+                cc.close();
+            }
+            if let Some(cap) = capture_cmd.borrow().as_ref() {
+                cap.close();
+            }
+            if let Some(sw) = settings_cmd.borrow().as_ref() {
+                sw.close();
+            }
+            if let Some(ov) = overview_cmd.borrow().as_ref() {
+                ov.toggle();
+            }
         } else if want_widgets {
             if let Some(dw) = widgets_cmd.borrow().as_ref() {
                 if args.iter().any(|s| s == "reset") {
@@ -534,6 +615,24 @@ fn main() {
                     dw.toggle_edit_mode();
                 }
             }
+        } else if want_cloud {
+            let cfg = cloud::load_config();
+            let rx = cloud::spawn_sync(cfg);
+            let osd_ref = osd_cmd.clone();
+            glib::timeout_add_local(Duration::from_millis(120), move || match rx.try_recv() {
+                Ok(cloud::SyncEvent::Finished { summary, .. }) => {
+                    if let Some(osd) = osd_ref.borrow().as_ref() {
+                        osd.show(OsdEvent::Notification {
+                            title: "Google Drive Backup".to_string(),
+                            body: summary,
+                        });
+                    }
+                    glib::ControlFlow::Break
+                }
+                Ok(cloud::SyncEvent::Started(_)) => glib::ControlFlow::Continue,
+                Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+            });
         } else if let Some(osd_ev) = osd::handle_cli_args(&args) {
             if let Some(osd) = osd_cmd.borrow().as_ref() {
                 osd.show(osd_ev);

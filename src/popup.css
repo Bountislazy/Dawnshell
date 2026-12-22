@@ -21,7 +21,7 @@
 
 .popup-container.detached {
     background-color: var(--bg);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 22px;
     box-shadow:
         0 1px 3px rgba(0, 0, 0, 0.14),
@@ -29,7 +29,7 @@
         0 14px 32px rgba(0, 0, 0, 0.16);
     opacity: 0.0;
     transition:
-        transform 220ms cubic-bezier(0.4, 0, 1, 1),
+        transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
         opacity 180ms ease-out;
 }
 
@@ -46,7 +46,7 @@
     transform: translateY(0px) scale(1.0);
     opacity: 1.0;
     transition:
-        transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 340ms cubic-bezier(0.16, 1, 0.3, 1),
         opacity 200ms ease-out;
 }
 
@@ -65,7 +65,7 @@
 
 .popup-list {
     opacity: 1.0;
-    transition: opacity 280ms cubic-bezier(0.2, 0, 0, 1);
+    transition: opacity 340ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .anim-enter {
@@ -75,16 +75,17 @@
 
 .popup-icon-btn {
     background-color: var(--surface);
-    border: 1px solid transparent;
+    border: none;
     color: var(--subtext);
     padding: 0;
     min-height: 28px;
     min-width: 28px;
     border-radius: 999px;
     transition:
-        background-color 180ms cubic-bezier(0.2, 0, 0, 1),
-        color 180ms cubic-bezier(0.2, 0, 0, 1),
-        border-color 180ms cubic-bezier(0.2, 0, 0, 1);
+        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 240ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .popup-icon-btn:hover {

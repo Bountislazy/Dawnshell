@@ -3,7 +3,7 @@ use super::row::{
     SettingsBlob, SettingsCtx,
 };
 use crate::motion;
-use crate::settings::{IconMode, MediaArtStyle};
+use crate::settings::{ControlCenterStyle, IconMode, MediaArtStyle};
 use crate::theme::{Palette, ThemeId};
 use gtk::prelude::*;
 use gtk::{Align, Box, Button, DrawingArea, Grid, Image, Label, Orientation, ScrolledWindow};
@@ -260,6 +260,32 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         &art_chips,
     );
     wifi_blob.add_row(&row_art_style);
+
+    let cc_opts: Vec<(&str, ControlCenterStyle)> = ControlCenterStyle::ALL
+        .iter()
+        .map(|m| (m.label(), *m))
+        .collect();
+    let cc_chips = make_chip_selector(
+        ctx,
+        &cc_opts,
+        |s| s.cc_style,
+        |s, st| s.cc_style = st,
+    );
+    let (row_cc_style, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Kartu Wi-Fi Control Center",
+            icon: "view-sidebar-end-symbolic",
+            title: "Layout Control Center",
+            desc: "Pilih kartu mengambang di tengah atau sidebar penuh dari atas sampai bawah.",
+            keywords: "control center layout sidebar tengah attach bar",
+        },
+        &cc_chips,
+    );
+    wifi_blob.add_row(&row_cc_style);
     body.append(&wifi_blob.container);
 
     scroller

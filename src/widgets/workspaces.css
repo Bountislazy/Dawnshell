@@ -1,7 +1,7 @@
 /* Workspaces kapsul + SlidingHighlight ala Serpantinum (`PillsFace` + `SlidingHighlight`) */
 .workspaces-track {
     background-color: var(--surface);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: 999px;
     padding: 3px 4px;
 }
@@ -24,8 +24,8 @@
     transition:
         min-width 360ms cubic-bezier(0.16, 1, 0.3, 1),
         padding 360ms cubic-bezier(0.16, 1, 0.3, 1),
-        background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
-        color 220ms cubic-bezier(0.22, 1, 0.36, 1);
+        background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .ws-btn:hover {

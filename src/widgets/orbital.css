@@ -1,0 +1,48 @@
+/* ============================================================================
+   Orbital View Popup (Serpantinum Style — murni variabel tema var(--*))
+   ============================================================================ */
+.orbital-pane {
+    padding: 4px 2px 2px 2px;
+}
+
+.orbital-canvas {
+    background-color: transparent;
+}
+
+.orbital-status {
+    color: var(--subtext);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.orbital-toggle {
+    background-color: var(--surface);
+    border: none;
+    border-radius: 999px;
+    padding: 2px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+}
+
+.orbital-toggle-btn {
+    background-color: transparent;
+    color: var(--subtext);
+    border: none;
+    border-radius: 999px;
+    padding: 3px 10px;
+    min-height: 22px;
+    min-width: 0;
+    font-size: 10.5px;
+    font-weight: 700;
+    transition:
+        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.orbital-toggle-btn:hover {
+    color: var(--text);
+}
+
+.orbital-toggle-btn.active {
+    background-color: var(--accent);
+    color: var(--on-accent);
+}
