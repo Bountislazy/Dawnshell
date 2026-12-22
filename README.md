@@ -4,6 +4,12 @@
 
 Wayland desktop shell built in Rust with GTK4, gtk4-layer-shell, and Cairo for **Umbriel**.
 
+## Screenshots
+
+![Home](screenshoot/Home.png)
+![Control Center](screenshoot/Control%20Center.png)
+![Media Playing](screenshoot/Media%20Playing.png)
+
 ## Features
 
 - Status bar (frame and transparent `macOS` mode, top/bottom)
