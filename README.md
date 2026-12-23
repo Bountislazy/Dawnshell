@@ -9,6 +9,8 @@ Wayland desktop shell built in Rust with GTK4, gtk4-layer-shell, and Cairo for *
 ![Home](screenshoot/Home.png)
 ![Control Center](screenshoot/Control%20Center.png)
 ![Media Playing](screenshoot/Media%20Playing.png)
+![Launcher](screenshoot/Launcher.png)
+![Wallpaper Picker](screenshoot/Wallpaper.png)
 
 ## Features
 
