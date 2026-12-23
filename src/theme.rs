@@ -4,7 +4,8 @@ use gtk::prelude::ObjectExt;
 use gtk::{gdk, CssProvider};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::Mutex;
 
 /// Preset palet warna dari Monolith (utama: Nord & Nord Light, plus Tokyo & Mocha).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -31,10 +32,11 @@ pub enum ThemeId {
     SolarizedDark,
     CreamLatte,
     MintBreeze,
+    Wallpaper,
 }
 
 impl ThemeId {
-    pub const ALL: [ThemeId; 20] = [
+    pub const ALL: [ThemeId; 21] = [
         ThemeId::Nord,
         ThemeId::NordLight,
         ThemeId::Tokyo,
@@ -55,6 +57,7 @@ impl ThemeId {
         ThemeId::SolarizedDark,
         ThemeId::CreamLatte,
         ThemeId::MintBreeze,
+        ThemeId::Wallpaper,
     ];
 
     pub fn label(self) -> &'static str {
@@ -79,10 +82,14 @@ impl ThemeId {
             Self::SolarizedDark => "Solarized Dark",
             Self::CreamLatte => "Cream Latte",
             Self::MintBreeze => "Mint Breeze",
+            Self::Wallpaper => "Matugen / Wallpaper",
         }
     }
 
     pub fn is_dark(self) -> bool {
+        if self == Self::Wallpaper {
+            return DYNAMIC_IS_DARK.load(Ordering::Relaxed);
+        }
         !matches!(
             self,
             Self::NordLight | Self::AiryBlue | Self::CreamLatte | Self::MintBreeze
@@ -111,6 +118,7 @@ impl ThemeId {
             Self::SolarizedDark => 17,
             Self::CreamLatte => 18,
             Self::MintBreeze => 19,
+            Self::Wallpaper => 20,
         }
     }
 
@@ -135,6 +143,7 @@ impl ThemeId {
             17 => Self::SolarizedDark,
             18 => Self::CreamLatte,
             19 => Self::MintBreeze,
+            20 => Self::Wallpaper,
             _ => Self::Nord,
         }
     }
@@ -172,6 +181,11 @@ pub struct Palette {
 impl Palette {
     pub fn of(id: ThemeId) -> Self {
         match id {
+            ThemeId::Wallpaper => DYNAMIC_PALETTE
+                .lock()
+                .ok()
+                .and_then(|g| *g)
+                .unwrap_or_else(|| Palette::of(ThemeId::Nord)),
             // Monolith Nord (Polar Night + Frost + Aurora, tanpa putih polos #ffffff)
             ThemeId::Nord => Self {
                 bg: "#242933",
@@ -797,6 +811,10 @@ impl Palette {
         parse_hex_rgb(self.bg)
     }
 
+    pub fn accent_rgb(&self) -> (f64, f64, f64) {
+        parse_hex_rgb(self.accent)
+    }
+
     pub fn border_rgb(&self) -> (f64, f64, f64) {
         parse_hex_rgb(self.border)
     }
@@ -804,6 +822,15 @@ impl Palette {
 
 static CURRENT: AtomicU8 = AtomicU8::new(0);
 static CURRENT_ICON_MODE: AtomicU8 = AtomicU8::new(0);
+static DYNAMIC_IS_DARK: AtomicBool = AtomicBool::new(true);
+static DYNAMIC_PALETTE: Mutex<Option<Palette>> = Mutex::new(None);
+
+pub fn set_dynamic_palette(pal: Palette, is_dark: bool) {
+    DYNAMIC_IS_DARK.store(is_dark, Ordering::Relaxed);
+    if let Ok(mut slot) = DYNAMIC_PALETTE.lock() {
+        *slot = Some(pal);
+    }
+}
 
 thread_local! {
     static PROVIDER: RefCell<Option<CssProvider>> = const { RefCell::new(None) };
@@ -916,6 +943,8 @@ const MODULAR_CSS: &str = concat!(
     include_str!("widgets/battery.css"),
     "\n",
     include_str!("widgets/network.css"),
+    "\n",
+    include_str!("widgets/vpn.css"),
     "\n",
     include_str!("widgets/calendar.css"),
     "\n",

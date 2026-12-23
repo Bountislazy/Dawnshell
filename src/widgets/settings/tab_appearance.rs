@@ -81,7 +81,13 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         );
         title_row.append(
             &Label::builder()
-                .label(if id.is_dark() { "Dark" } else { "Light" })
+                .label(if id == ThemeId::Wallpaper {
+                    "Auto"
+                } else if id.is_dark() {
+                    "Dark"
+                } else {
+                    "Light"
+                })
                 .css_classes(["sp-theme-badge"])
                 .build(),
         );
@@ -104,6 +110,10 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         let ctx_c = ctx.clone();
         let all = cards_rc.clone();
         btn.connect_clicked(move |_| {
+            if id == ThemeId::Wallpaper {
+                let wall = ctx_c.state.borrow().wallpaper.clone();
+                crate::matugen::apply_from_wallpaper(wall.as_deref().map(std::path::Path::new));
+            }
             ctx_c.update(|s| s.theme = id);
             for &(other, ref obtn) in all.iter() {
                 motion::set_class(obtn, "active", other == id);

@@ -9,6 +9,7 @@ mod game_mode;
 mod icons;
 mod ipc;
 mod kitty;
+mod matugen;
 mod motion;
 mod popup;
 mod settings;
@@ -68,7 +69,13 @@ fn main() {
 
     let init_theme = initial_settings.theme;
     let init_icon_mode = initial_settings.icon_mode;
-    app.connect_startup(move |_| theme::init(init_theme, init_icon_mode));
+    let init_wall = initial_settings.wallpaper.clone();
+    app.connect_startup(move |_| {
+        if init_theme == theme::ThemeId::Wallpaper {
+            matugen::apply_from_wallpaper(init_wall.as_deref().map(std::path::Path::new));
+        }
+        theme::init(init_theme, init_icon_mode);
+    });
 
     let started = Rc::new(Cell::new(false));
     let wall_slot: Rc<RefCell<Option<WallpaperPicker>>> = Rc::new(RefCell::new(None));
@@ -400,7 +407,7 @@ fn main() {
                             msg
                         };
                         if let Some((title, body)) = diff {
-                            if prev_wall_changed(&title) {
+                            if prev_wall_changed(title) {
                                 desktop_apply
                                     .set_wallpaper(next.wallpaper.as_deref().map(std::path::PathBuf::from));
                             }
@@ -699,6 +706,33 @@ fn main() {
                 }
             }
         } else if want_widgets {
+            if let Some(picker) = wall_cmd.borrow().as_ref() {
+                picker.close();
+            }
+            if let Some(launcher) = launcher_cmd.borrow().as_ref() {
+                launcher.close();
+            }
+            if let Some(cc) = control_cmd.borrow().as_ref() {
+                cc.close();
+            }
+            if let Some(cap) = capture_cmd.borrow().as_ref() {
+                cap.close();
+            }
+            if let Some(sw) = settings_cmd.borrow().as_ref() {
+                sw.close();
+            }
+            if let Some(ov) = overview_cmd.borrow().as_ref() {
+                ov.close();
+            }
+            if let Some(ws) = ws_strip_cmd.borrow().as_ref() {
+                ws.close();
+            }
+            if let Some(cp) = clipboard_cmd.borrow().as_ref() {
+                cp.close();
+            }
+            if let Some(cs) = cheatsheet_cmd.borrow().as_ref() {
+                cs.close();
+            }
             if let Some(dw) = widgets_cmd.borrow().as_ref() {
                 if args.iter().any(|s| s == "reset") {
                     dw.reset_default();

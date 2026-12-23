@@ -5,7 +5,7 @@ use crate::motion;
 use crate::motion::attached_shape::{
     content_margins_with, AttachEdge, AttachedShape, DockSide,
 };
-use crate::settings::{PinnedApp, Settings};
+use crate::settings::{DockStyle, PinnedApp, Settings};
 use gtk::cairo;
 use gtk::prelude::*;
 use gtk::{
@@ -242,6 +242,7 @@ impl DockHandle {
 
     /// Terapkan seluruh kustomisasi Dock secara real-time.
     pub fn apply_settings(&self, s: &Settings) {
+        self.apply_dock_style(s.dock_style);
         self.set_auto_hide(s.dock_auto_hide);
         self.set_visible_pref(s.dock_visible);
         let mut need_render = self.show_running.replace(s.dock_show_running) != s.dock_show_running;
@@ -258,6 +259,23 @@ impl DockHandle {
             let wins = self.last_windows.borrow().clone();
             self.render(&wins);
         }
+    }
+
+    /// Gaya dock berlaku untuk semua tema: warna dari variabel tema,
+    /// bentuk/kilap dari kelas CSS. Klasik memakai bentuk menempel
+    /// Cairo; gaya lain mengambang dengan latar CSS.
+    fn apply_dock_style(&self, style: DockStyle) {
+        for class in [
+            "dock-style-classic",
+            "dock-style-glossy",
+            "dock-style-pill",
+            "dock-style-glass",
+            "dock-style-minimal",
+        ] {
+            self.wrapper.remove_css_class(class);
+        }
+        self.wrapper.add_css_class(style.css_class());
+        self.shape.area.set_visible(style == DockStyle::Classic);
     }
 
     pub fn pinned_apps_snapshot(&self) -> Vec<PinnedApp> {
@@ -807,6 +825,11 @@ where
 
     if motion::reduced_motion() {
         window.add_css_class("reduced-motion");
+    }
+    {
+        let style = settings.borrow().dock_style;
+        wrapper.add_css_class(style.css_class());
+        shape.area.set_visible(style == DockStyle::Classic);
     }
 
     window.set_child(Some(&clip));

@@ -23,7 +23,7 @@ pub enum BarPosition {
 type StateListener = std::boxed::Box<dyn Fn(Option<&str>)>;
 type AutoCloseCallback = Rc<RefCell<Option<std::boxed::Box<dyn Fn()>>>>;
 
-const DETACHED_GAP: i32 = 0;
+const DETACHED_GAP: i32 = 8;
 const DETACHED_EDGE_MARGIN: i32 = 0;
 
 /// Satu kartu popup mandiri yang menempel ke bar (mode Frame) atau mengambang terpisah (mode iOS):
@@ -40,6 +40,7 @@ pub struct PopupCard {
     card_width: i32,
     position: Cell<BarPosition>,
     detached: Cell<bool>,
+    edge_clearance: Cell<i32>,
     is_open: Rc<Cell<bool>>,
     anim_gen: Rc<Cell<u64>>,
     closing_until: Rc<Cell<Option<Instant>>>,
@@ -189,6 +190,7 @@ impl PopupCard {
             card_width,
             position: Cell::new(position),
             detached: Cell::new(false),
+            edge_clearance: Cell::new(0),
             is_open,
             anim_gen,
             closing_until,
@@ -247,8 +249,20 @@ impl PopupCard {
         }
     }
 
+    pub fn set_edge_clearance(&self, clearance: i32) {
+        let clamped = clearance.max(0);
+        if self.edge_clearance.replace(clamped) != clamped {
+            self.apply_edge_margins(self.position.get(), self.detached.get());
+        }
+    }
+
     fn apply_edge_margins(&self, position: BarPosition, detached: bool) {
-        let gap = if detached { DETACHED_GAP } else { -1 };
+        let extra = self.edge_clearance.get();
+        let gap = if detached {
+            DETACHED_GAP + extra
+        } else {
+            extra.saturating_sub(1).max(0)
+        };
         match position {
             BarPosition::Top => {
                 self.window.set_anchor(Edge::Bottom, false);
@@ -486,6 +500,12 @@ impl PopupManager {
     pub fn set_detached(&self, detached: bool) {
         for card in self.cards.borrow().values() {
             card.set_detached(detached);
+        }
+    }
+
+    pub fn set_edge_clearance(&self, clearance: i32) {
+        for card in self.cards.borrow().values() {
+            card.set_edge_clearance(clearance);
         }
     }
 

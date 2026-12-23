@@ -81,6 +81,7 @@ impl WorkspacesWidget {
         container.add_overlay(&row_box);
         container.set_measure_overlay(&row_box, true);
 
+
         let entries: Rc<RefCell<HashMap<WsKey, WsEntry>>> = Rc::new(RefCell::new(HashMap::new()));
         let anim = Rc::new(RefCell::new(HighlightAnim::default()));
         let dot_mode = Rc::new(Cell::new(false));
@@ -497,3 +498,4 @@ fn apply_classes(btn: &Button, ws: &Workspace) {
     motion::set_class(btn, "occupied", !ws.focused && ws.occupied);
     motion::set_class(btn, "urgent", ws.urgent);
 }
+

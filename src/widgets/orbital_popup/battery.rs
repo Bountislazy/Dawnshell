@@ -1,5 +1,5 @@
 use super::{
-    draw_orbit_arc, draw_orbit_half, draw_planet, draw_solar_core, parse_rgb, project_orbit,
+    draw_orbit_arc, draw_orbit_half, OrbitStroke, draw_planet, draw_solar_core, parse_rgb, project_orbit,
     Spring,
 };
 use crate::motion;
@@ -342,9 +342,9 @@ fn draw_battery_orbital(cr: &cairo::Context, w: f64, h: f64, st: &BatOrbState) {
 
     // 1. Setengah BELAKANG lintasan elips 3D
     for &(_, orbit_r, _, _, _) in &BAT_PLANETS {
-        draw_orbit_half(cr, cx, cy, orbit_r * bloom, true, bd, 0.48, 1.1);
+        draw_orbit_half(cr, cx, cy, orbit_r * bloom, true, OrbitStroke { color: bd, alpha: 0.48, width: 1.1 });
     }
-    draw_orbit_half(cr, cx, cy, BAT_ARC_R * bloom, true, bd, 0.78, 2.2);
+    draw_orbit_half(cr, cx, cy, BAT_ARC_R * bloom, true, OrbitStroke { color: bd, alpha: 0.78, width: 2.2 });
 
     // Planet di belakang
     for &(prof, orbit_r, base_ang, speed, label) in &BAT_PLANETS {
@@ -402,9 +402,9 @@ fn draw_battery_orbital(cr: &cairo::Context, w: f64, h: f64, st: &BatOrbState) {
 
     // 3. Setengah DEPAN lintasan elips 3D
     for &(_, orbit_r, _, _, _) in &BAT_PLANETS {
-        draw_orbit_half(cr, cx, cy, orbit_r * bloom, false, bd, 0.72, 1.25);
+        draw_orbit_half(cr, cx, cy, orbit_r * bloom, false, OrbitStroke { color: bd, alpha: 0.72, width: 1.25 });
     }
-    draw_orbit_half(cr, cx, cy, BAT_ARC_R * bloom, false, bd, 0.88, 2.2);
+    draw_orbit_half(cr, cx, cy, BAT_ARC_R * bloom, false, OrbitStroke { color: bd, alpha: 0.88, width: 2.2 });
 
     // Planet di depan
     for &(prof, orbit_r, base_ang, speed, label) in &BAT_PLANETS {

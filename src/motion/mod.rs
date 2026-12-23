@@ -31,6 +31,25 @@ pub const CURVE_AWAY: [f32; 4] = [0.4, 0.0, 0.2, 1.0];
 #[allow(dead_code)]
 pub const CURVE_OUT_CUBIC: [f32; 4] = [0.16, 1.0, 0.3, 1.0];
 
+/// Equalizer preset morph + electric sweep (tunable di sini).
+/// Durasi morph tiap band (ms), sebelum stagger.
+pub const EQ_MORPH_MS: f64 = 560.0;
+/// Delay antar band kiri->kanan (ms): gelombang organik.
+pub const EQ_STAGGER_MS: f64 = 38.0;
+/// Durasi sweep listrik melintasi 10 band (ms).
+pub const EQ_SWEEP_MS: f64 = 780.0;
+/// Intensitas glow/spark sweep 0.0..=1.0.
+pub const EQ_SWEEP_INTENSITY: f64 = 0.9;
+/// Overshoot spring morph (easeOutBack s).
+pub const EQ_SPRING_OVERSHOOT: f64 = 1.35;
+
+/// easeOutBack: melampaui target sedikit lalu settle (spring feel).
+pub fn eq_spring(t: f64) -> f64 {
+    let t = t.clamp(0.0, 1.0);
+    let u = t - 1.0;
+    1.0 + (EQ_SPRING_OVERSHOOT + 1.0) * u * u * u + EQ_SPRING_OVERSHOOT * u * u
+}
+
 static ANIMATIONS_ENABLED: AtomicBool = AtomicBool::new(true);
 static ANIM_SPEED_MILLI: AtomicU32 = AtomicU32::new(1000);
 

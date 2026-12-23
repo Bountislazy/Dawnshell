@@ -153,8 +153,8 @@ impl QuickTile {
             .build();
 
         let icon_circle = Box::builder()
-            .width_request(48)
-            .height_request(48)
+            .width_request(40)
+            .height_request(40)
             .hexpand(false)
             .vexpand(false)
             .halign(Align::Start)
@@ -401,8 +401,51 @@ struct TileAnimState {
 }
 
 const TILE_GAP: f64 = 12.0;
-const TILE_ROW_H: f64 = 86.0;
-const TILE_GRID_H: i32 = (4.0 * TILE_ROW_H + 3.0 * TILE_GAP) as i32; // 380
+thread_local! {
+    static TILE_ROW_H_CELL: Cell<f64> = const { Cell::new(86.0) };
+}
+fn tile_row_h() -> f64 {
+    TILE_ROW_H_CELL.with(|c| c.get())
+}
+fn set_tile_row_h(h: f64) {
+    TILE_ROW_H_CELL.with(|c| c.set(h));
+}
+fn tile_grid_h() -> i32 {
+    (4.0 * tile_row_h() + 3.0 * TILE_GAP) as i32
+}
+
+/// Lebar/tinggi logis monitor utama (mengecil saat display scale dibesarkan).
+fn logical_screen_size(window: &ApplicationWindow) -> (i32, i32) {
+    // Window layer-shell ter-anchor semua tepi: lebar alokasinya adalah
+    // lebar logis layar yang sebenarnya (memperhitungkan display scale).
+    let (ww, wh) = (window.width(), window.height());
+    if ww > 400 && wh > 300 {
+        // Alokasi window GTK sudah logis (memperhitungkan scale).
+        return (ww, wh);
+    }
+    // Belum ter-map: geometri monitor GDK di Umbriel melaporkan ukuran
+    // fisik, jadi bagi dengan scale dari config Umbriel.
+    let display = gtk::prelude::WidgetExt::display(window);
+    // Window belum ter-map (apply_layout dipanggil sebelum present):
+    // surface belum ada, jadi ambil monitor pertama dari display.
+    let monitor = window
+        .surface()
+        .and_then(|s| display.monitor_at_surface(&s))
+        .or_else(|| {
+            display
+                .monitors()
+                .item(0)
+                .and_downcast::<gtk::gdk::Monitor>()
+        });
+    if let Some(m) = monitor {
+        let g = m.geometry();
+        if g.width() > 0 {
+            // Geometri monitor GDK sudah logis (memperhitungkan scale).
+            return (g.width(), g.height());
+        }
+    }
+    (1920, 1200)
+}
 
 #[derive(Clone)]
 pub struct ControlCenter {
@@ -581,10 +624,16 @@ impl ControlCenter {
             let inner = Box::new(Orientation::Horizontal, 6);
             inner.set_halign(Align::Center);
             inner.append(&Image::builder().icon_name(icon_name).pixel_size(14).build());
-            inner.append(&Label::new(Some(label)));
+            inner.append(
+                &Label::builder()
+                    .label(label)
+                    .ellipsize(gtk::pango::EllipsizeMode::End)
+                    .build(),
+            );
             let btn = Button::builder()
                 .child(&inner)
                 .can_focus(false)
+                .hexpand(true)
                 .css_classes(if id == "controls" {
                     vec!["cc-tab", "active"]
                 } else {
@@ -683,7 +732,7 @@ impl ControlCenter {
         let tiles_fixed = gtk::Fixed::builder()
             .hexpand(true)
             .vexpand(false)
-            .height_request(TILE_GRID_H)
+            .height_request(tile_grid_h())
             .overflow(gtk::Overflow::Hidden)
             .build();
 
@@ -720,17 +769,17 @@ impl ControlCenter {
             cur_y: 0.0,
             cur_w: 180.0,
             cur_h: if id == "wifi" {
-                2.0 * TILE_ROW_H + TILE_GAP
+                2.0 * tile_row_h() + TILE_GAP
             } else {
-                TILE_ROW_H
+                tile_row_h()
             },
             tgt_x: 0.0,
             tgt_y: 0.0,
             tgt_w: 180.0,
             tgt_h: if id == "wifi" {
-                2.0 * TILE_ROW_H + TILE_GAP
+                2.0 * tile_row_h() + TILE_GAP
             } else {
-                TILE_ROW_H
+                tile_row_h()
             },
         };
         let tile_states: Rc<RefCell<Vec<TileAnimState>>> = Rc::new(RefCell::new(vec![
@@ -1413,7 +1462,7 @@ impl ControlCenter {
                 let total_w = (cc_u.tiles_fixed.width() as f64).max(300.0);
                 let col_w = (total_w - 2.0 * TILE_GAP) / 3.0;
                 let step_x = col_w + TILE_GAP;
-                let step_y = TILE_ROW_H + TILE_GAP;
+                let step_y = tile_row_h() + TILE_GAP;
 
                 // Posisikan tile yang diseret 1:1 mengikuti kursor, namun TERKUNCI di dalam batas grid
                 // agar ukuran Control Center tidak pernah melar saat digeser!
@@ -1429,7 +1478,7 @@ impl ControlCenter {
                 let ptr_x = sx + dx;
                 let ptr_y = sy + dy;
                 let nx = (ptr_x - ox).clamp(0.0, (total_w - mw).max(0.0));
-                let ny = (ptr_y - oy).clamp(0.0, (TILE_GRID_H as f64 - mh).max(0.0));
+                let ny = (ptr_y - oy).clamp(0.0, (tile_grid_h() as f64 - mh).max(0.0));
 
                 {
                     let mut states = cc_u.tile_states.borrow_mut();
@@ -1469,7 +1518,7 @@ impl ControlCenter {
                         ptr_x >= bx - 4.0
                             && ptr_x <= bx + col_w + 4.0
                             && ptr_y >= by - 4.0
-                            && ptr_y <= by + TILE_ROW_H + 4.0
+                            && ptr_y <= by + tile_row_h() + 4.0
                     });
                     if let Some(to_idx) = hit_slot {
                         let mut order = cc_u.tile_order.borrow_mut();
@@ -1922,6 +1971,47 @@ impl ControlCenter {
         });
     }
 
+    /// Density vertikal mengikuti tinggi logis: scale 110-150% membuat
+    /// layar logis pendek (1090/960/800), konten harus menyusut agar
+    /// tombol daya di bawah media tidak keluar layar.
+    fn apply_height_density(&self, screen_h: i32, compact_w: bool) {
+        let short = screen_h < 1150;
+        let xshort = screen_h < 900;
+        motion::set_class(&self.card, "cc-short", short);
+        motion::set_class(&self.card, "cc-xshort", xshort);
+        // Scale sangat besar: sembunyikan media player agar tile tidak
+        // perlu menyusut di bawah tinggi minimum kontennya (overlap).
+        if let Some(media_card) = self.right_col.first_child() {
+            media_card.set_visible(!xshort);
+        }
+        let row_h = if short {
+            58.0
+        } else if compact_w {
+            70.0
+        } else {
+            86.0
+        };
+        set_tile_row_h(row_h);
+        self.tiles_fixed.set_height_request(tile_grid_h());
+        let art = if xshort {
+            72
+        } else if short {
+            96
+        } else if compact_w {
+            132
+        } else {
+            184
+        };
+        self.ui.media_art_area.set_content_width(art);
+        self.ui.media_art_area.set_content_height(art);
+        if let Some(parent) = self.ui.media_art_area.parent() {
+            parent.set_size_request(art, art);
+        }
+        self.ui.media_artist.set_visible(!xshort);
+        self.controls_body.set_spacing(if short { 10 } else { 20 });
+        self.right_col.set_spacing(if short { 8 } else { 16 });
+    }
+
     fn apply_layout_mode(&self, style: ControlCenterStyle) {
         let is_sidebar = style == ControlCenterStyle::Sidebar;
         let (bar_style, bar_edge) = {
@@ -1942,6 +2032,7 @@ impl ControlCenter {
 
         self.sidebar_bg.set_visible(attach_frame);
         self.card.set_margin_start(if attach_frame { 18 } else { 0 });
+        self.card.set_margin_end(0);
         if attach_frame {
             self.sidebar_bg.queue_draw();
         }
@@ -1979,7 +2070,32 @@ impl ControlCenter {
             self.card.set_halign(Align::End);
             self.card.set_vexpand(true);
             self.card.set_valign(Align::Fill);
-            self.card.set_width_request(430);
+            let (screen_w, screen_h) = logical_screen_size(&self.window);
+            let cc_w = ((screen_w as f64 * 0.27) as i32)
+                .clamp(320, 520)
+                .min((screen_w - 16).max(280));
+            let ear = if attach_frame { 18 } else { 0 };
+            self.card.set_width_request(cc_w - ear);
+            self.card.set_overflow(gtk::Overflow::Hidden);
+            self.stack.set_overflow(gtk::Overflow::Hidden);
+            self.tiles_fixed.set_overflow(gtk::Overflow::Hidden);
+            let compact = cc_w < 470;
+            motion::set_class(&self.card, "cc-compact", compact);
+            self.apply_height_density(screen_h, compact);
+            self.tile_last_width.set(0);
+            // Kunci lebar grid tile ke lebar kartu agar natural size anak
+            // tidak memaksa kartu melebar / tile menonjol keluar tepi kiri.
+            let grid_w = (cc_w - ear - 24).max(280) as f64;
+            self.tiles_fixed
+                .set_size_request(grid_w as i32, tile_grid_h());
+            apply_tile_targets(
+                &self.tiles_fixed,
+                &self.tile_states,
+                &self.tile_order.borrow(),
+                self.wifi_anchor.get(),
+                grid_w,
+                true,
+            );
             self.head_row.set_orientation(Orientation::Vertical);
             self.head_row.set_spacing(10);
             self.time_col.set_visible(false);
@@ -1989,6 +2105,9 @@ impl ControlCenter {
             self.controls_body.set_orientation(Orientation::Vertical);
             self.right_col.set_width_request(-1);
             self.right_col.set_hexpand(true);
+            self.stack.set_hhomogeneous(false);
+            self.stack.set_vhomogeneous(false);
+            self.stack.set_width_request((cc_w - ear - 24).max(280));
             self.scrim.set_end_widget(Some(&self.sidebar_revealer));
         } else {
             self.window.set_layer(Layer::Overlay);
@@ -2009,16 +2128,28 @@ impl ControlCenter {
             self.card.set_halign(Align::Center);
             self.card.set_vexpand(false);
             self.card.set_valign(Align::Center);
-            self.card.set_width_request(-1);
+            let (screen_w, screen_h) = logical_screen_size(&self.window);
+            motion::set_class(&self.card, "cc-compact", screen_w < 1150);
+            self.apply_height_density(screen_h, screen_w < 1150);
+            self.tile_last_width.set(0);
+            self.card
+                .set_width_request(1060.min((screen_w as f64 * 0.94) as i32));
             self.head_row.set_orientation(Orientation::Horizontal);
             self.head_row.set_spacing(16);
             self.time_col.set_visible(true);
             self.head_sep.set_visible(true);
             self.tab_bar.set_homogeneous(false);
             self.tab_bar.set_hexpand(false);
-            self.controls_body.set_orientation(Orientation::Horizontal);
-            self.right_col.set_width_request(380);
-            self.right_col.set_hexpand(false);
+            if screen_w < 1150 {
+                // Scale besar / layar sempit: satu kolom agar tidak ada yang keluar batas
+                self.controls_body.set_orientation(Orientation::Vertical);
+                self.right_col.set_width_request(-1);
+                self.right_col.set_hexpand(true);
+            } else {
+                self.controls_body.set_orientation(Orientation::Horizontal);
+                self.right_col.set_width_request(380);
+                self.right_col.set_hexpand(false);
+            }
             self.scrim.set_center_widget(Some(&self.sidebar_revealer));
         }
     }
@@ -2463,7 +2594,7 @@ fn apply_tile_targets(
 ) {
     let col_w = ((total_w - 2.0 * TILE_GAP) / 3.0).max(60.0);
     let step_x = col_w + TILE_GAP;
-    let step_y = TILE_ROW_H + TILE_GAP;
+    let step_y = tile_row_h() + TILE_GAP;
     let ac = wifi_anchor.0.clamp(0, 1);
     let ar = wifi_anchor.1.clamp(0, 2);
     let slots = free_cells_for_anchor((ac, ar));
@@ -2475,12 +2606,12 @@ fn apply_tile_targets(
                 ac as f64 * step_x,
                 ar as f64 * step_y,
                 2.0 * col_w + TILE_GAP,
-                2.0 * TILE_ROW_H + TILE_GAP,
+                2.0 * tile_row_h() + TILE_GAP - if tile_row_h() < 70.0 { 2.0 } else { 1.0 },
             )
         } else {
             let pos = order.iter().position(|&k| k == st.id).unwrap_or(0).min(7);
             let (c, r) = slots[pos];
-            (c as f64 * step_x, r as f64 * step_y, col_w, TILE_ROW_H)
+            (c as f64 * step_x, r as f64 * step_y, col_w, tile_row_h())
         };
         st.tgt_x = tx;
         st.tgt_y = ty;

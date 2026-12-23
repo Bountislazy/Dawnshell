@@ -531,16 +531,12 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
 }
 
 fn detect_external_chooser() -> Option<&'static str> {
-    for bin in ["zenity", "kdialog", "yad"] {
-        if Command::new("which")
+    ["zenity", "kdialog", "yad"].into_iter().find(|bin| {
+        Command::new("which")
             .arg(bin)
             .output()
             .is_ok_and(|o| o.status.success())
-        {
-            return Some(bin);
-        }
-    }
-    None
+    })
 }
 
 fn run_external_chooser(tool: &str) -> Option<PathBuf> {
@@ -668,7 +664,7 @@ fn save_cropped_avatar(
 
     let bgra = surface.data().ok()?;
     let mut rgba = Vec::with_capacity(bgra.len());
-    for px in bgra.chunks_exact(4) {
+    for px in bgra.as_chunks::<4>().0 {
         let b = px[0] as u32;
         let g = px[1] as u32;
         let r = px[2] as u32;

@@ -25,13 +25,10 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         "Buka Redactor",
         "sp-action-btn",
     );
-    edit_btn.connect_clicked(|_| {
-        let _ = Command::new("dawnshell-ctl")
-            .arg("widgets")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn();
+    let ctx_edit = ctx.clone();
+    edit_btn.connect_clicked(move |_| {
+        (ctx_edit.close_settings)();
+        spawn_self(&["widgets"]);
     });
     let (r_edit, _) = build_row(
         ctx,
@@ -51,12 +48,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
 
     let reset_btn = make_action_button("view-refresh-symbolic", "Reset", "sp-action-btn");
     reset_btn.connect_clicked(|_| {
-        let _ = Command::new("dawnshell-ctl")
-            .args(["widgets", "reset"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn();
+        spawn_self(&["widgets", "reset"]);
     });
     let (r_reset, _) = build_row(
         ctx,
@@ -76,4 +68,25 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     body.append(&act_blob.container);
 
     scroller
+}
+
+fn spawn_self(args: &[&str]) {
+    let exe = std::env::current_exe().ok();
+    let spawned = exe.as_deref().is_some_and(|p| {
+        Command::new(p)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .is_ok()
+    });
+    if !spawned {
+        let _ = Command::new("dawnshell-ctl")
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+    }
 }

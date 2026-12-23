@@ -94,6 +94,45 @@ impl BarStyle {
     }
 }
 
+/// Gaya tampilan Dock (berlaku untuk semua tema warna).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum DockStyle {
+    /// Menempel tepi bawah dengan telinga concave (bawaan).
+    #[default]
+    Classic,
+    /// Mengambang glossy ala macOS lama: gradien kilap + pantulan.
+    Glossy,
+    /// Kapsul pill penuh mengambang.
+    Pill,
+    /// Kaca transparan terang dengan garis tepi halus.
+    Glass,
+    /// Tanpa latar, ikon saja.
+    Minimal,
+}
+
+impl DockStyle {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Classic => "Klasik",
+            Self::Glossy => "Glossy",
+            Self::Pill => "Pill",
+            Self::Glass => "Glass",
+            Self::Minimal => "Minimal",
+        }
+    }
+
+    pub fn css_class(self) -> &'static str {
+        match self {
+            Self::Classic => "dock-style-classic",
+            Self::Glossy => "dock-style-glossy",
+            Self::Pill => "dock-style-pill",
+            Self::Glass => "dock-style-glass",
+            Self::Minimal => "dock-style-minimal",
+        }
+    }
+}
+
 /// Gaya tampilan album art di Control Center.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -269,6 +308,8 @@ pub struct Settings {
     pub dock_show_running: bool,
     #[serde(default = "default_dock_icon_size")]
     pub dock_icon_size: i32,
+    #[serde(default)]
+    pub dock_style: DockStyle,
     pub pinned_apps: Option<Vec<PinnedApp>>,
 
     // App Launcher
@@ -373,6 +414,7 @@ impl Default for Settings {
             dock_visible: true,
             dock_show_running: true,
             dock_icon_size: 24,
+            dock_style: DockStyle::Classic,
             pinned_apps: None,
             launcher_cols: 7,
             launcher_blur_backdrop: true,
@@ -513,6 +555,7 @@ mod tests {
             dock_visible: true,
             dock_show_running: false,
             dock_icon_size: 28,
+            dock_style: DockStyle::Glossy,
             launcher_cols: 6,
             launcher_blur_backdrop: false,
             launcher_close_on_launch: false,

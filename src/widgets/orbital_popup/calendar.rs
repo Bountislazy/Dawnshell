@@ -1,5 +1,5 @@
 use super::{
-    angle_to_ring_fraction, draw_orbit_arc, draw_orbit_half, draw_planet, draw_rounded_box,
+    angle_to_ring_fraction, draw_orbit_arc, draw_orbit_half, OrbitStroke, draw_planet, draw_rounded_box,
     draw_solar_core, parse_rgb, project_orbit, unproject_orbit_polar, Spring,
 };
 use crate::motion;
@@ -375,10 +375,10 @@ fn draw_calendar_orbital(cr: &cairo::Context, w: f64, h: f64, st: &CalOrbState) 
     let max_d = days_in_month(st.year, st.month);
 
     // 1. Setengah BELAKANG lintasan orbit 3D
-    draw_orbit_half(cr, cx, cy, CAL_NAV_R * bloom, true, bd, 0.42, 1.0);
-    draw_orbit_half(cr, cx, cy, CAL_DAY_R * bloom, true, bd, 0.55, 1.2);
-    draw_orbit_half(cr, cx, cy, CAL_MIN_R * bloom, true, bd, 0.72, 1.6);
-    draw_orbit_half(cr, cx, cy, CAL_SEC_R * bloom, true, bd, 0.78, 1.3);
+    draw_orbit_half(cr, cx, cy, CAL_NAV_R * bloom, true, OrbitStroke { color: bd, alpha: 0.42, width: 1.0 });
+    draw_orbit_half(cr, cx, cy, CAL_DAY_R * bloom, true, OrbitStroke { color: bd, alpha: 0.55, width: 1.2 });
+    draw_orbit_half(cr, cx, cy, CAL_MIN_R * bloom, true, OrbitStroke { color: bd, alpha: 0.72, width: 1.6 });
+    draw_orbit_half(cr, cx, cy, CAL_SEC_R * bloom, true, OrbitStroke { color: bd, alpha: 0.78, width: 1.3 });
 
     // Tanggal di belakang
     for d in 1..=max_d {
@@ -425,8 +425,8 @@ fn draw_calendar_orbital(cr: &cairo::Context, w: f64, h: f64, st: &CalOrbState) 
     }
 
     // 3. Setengah DEPAN lintasan orbit 3D
-    draw_orbit_half(cr, cx, cy, CAL_NAV_R * bloom, false, bd, 0.65, 1.15);
-    draw_orbit_half(cr, cx, cy, CAL_DAY_R * bloom, false, bd, 0.80, 1.35);
+    draw_orbit_half(cr, cx, cy, CAL_NAV_R * bloom, false, OrbitStroke { color: bd, alpha: 0.65, width: 1.15 });
+    draw_orbit_half(cr, cx, cy, CAL_DAY_R * bloom, false, OrbitStroke { color: bd, alpha: 0.80, width: 1.35 });
 
     // Tanggal di depan
     for d in 1..=max_d {

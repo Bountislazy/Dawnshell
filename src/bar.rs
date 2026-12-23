@@ -4,6 +4,7 @@ use crate::motion;
 use crate::popup::{BarPosition, PopupCard, PopupManager};
 use crate::settings::{BarEdge, BarStyle, Settings};
 use crate::theme;
+use crate::widgets::ai_agent::{AiPopup, AiWidget};
 use crate::widgets::audio::AudioWidget;
 use crate::widgets::audio_popup::AudioPopup;
 use crate::widgets::avatar::AvatarView;
@@ -19,6 +20,8 @@ use crate::widgets::orbital_popup::{
     AudioOrbital, BatteryOrbital, CalendarOrbital, NetworkOrbital,
 };
 use crate::widgets::sysmon::SysmonWidget;
+use crate::widgets::vpn::VpnWidget;
+use crate::widgets::vpn_popup::VpnPopup;
 use crate::widgets::workspaces::WorkspacesWidget;
 use gtk::cairo;
 use gtk::prelude::*;
@@ -193,7 +196,27 @@ impl BarHandle {
         self.workspaces.set_dot_mode(is_transparent);
         self.avatar.set_path(s.profile_avatar.as_deref());
         self.avatar.area.set_visible(!is_transparent);
-        motion::set_class(&self.bar_root, "bar-compact", s.bar_compact);
+        // Responsif terhadap display scale: lebar logis menyusut saat scale
+        // dibesarkan, jadi bar otomatis compact agar ikon tidak keluar batas.
+        let logical_w = {
+            let display = gtk::prelude::WidgetExt::display(&self.window);
+            let monitors = display.monitors();
+            let mut w = 1920;
+            for i in 0..monitors.n_items() {
+                if let Some(obj) = monitors.item(i) {
+                    if let Ok(m) = obj.downcast::<gtk::gdk::Monitor>() {
+                        w = w.max(m.geometry().width());
+                    }
+                }
+            }
+            w
+        };
+        motion::set_class(
+            &self.bar_root,
+            "bar-compact",
+            s.bar_compact || logical_w < 1250,
+        );
+        motion::set_class(&self.bar_root, "bar-narrow", logical_w < 980);
         self.layout_mode.button.set_visible(s.bar_show_layout);
         self.capture_btn.set_visible(s.bar_show_capture);
         self.clock
@@ -312,23 +335,34 @@ impl BarHandle {
 
     fn sync_surface_metrics(&self) {
         let ear_h = self.ear_height();
-        if let Some(surface) = self.window.surface() {
+        let (bar_h, eff_excl) = if let Some(surface) = self.window.surface() {
             let w = surface.width().max(self.window.width()).max(1);
             let h = surface.height().max(self.window.height()).max(26 + ear_h);
-            let bar_h = (h - ear_h).max(self.bar_root.height()).max(26);
-            self.window.set_exclusive_zone(self.exclusive_zone_for(bar_h));
+            let bh = (h - ear_h).max(self.bar_root.height()).max(26);
+            let excl = self.exclusive_zone_for(bh);
+            self.window.set_exclusive_zone(excl);
             apply_bar_input_region(
                 &surface,
                 w,
                 h,
-                bar_h,
+                bh,
                 self.position.get(),
                 self.auto_hide.get() && self.hidden.get(),
             );
+            (bh, excl)
         } else {
-            self.window
-                .set_exclusive_zone(self.exclusive_zone_for(self.bar_height()));
-        }
+            let bh = self.bar_height();
+            let excl = self.exclusive_zone_for(bh);
+            self.window.set_exclusive_zone(excl);
+            (bh, excl)
+        };
+        // Pastikan kartu popup tidak pernah memotong ikon widget bar saat reserve_space < bar_h
+        // atau pada mode Floating Island / Pill / Auto-Hide.
+        let extra_margin = match self.style.get() {
+            BarStyle::Island | BarStyle::Pill => (bar_h + FLOATING_EDGE_MARGIN - eff_excl).max(0),
+            BarStyle::Frame | BarStyle::Transparent => (bar_h - eff_excl).max(0),
+        };
+        self.popups.set_edge_clearance(extra_margin);
     }
 }
 
@@ -433,6 +467,8 @@ where
     let calendar_popup = Rc::new(CalendarPopup::new());
     let calendar_orbital = Rc::new(CalendarOrbital::new());
     let music_popup = Rc::new(MusicPopup::new());
+    let vpn_popup = Rc::new(VpnPopup::new());
+    let ai_popup = Rc::new(AiPopup::new());
 
     // Stack Audio (mode Orbital / Klasik diatur terpusat dari Settings)
     let audio_stack = gtk::Stack::new();
@@ -493,6 +529,14 @@ where
     popups.register(
         "battery",
         PopupCard::new(app, popup_pos, 396, "popup-battery", &battery_stack),
+    );
+    popups.register(
+        "ai",
+        PopupCard::new(app, popup_pos, 420, "popup-ai", &ai_popup.content),
+    );
+    popups.register(
+        "vpn",
+        PopupCard::new(app, popup_pos, 396, "popup-vpn", &vpn_popup.content),
     );
     popups.register(
         "calendar",
@@ -630,6 +674,26 @@ where
         });
     });
 
+    let popups_ai = popups.clone();
+    let ai_click = ai_popup.clone();
+    let root_ai = root.clone();
+    let ai_widget = AiWidget::new(move |btn| {
+        let ai_refresh = ai_click.clone();
+        popups_ai.toggle_for("ai", btn, &root_ai, move || {
+            ai_refresh.refresh();
+        });
+    });
+
+    let popups_vpn = popups.clone();
+    let vpn_click = vpn_popup.clone();
+    let root_vpn = root.clone();
+    let vpn_widget = VpnWidget::new(move |btn| {
+        let vpn_refresh = vpn_click.clone();
+        popups_vpn.toggle_for("vpn", btn, &root_vpn, move || {
+            vpn_refresh.refresh();
+        });
+    });
+
     // Indikator status merekam layar di bar (tersembunyi saat idle; klik untuk berhenti)
     let rec_inner = Box::new(Orientation::Horizontal, 5);
     rec_inner.append(
@@ -696,6 +760,7 @@ where
     let bat_btn_state = battery_widget.button.clone();
     let bat_orb_state = battery_orbital.clone();
     let net_btn_state = net_widget.button.clone();
+    let vpn_btn_state = vpn_widget.button.clone();
     let net_orb_state = net_orbital.clone();
     let popup_open_flag = popup_open.clone();
     let auto_hide_popup = auto_hide.clone();
@@ -789,6 +854,8 @@ where
         if !wifi_open {
             net_orb_state.on_close();
         }
+        let vpn_open = active_page == Some("vpn");
+        motion::set_class(&vpn_btn_state, "popup-open", vpn_open);
     });
 
     let right_sep = Box::builder()
@@ -808,6 +875,8 @@ where
     right_section.append(&audio_widget.button);
     right_section.append(&battery_widget.button);
     right_section.append(&net_widget.button);
+    ai_widget.button.set_visible(false); // AI dinonaktifkan (laptop panas)
+    right_section.append(&vpn_widget.button);
     right_section.append(&right_sep);
     right_section.append(&capture_btn);
     right_section.append(&control_btn);

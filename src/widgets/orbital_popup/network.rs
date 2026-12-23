@@ -1,5 +1,5 @@
 use super::{
-    draw_orbit_arc, draw_orbit_half, draw_planet, draw_rounded_box, draw_solar_core, parse_rgb,
+    draw_orbit_arc, draw_orbit_half, OrbitStroke, draw_planet, draw_rounded_box, draw_solar_core, parse_rgb,
     project_orbit, Spring,
 };
 use crate::motion;
@@ -759,9 +759,9 @@ fn draw_network_orbital(cr: &cairo::Context, w: f64, h: f64, st: &NetOrbState) {
 
     // 1. Setengah BELAKANG lintasan elips 3D (hairSoft: alpha(cream, 0.08))
     for &(orbit_r, _, _) in NET_ORBITS.iter().take(count) {
-        draw_orbit_half(cr, cx, cy, orbit_r * bloom, true, tx, 0.08, 1.0);
+        draw_orbit_half(cr, cx, cy, orbit_r * bloom, true, OrbitStroke { color: tx, alpha: 0.08, width: 1.0 });
     }
-    draw_orbit_half(cr, cx, cy, NET_ARC_R * bloom, true, tx, 0.13, 1.8);
+    draw_orbit_half(cr, cx, cy, NET_ARC_R * bloom, true, OrbitStroke { color: tx, alpha: 0.13, width: 1.8 });
 
     // Planet di belakang
     for idx in 0..count {
@@ -810,9 +810,9 @@ fn draw_network_orbital(cr: &cairo::Context, w: f64, h: f64, st: &NetOrbState) {
 
     // 3. Setengah DEPAN lintasan elips 3D (hair: alpha(cream, 0.13))
     for &(orbit_r, _, _) in NET_ORBITS.iter().take(count) {
-        draw_orbit_half(cr, cx, cy, orbit_r * bloom, false, tx, 0.13, 1.1);
+        draw_orbit_half(cr, cx, cy, orbit_r * bloom, false, OrbitStroke { color: tx, alpha: 0.13, width: 1.1 });
     }
-    draw_orbit_half(cr, cx, cy, NET_ARC_R * bloom, false, tx, 0.16, 1.8);
+    draw_orbit_half(cr, cx, cy, NET_ARC_R * bloom, false, OrbitStroke { color: tx, alpha: 0.16, width: 1.8 });
 
     // Planet di depan
     for idx in 0..count {

@@ -78,7 +78,7 @@ impl Spring {
 /// Sudut kemiringan bidang orbit (-18° diagonal kanan-atas ke kiri-bawah).
 const ORBIT_TILT: f64 = -0.31;
 /// Rasio pemipihan perspektif vertikal (makin kecil = makin miring dari samping).
-const ORBIT_SQUASH: f64 = 0.44;
+const ORBIT_SQUASH: f64 = 0.54;
 
 /// Proyeksikan koordinat polar `(r, angle)` di bidang orbit 3D ke layar 2D.
 /// Mengembalikan `(sx, sy, depth_z, depth_scale)`:
@@ -93,7 +93,7 @@ pub(super) fn project_orbit(cx: f64, cy: f64, r: f64, angle: f64) -> (f64, f64, 
     let sx = cx + lx * cos_t - ly * sin_t;
     let sy = cy + lx * sin_t + ly * cos_t;
     let depth_z = angle.sin();
-    let depth_scale = 1.0 + depth_z * 0.16;
+    let depth_scale = 1.0 + depth_z * 0.21;
     (sx, sy, depth_z, depth_scale)
 }
 
@@ -129,6 +129,14 @@ pub(super) fn parse_rgb(hex: &str) -> (f64, f64, f64) {
     (byte(0), byte(2), byte(4))
 }
 
+/// Gaya garis lintasan orbit.
+#[derive(Clone, Copy)]
+pub(super) struct OrbitStroke {
+    pub color: (f64, f64, f64),
+    pub alpha: f64,
+    pub width: f64,
+}
+
 /// Gambar setengah elips lintasan orbit (`back = true` di belakang core, `false` di depan core).
 pub(super) fn draw_orbit_half(
     cr: &cairo::Context,
@@ -136,10 +144,9 @@ pub(super) fn draw_orbit_half(
     cy: f64,
     r: f64,
     back: bool,
-    color: (f64, f64, f64),
-    alpha: f64,
-    line_w: f64,
+    stroke: OrbitStroke,
 ) {
+    let (color, alpha, line_w) = (stroke.color, stroke.alpha, stroke.width);
     if r <= 2.0 {
         return;
     }
@@ -156,6 +163,9 @@ pub(super) fn draw_orbit_half(
             cr.line_to(px, py);
         }
     }
+    cr.set_source_rgba(color.0, color.1, color.2, alpha * 0.35);
+    cr.set_line_width(line_w + 2.6);
+    let _ = cr.stroke_preserve();
     cr.set_source_rgba(color.0, color.1, color.2, alpha);
     cr.set_line_width(line_w);
     let _ = cr.stroke();
@@ -214,23 +224,87 @@ pub(super) fn draw_solar_core(
     if r <= 2.0 {
         return;
     }
-    let corona = cairo::RadialGradient::new(cx, cy, r * 0.25, cx, cy, r + 26.0);
-    corona.add_color_stop_rgba(0.0, accent.0, accent.1, accent.2, 0.42 * glow);
-    corona.add_color_stop_rgba(0.45, accent.0, accent.1, accent.2, 0.14 * glow);
-    corona.add_color_stop_rgba(1.0, accent.0, accent.1, accent.2, 0.0);
-    let _ = cr.set_source(&corona);
-    cr.arc(cx, cy, r + 26.0, 0.0, TAU);
+    let glow = glow.clamp(0.15, 1.2);
+    // Warna matahari: aksen tema dicampur putih-kuning hangat
+    let sun = (
+        (accent.0 * 0.45 + 0.55).min(1.0),
+        (accent.1 * 0.45 + 0.50).min(1.0),
+        (accent.2 * 0.45 + 0.32).min(1.0),
+    );
+
+    // --- Bintang-bintang deterministik di sekeliling orbit ---
+    // Posisi pseudo-random stabil (hash indeks), kelap-kelip mengikuti glow.
+    let field_r = r * 4.6 + 70.0;
+    for i in 0..90u32 {
+        let h1 = (i.wrapping_mul(2654435761) >> 8) as f64 / 16_777_216.0;
+        let h2 = (i.wrapping_mul(2246822519) >> 8) as f64 / 16_777_216.0;
+        let ang = h1 * TAU;
+        let dist = r * 1.35 + h2 * field_r;
+        let (sx, sy) = (cx + dist * ang.cos(), cy + dist * ang.sin() * 0.72);
+        let twinkle = 0.45 + 0.55 * ((i as f64 * 1.7 + glow * 6.0).sin() * 0.5 + 0.5);
+        let star_r = if i % 11 == 0 { 1.7 } else if i % 4 == 0 { 1.15 } else { 0.75 };
+        cr.set_source_rgba(1.0, 0.98, 0.92, 0.55 * twinkle);
+        cr.arc(sx, sy, star_r, 0.0, TAU);
+        let _ = cr.fill();
+        // Bintang besar: kilau empat arah
+        if i % 11 == 0 {
+            cr.set_source_rgba(1.0, 0.98, 0.92, 0.35 * twinkle);
+            cr.set_line_width(0.8);
+            cr.move_to(sx - 4.5, sy);
+            cr.line_to(sx + 4.5, sy);
+            cr.move_to(sx, sy - 4.5);
+            cr.line_to(sx, sy + 4.5);
+            let _ = cr.stroke();
+        }
+    }
+
+    // --- Halo matahari terang di belakang planet-planet ---
+    let halo_r = r * 3.4 + 46.0;
+    let halo = cairo::RadialGradient::new(cx, cy, r * 0.2, cx, cy, halo_r);
+    halo.add_color_stop_rgba(0.0, sun.0, sun.1, sun.2, 0.34 * glow);
+    halo.add_color_stop_rgba(0.35, sun.0, sun.1, sun.2, 0.16 * glow);
+    halo.add_color_stop_rgba(0.7, accent.0, accent.1, accent.2, 0.06 * glow);
+    halo.add_color_stop_rgba(1.0, accent.0, accent.1, accent.2, 0.0);
+    let _ = cr.set_source(&halo);
+    cr.arc(cx, cy, halo_r, 0.0, TAU);
     let _ = cr.fill();
 
-    let body = cairo::RadialGradient::new(cx, cy, 1.0, cx, cy, r);
-    body.add_color_stop_rgba(0.0, accent.0, accent.1, accent.2, 0.28);
-    body.add_color_stop_rgba(0.75, surf.0, surf.1, surf.2, 0.96);
-    body.add_color_stop_rgba(1.0, surf.0, surf.1, surf.2, 1.0);
+    // --- Sinar matahari lembut berputar perlahan mengikuti glow ---
+    cr.save().ok();
+    cr.translate(cx, cy);
+    cr.rotate(glow * 0.6);
+    for i in 0..12 {
+        let a = i as f64 / 12.0 * TAU;
+        let len = r + 20.0 + if i % 2 == 0 { 12.0 } else { 0.0 };
+        cr.set_source_rgba(sun.0, sun.1, sun.2, 0.10 * glow);
+        cr.set_line_width(3.2);
+        cr.set_line_cap(cairo::LineCap::Round);
+        cr.move_to(a.cos() * (r + 3.0), a.sin() * (r + 3.0));
+        cr.line_to(a.cos() * len, a.sin() * len);
+        let _ = cr.stroke();
+    }
+    cr.restore().ok();
+
+    // --- Korona ---
+    let corona = cairo::RadialGradient::new(cx, cy, r * 0.25, cx, cy, r + 30.0);
+    corona.add_color_stop_rgba(0.0, sun.0, sun.1, sun.2, 0.55 * glow);
+    corona.add_color_stop_rgba(0.45, sun.0, sun.1, sun.2, 0.20 * glow);
+    corona.add_color_stop_rgba(1.0, sun.0, sun.1, sun.2, 0.0);
+    let _ = cr.set_source(&corona);
+    cr.arc(cx, cy, r + 30.0, 0.0, TAU);
+    let _ = cr.fill();
+
+    // --- Badan matahari: putih panas di tengah, aksen di tepi ---
+    let body = cairo::RadialGradient::new(cx - r * 0.25, cy - r * 0.25, 1.0, cx, cy, r);
+    body.add_color_stop_rgba(0.0, 1.0, 0.99, 0.94, 1.0);
+    body.add_color_stop_rgba(0.38, sun.0, sun.1, sun.2, 0.98);
+    body.add_color_stop_rgba(0.78, accent.0, accent.1, accent.2, 0.92);
+    body.add_color_stop_rgba(1.0, surf.0, surf.1, surf.2, 0.96);
     let _ = cr.set_source(&body);
     cr.arc(cx, cy, r, 0.0, TAU);
     let _ = cr.fill();
 
-    cr.set_source_rgba(accent.0, accent.1, accent.2, 0.55 + 0.35 * glow);
+    cr.set_source_rgba(sun.0, sun.1, sun.2, 0.65 + 0.3 * glow);
     cr.set_line_width(1.6);
     cr.arc(cx, cy, r - 0.5, 0.0, TAU);
     let _ = cr.stroke();
@@ -278,10 +352,10 @@ pub(super) fn draw_planet(
         .map(|e| (e.width(), e.height(), e.x_bearing()))
         .unwrap_or((30.0, 11.0, 0.0));
     let bw = (tw + 22.0 * scale).max(52.0 * scale);
-    let bh = (28.0 * scale).max(26.0);
+    let bh = (30.0 * scale).max(27.0);
     let bx = x - bw * 0.5;
     let by = y - bh * 0.5;
-    let rad = 9.0 * scale;
+    let rad = 11.0 * scale;
 
     // Shadow lembut di bawah pill
     draw_rounded_box(cr, bx, by + 2.0, bw, bh, rad);

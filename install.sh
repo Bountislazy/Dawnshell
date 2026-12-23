@@ -178,6 +178,24 @@ $TERM_BIND
 "Alt+Tab" = { action = "spawn $BIN_DIR/dawnshell-ctl overview", repeat = false }
 "Print" = { action = "spawn $BIN_DIR/dawnshell-ctl capture", repeat = false }
 "Mod+Shift+S" = { action = "spawn $BIN_DIR/dawnshell-ctl capture", repeat = false }
+"Mod+1" = "workspace-switch --index 1"
+"Mod+2" = "workspace-switch --index 2"
+"Mod+3" = "workspace-switch --index 3"
+"Mod+4" = "workspace-switch --index 4"
+"Mod+5" = "workspace-switch --index 5"
+"Mod+6" = "workspace-switch --index 6"
+"Mod+7" = "workspace-switch --index 7"
+"Mod+8" = "workspace-switch --index 8"
+"Mod+9" = "workspace-switch --index 9"
+"Mod+Shift+1" = "window-move-to-workspace --index 1"
+"Mod+Shift+2" = "window-move-to-workspace --index 2"
+"Mod+Shift+3" = "window-move-to-workspace --index 3"
+"Mod+Shift+4" = "window-move-to-workspace --index 4"
+"Mod+Shift+5" = "window-move-to-workspace --index 5"
+"Mod+Shift+6" = "window-move-to-workspace --index 6"
+"Mod+Shift+7" = "window-move-to-workspace --index 7"
+"Mod+Shift+8" = "window-move-to-workspace --index 8"
+"Mod+Shift+9" = "window-move-to-workspace --index 9"
 "XF86AudioRaiseVolume" = { action = "spawn $BIN_DIR/dawnshell-ctl osd vol up", allow_when_locked = true }
 "XF86AudioLowerVolume" = { action = "spawn $BIN_DIR/dawnshell-ctl osd vol down", allow_when_locked = true }
 "XF86AudioMute" = { action = "spawn $BIN_DIR/dawnshell-ctl osd vol mute", repeat = false, allow_when_locked = true }
@@ -197,6 +215,24 @@ $TERM_BIND
 "Alt+Tab" = { action = "spawn $BIN_DIR/dawnshell-ctl overview", repeat = false }
 "Print" = { action = "spawn $BIN_DIR/dawnshell-ctl capture", repeat = false }
 "Mod+Shift+S" = { action = "spawn $BIN_DIR/dawnshell-ctl capture", repeat = false }
+"Mod+1" = "workspace-switch --index 1"
+"Mod+2" = "workspace-switch --index 2"
+"Mod+3" = "workspace-switch --index 3"
+"Mod+4" = "workspace-switch --index 4"
+"Mod+5" = "workspace-switch --index 5"
+"Mod+6" = "workspace-switch --index 6"
+"Mod+7" = "workspace-switch --index 7"
+"Mod+8" = "workspace-switch --index 8"
+"Mod+9" = "workspace-switch --index 9"
+"Mod+Shift+1" = "window-move-to-workspace --index 1"
+"Mod+Shift+2" = "window-move-to-workspace --index 2"
+"Mod+Shift+3" = "window-move-to-workspace --index 3"
+"Mod+Shift+4" = "window-move-to-workspace --index 4"
+"Mod+Shift+5" = "window-move-to-workspace --index 5"
+"Mod+Shift+6" = "window-move-to-workspace --index 6"
+"Mod+Shift+7" = "window-move-to-workspace --index 7"
+"Mod+Shift+8" = "window-move-to-workspace --index 8"
+"Mod+Shift+9" = "window-move-to-workspace --index 9"
 "XF86AudioRaiseVolume" = { action = "spawn $BIN_DIR/dawnshell-ctl osd vol up", allow_when_locked = true }
 "XF86AudioLowerVolume" = { action = "spawn $BIN_DIR/dawnshell-ctl osd vol down", allow_when_locked = true }
 "XF86AudioMute" = { action = "spawn $BIN_DIR/dawnshell-ctl osd vol mute", repeat = false, allow_when_locked = true }

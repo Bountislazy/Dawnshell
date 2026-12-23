@@ -3,6 +3,7 @@ use super::row::{
     section_heading, tab_header, RowSpec, SettingsBlob, SettingsCtx, ICON_BOX_SIZE,
 };
 use gtk::prelude::*;
+use crate::settings::DockStyle;
 use gtk::{Align, Box, Button, Image, Label, Orientation, ScrolledWindow};
 
 pub const ID: &str = "dock";
@@ -96,6 +97,34 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         &size_chips,
     );
     dock_blob.add_row(&r_size);
+
+    let style_chips = make_chip_selector(
+        ctx,
+        &[
+            (DockStyle::Classic.label(), DockStyle::Classic),
+            (DockStyle::Glossy.label(), DockStyle::Glossy),
+            (DockStyle::Pill.label(), DockStyle::Pill),
+            (DockStyle::Glass.label(), DockStyle::Glass),
+            (DockStyle::Minimal.label(), DockStyle::Minimal),
+        ],
+        |s| s.dock_style,
+        |s, v| s.dock_style = v,
+    );
+    let (r_style, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Perilaku Dock",
+            icon: "applications-graphics-symbolic",
+            title: "Gaya Dock",
+            desc: "Bentuk dock untuk semua tema: Klasik menempel, Glossy kilap macOS, Pill kapsul, Glass kaca, Minimal tanpa latar.",
+            keywords: "dock gaya style glossy pill glass minimal tema macos",
+        },
+        &style_chips,
+    );
+    dock_blob.add_row(&r_style);
 
     body.append(&dock_blob.container);
 

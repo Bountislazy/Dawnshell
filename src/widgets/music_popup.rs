@@ -19,6 +19,15 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+#[derive(Clone)]
+struct EqAnim {
+    from: [f64; 10],
+    to: [f64; 10],
+    start_us: i64,
+    gen: u64,
+    active: bool,
+}
+
 #[derive(Debug, Clone, Default)]
 struct TrackInfo {
     bus_name: Option<String>,
@@ -64,6 +73,8 @@ pub struct MusicPopup {
     eq_preset_btns: Rc<RefCell<Vec<(&'static str, Button)>>>,
     bypass_btn: Button,
     eq_updating: Rc<Cell<bool>>,
+    eq_sweep_area: DrawingArea,
+    eq_anim: Rc<RefCell<EqAnim>>,
     lyrics_box: Box,
     lyrics_scroll: ScrolledWindow,
     lyrics_lines: Rc<RefCell<Vec<(LyricLine, Label)>>>,
@@ -293,7 +304,7 @@ impl MusicPopup {
         let eq_adjs: Rc<RefCell<[Adjustment; 10]>> =
             Rc::new(RefCell::new(eq_adjs_vec.try_into().expect("10 bands")));
 
-        for i in 0..10 {
+        for (i, band_label) in EQ_LABELS.iter().enumerate() {
             let col = Box::builder()
                 .orientation(Orientation::Vertical)
                 .spacing(4)
@@ -309,7 +320,7 @@ impl MusicPopup {
                 .css_classes(["eq-scale"])
                 .build();
             let lbl = Label::builder()
-                .label(EQ_LABELS[i])
+                .label(*band_label)
                 .css_classes(["eq-band-lbl"])
                 .build();
             col.append(&scale);
@@ -334,7 +345,30 @@ impl MusicPopup {
             eq_preset_btns.borrow_mut().push((name, btn));
         }
 
-        eq_page.append(&bands_row);
+        let eq_sweep_area = DrawingArea::builder()
+            .can_target(false)
+            .hexpand(true)
+            .vexpand(true)
+            .build();
+        let eq_anim: Rc<RefCell<EqAnim>> = Rc::new(RefCell::new(EqAnim {
+            from: init_bands,
+            to: init_bands,
+            start_us: 0,
+            gen: 0,
+            active: false,
+        }));
+        {
+            let anim = eq_anim.clone();
+            let adjs = eq_adjs.clone();
+            eq_sweep_area.set_draw_func(move |_, cr, w, h| {
+                draw_eq_sweep(cr, w as f64, h as f64, &anim.borrow(), &adjs.borrow());
+            });
+        }
+        let bands_overlay = gtk::Overlay::builder().vexpand(true).build();
+        bands_overlay.set_child(Some(&bands_row));
+        bands_overlay.add_overlay(&eq_sweep_area);
+        bands_overlay.set_measure_overlay(&eq_sweep_area, false);
+        eq_page.append(&bands_overlay);
         eq_page.append(&presets_row);
 
         // --- TAB 2: Lyrics synced (LRCLIB) ---
@@ -426,6 +460,8 @@ impl MusicPopup {
             eq_preset_btns: eq_preset_btns.clone(),
             bypass_btn: bypass_btn.clone(),
             eq_updating,
+            eq_sweep_area,
+            eq_anim,
             lyrics_box,
             lyrics_scroll,
             lyrics_lines: Rc::new(RefCell::new(Vec::new())),
@@ -459,6 +495,13 @@ impl MusicPopup {
                 if m.eq_updating.get() {
                     return;
                 }
+                // Input manual mengambil alih: batalkan morph + sweep
+                {
+                    let mut anim = m.eq_anim.borrow_mut();
+                    anim.active = false;
+                    anim.gen = anim.gen.wrapping_add(1);
+                }
+                m.eq_sweep_area.queue_draw();
                 let st = {
                     let mut s = m.eq_state.borrow_mut();
                     s.bands[i] = a.value().round();
@@ -565,13 +608,65 @@ impl MusicPopup {
             s.bypass = false;
             s.clone()
         };
-        self.eq_updating.set(true);
-        for (i, &val) in bands.iter().enumerate() {
-            self.eq_adjs.borrow()[i].set_value(val);
-        }
-        self.eq_updating.set(false);
         self.sync_eq_preset_buttons();
         thread::spawn(move || easyeffects::apply_state(&st));
+        if motion::reduced_motion() {
+            self.eq_updating.set(true);
+            for (i, &val) in bands.iter().enumerate() {
+                self.eq_adjs.borrow()[i].set_value(val);
+            }
+            self.eq_updating.set(false);
+            return;
+        }
+        let from: [f64; 10] = {
+            let adjs = self.eq_adjs.borrow();
+            std::array::from_fn(|i| adjs[i].value())
+        };
+        let gen = {
+            let mut anim = self.eq_anim.borrow_mut();
+            anim.from = from;
+            anim.to = *bands;
+            anim.start_us = 0;
+            anim.gen = anim.gen.wrapping_add(1);
+            anim.active = true;
+            anim.gen
+        };
+        let m = self.clone();
+        self.eq_sweep_area.add_tick_callback(move |area, fc| {
+            let now = fc.frame_time();
+            let (elapsed_ms, done) = {
+                let mut anim = m.eq_anim.borrow_mut();
+                if !anim.active || anim.gen != gen {
+                    return glib::ControlFlow::Break;
+                }
+                if anim.start_us == 0 {
+                    anim.start_us = now;
+                }
+                let elapsed = (now - anim.start_us) as f64 / 1000.0;
+                let total = motion::EQ_MORPH_MS + motion::EQ_STAGGER_MS * 9.0;
+                (elapsed, elapsed >= total.max(motion::EQ_SWEEP_MS))
+            };
+            // Morph tiap band dengan stagger kiri->kanan + spring
+            m.eq_updating.set(true);
+            {
+                let anim = m.eq_anim.borrow();
+                let adjs = m.eq_adjs.borrow();
+                for i in 0..10 {
+                    let local =
+                        ((elapsed_ms - motion::EQ_STAGGER_MS * i as f64) / motion::EQ_MORPH_MS).clamp(0.0, 1.0);
+                    let v = anim.from[i] + (anim.to[i] - anim.from[i]) * motion::eq_spring(local);
+                    adjs[i].set_value(v.clamp(-12.0, 12.0));
+                }
+            }
+            m.eq_updating.set(false);
+            area.queue_draw();
+            if done {
+                m.eq_anim.borrow_mut().active = false;
+                area.queue_draw();
+                return glib::ControlFlow::Break;
+            }
+            glib::ControlFlow::Continue
+        });
     }
 
     fn sync_eq_preset_buttons(&self) {
@@ -782,7 +877,7 @@ impl MusicPopup {
                 if lines.is_empty() {
                     this.lyrics_box.append(
                         &Label::builder()
-                            .label("Lirik tersinkronisasi tidak ditemukan")
+                            .label("Lirik tidak ditemukan untuk lagu ini")
                             .halign(Align::Center)
                             .css_classes(["lyric-line"])
                             .build(),
@@ -829,6 +924,116 @@ impl MusicPopup {
             let vadj = self.lyrics_scroll.vadjustment();
             let target = ((vadj.upper() - vadj.page_size()) * frac).max(0.0);
             vadj.set_value(target);
+        }
+    }
+}
+
+
+/// Sweep listrik kiri->kanan menempel di ujung atas tiap band:
+/// arc bercahaya mengikuti kurva gain saat band morph, leading edge
+/// terang + trailing glow + micro-sparks deterministik.
+fn draw_eq_sweep(
+    cr: &cairo::Context,
+    w: f64,
+    h: f64,
+    anim: &EqAnim,
+    adjs: &[Adjustment; 10],
+) {
+    if !anim.active || w < 40.0 || h < 40.0 {
+        return;
+    }
+    let now_us = glib::monotonic_time();
+    let elapsed_ms = if anim.start_us == 0 {
+        0.0
+    } else {
+        (now_us - anim.start_us) as f64 / 1000.0
+    };
+    let sweep_t = (elapsed_ms / motion::EQ_SWEEP_MS).clamp(0.0, 1.0);
+    // Fade out bersih setelah sweep selesai
+    let fade = if sweep_t >= 1.0 {
+        (1.0 - (elapsed_ms - motion::EQ_SWEEP_MS) / 220.0).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    if fade <= 0.0 {
+        return;
+    }
+    let col_w = w / 10.0;
+    // Area slider: sisakan ruang label di bawah
+    let top = 10.0;
+    let bottom = h - 24.0;
+    let pts: Vec<(f64, f64)> = (0..10)
+        .map(|i| {
+            let x = col_w * (i as f64 + 0.5);
+            let frac = ((adjs[i].value() + 12.0) / 24.0).clamp(0.0, 1.0);
+            let y = bottom - frac * (bottom - top);
+            (x, y)
+        })
+        .collect();
+    let head_x = sweep_t * w;
+    let pal = theme::current_palette();
+    let (ar, ag, ab) = pal.accent_rgb();
+    let alpha = motion::EQ_SWEEP_INTENSITY * fade;
+
+    // Trailing glow: kurva band di belakang leading edge, 3 lapis bloom
+    for (width, a) in [(7.0, 0.10), (3.5, 0.22), (1.6, 0.75)] {
+        cr.set_source_rgba(ar, ag, ab, a * alpha);
+        cr.set_line_width(width);
+        cr.set_line_cap(cairo::LineCap::Round);
+        cr.set_line_join(cairo::LineJoin::Round);
+        let mut started = false;
+        for &(x, y) in &pts {
+            if x > head_x {
+                break;
+            }
+            if started {
+                cr.line_to(x, y);
+            } else {
+                cr.move_to(x, y);
+                started = true;
+            }
+        }
+        // Ujung kurva menempel ke posisi sweep saat ini (interpolasi)
+        if sweep_t > 0.0 && sweep_t < 1.0 {
+            let idx = (sweep_t * 9.0).floor() as usize;
+            let f = sweep_t * 9.0 - idx as f64;
+            if idx + 1 < 10 {
+                let (x0, y0) = pts[idx];
+                let (x1, y1) = pts[idx + 1];
+                cr.line_to(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f);
+            }
+        }
+        let _ = cr.stroke();
+    }
+
+    // Leading edge: inti terang + halo
+    if sweep_t > 0.0 && sweep_t < 1.0 {
+        let idx = (sweep_t * 9.0).floor() as usize;
+        let f = sweep_t * 9.0 - idx as f64;
+        let (hx, hy) = if idx + 1 < 10 {
+            let (x0, y0) = pts[idx];
+            let (x1, y1) = pts[idx + 1];
+            (x0 + (x1 - x0) * f, y0 + (y1 - y0) * f)
+        } else {
+            pts[9]
+        };
+        for (r, a) in [(11.0, 0.16), (6.0, 0.35), (2.6, 0.95)] {
+            cr.set_source_rgba(1.0, 1.0, 1.0, a * alpha);
+            cr.arc(hx, hy, r, 0.0, TAU);
+            let _ = cr.fill();
+        }
+        // Micro-sparks deterministik di sekitar leading edge
+        let seed = (elapsed_ms / 16.0) as u64;
+        for k in 0..7u64 {
+            let mut s = seed.wrapping_mul(6364136223846793005).wrapping_add(k * 97 + 13);
+            s ^= s >> 33;
+            let ang = (s % 628) as f64 / 100.0;
+            let dist = 6.0 + ((s >> 8) % 16) as f64;
+            let sx = hx + ang.cos() * dist;
+            let sy = hy + ang.sin() * dist * 0.7;
+            cr.set_source_rgba(ar, ag, ab, 0.8 * alpha);
+            cr.arc(sx, sy, 1.1, 0.0, TAU);
+            let _ = cr.fill();
         }
     }
 }
@@ -1131,27 +1336,96 @@ fn fetch_lrclib_synced(artist: &str, title: &str) -> Vec<LyricLine> {
         }
         out
     };
-    let url = format!(
-        "https://lrclib.net/api/get?artist_name={}&track_name={}",
-        enc(artist),
-        enc(title)
-    );
-    let Ok(out) = Command::new("curl")
-        .args(["-sL", "--max-time", "6", &url])
-        .output()
-    else {
-        return Vec::new();
+    let get_json = |url: &str| -> Option<serde_json::Value> {
+        let out = Command::new("curl")
+            .args(["-sL", "--max-time", "6", "-A", "DawnShell/0.1 (lyrics)", url])
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        serde_json::from_slice(&out.stdout).ok()
     };
-    if !out.status.success() {
-        return Vec::new();
+    let synced_of = |v: &serde_json::Value| -> Vec<LyricLine> {
+        v.get("syncedLyrics")
+            .and_then(|x| x.as_str())
+            .map(parse_lrc)
+            .unwrap_or_default()
+    };
+    let plain_of = |v: &serde_json::Value| -> Vec<LyricLine> {
+        // Lirik polos tanpa sinkronisasi: tampilkan utuh, tanpa highlight aktif.
+        v.get("plainLyrics")
+            .and_then(|x| x.as_str())
+            .map(|text| {
+                text.lines()
+                    .map(|l| LyricLine {
+                        time_ms: i64::MAX / 2,
+                        text: if l.trim().is_empty() {
+                            " ".to_string()
+                        } else {
+                            l.trim().to_string()
+                        },
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+
+    // Judul dari pemutar (mis. Aeri/YouTube Music) sering berbentuk
+    // "ソラニン - Soranin" atau "Judul (Official Video)": coba varian bersihnya.
+    let mut candidates: Vec<String> = vec![title.to_string()];
+    for sep in [" - ", " (", " [", " | "] {
+        if let Some((head, _)) = title.split_once(sep) {
+            let head = head.trim().to_string();
+            if !head.is_empty() && !candidates.contains(&head) {
+                candidates.push(head);
+            }
+        }
+        if let Some((_, tail)) = title.rsplit_once(sep) {
+            let tail = tail.trim().trim_end_matches([')', ']']).trim().to_string();
+            if !tail.is_empty() && !candidates.contains(&tail) {
+                candidates.push(tail);
+            }
+        }
     }
-    let Ok(val) = serde_json::from_slice::<serde_json::Value>(&out.stdout) else {
-        return Vec::new();
-    };
-    let Some(lrc) = val.get("syncedLyrics").and_then(|v| v.as_str()) else {
-        return Vec::new();
-    };
-    parse_lrc(lrc)
+
+    let mut plain_fallback: Vec<LyricLine> = Vec::new();
+    for cand in &candidates {
+        let url = format!(
+            "https://lrclib.net/api/get?artist_name={}&track_name={}",
+            enc(artist),
+            enc(cand)
+        );
+        if let Some(val) = get_json(&url) {
+            let lines = synced_of(&val);
+            if !lines.is_empty() {
+                return lines;
+            }
+            if plain_fallback.is_empty() {
+                plain_fallback = plain_of(&val);
+            }
+        }
+    }
+    // Pencarian bebas LRCLIB: ambil hasil pertama yang punya lirik tersinkron.
+    for cand in &candidates {
+        let url = format!(
+            "https://lrclib.net/api/search?artist_name={}&track_name={}",
+            enc(artist),
+            enc(cand)
+        );
+        if let Some(serde_json::Value::Array(results)) = get_json(&url) {
+            for val in &results {
+                let lines = synced_of(val);
+                if !lines.is_empty() {
+                    return lines;
+                }
+                if plain_fallback.is_empty() {
+                    plain_fallback = plain_of(val);
+                }
+            }
+        }
+    }
+    plain_fallback
 }
 
 fn parse_lrc(lrc: &str) -> Vec<LyricLine> {

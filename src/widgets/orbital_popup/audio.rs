@@ -1,5 +1,5 @@
 use super::{
-    angle_to_ring_fraction, draw_orbit_arc, draw_orbit_half, draw_planet, draw_solar_core,
+    angle_to_ring_fraction, draw_orbit_arc, draw_orbit_half, OrbitStroke, draw_planet, draw_solar_core,
     parse_rgb, project_orbit, unproject_orbit_polar, Spring,
 };
 use crate::motion;
@@ -615,9 +615,9 @@ fn draw_audio_orbital(cr: &cairo::Context, w: f64, h: f64, st: &AudioOrbState) {
 
     // 1. Setengah BELAKANG semua lintasan elips 3D (di belakang matahari/core)
     for &(_, orbit_r, _, _, _) in &AUDIO_PLANETS {
-        draw_orbit_half(cr, cx, cy, orbit_r * bloom, true, bd, 0.48, 1.1);
+        draw_orbit_half(cr, cx, cy, orbit_r * bloom, true, OrbitStroke { color: bd, alpha: 0.48, width: 1.1 });
     }
-    draw_orbit_half(cr, cx, cy, AUDIO_VOL_R * bloom, true, bd, 0.78, 2.0);
+    draw_orbit_half(cr, cx, cy, AUDIO_VOL_R * bloom, true, OrbitStroke { color: bd, alpha: 0.78, width: 2.0 });
 
     // 2. Planet di BELAKANG core (`depth_z < 0`)
     for &(target, orbit_r, base_ang, speed, label) in &AUDIO_PLANETS {
@@ -684,9 +684,9 @@ fn draw_audio_orbital(cr: &cairo::Context, w: f64, h: f64, st: &AudioOrbState) {
 
     // 5. Setengah DEPAN semua lintasan elips 3D (melintas di depan matahari/core)
     for &(_, orbit_r, _, _, _) in &AUDIO_PLANETS {
-        draw_orbit_half(cr, cx, cy, orbit_r * bloom, false, bd, 0.72, 1.25);
+        draw_orbit_half(cr, cx, cy, orbit_r * bloom, false, OrbitStroke { color: bd, alpha: 0.72, width: 1.25 });
     }
-    draw_orbit_half(cr, cx, cy, AUDIO_VOL_R * bloom, false, bd, 0.90, 2.0);
+    draw_orbit_half(cr, cx, cy, AUDIO_VOL_R * bloom, false, OrbitStroke { color: bd, alpha: 0.90, width: 2.0 });
 
     // Handle volume titik terang di lintasan
     if frac > 0.01 {

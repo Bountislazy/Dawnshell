@@ -266,7 +266,8 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         let st = state.clone();
         let ctx_c = ctx.clone();
         let sc_c = scroller.clone();
-        let out_fn: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+        type RebuildFn = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
+        let out_fn: RebuildFn = Rc::new(RefCell::new(None));
         let self_ref = out_fn.clone();
         let f: Rc<dyn Fn()> = Rc::new(move || {
             while let Some(c) = lb.first_child() {

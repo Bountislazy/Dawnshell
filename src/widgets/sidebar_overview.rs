@@ -702,7 +702,7 @@ impl SidebarOverview {
             );
             meta.append(
                 &Label::builder()
-                    .label(&format!("{} app", ws_wins.len()))
+                    .label(format!("{} app", ws_wins.len()))
                     .halign(Align::End)
                     .css_classes(["sov-ws-count"])
                     .build(),

@@ -44,7 +44,15 @@ impl DesktopHandle {
         s.wallpaper = path
             .filter(|p| p.is_file())
             .map(|p| p.to_string_lossy().to_string());
+        let is_wall_theme = s.theme == crate::theme::ThemeId::Wallpaper;
+        let wall_path = s.wallpaper.clone();
         s.save();
+        drop(s);
+
+        if is_wall_theme {
+            crate::matugen::apply_from_wallpaper(wall_path.as_deref().map(Path::new));
+            crate::theme::apply(crate::theme::ThemeId::Wallpaper);
+        }
     }
 
     /// Jeda atau lanjutkan pemutaran live video wallpaper (dipakai Game Mode saat fullscreen).

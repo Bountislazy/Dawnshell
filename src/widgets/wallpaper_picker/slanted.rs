@@ -365,7 +365,7 @@ fn snapshot_slanted_carousel(
     active_wall: Option<&str>,
 ) {
     let pal = theme::current_palette();
-    let bg_color = parse_rgba(&pal.bg, 0.72, (0.10, 0.11, 0.15));
+    let bg_color = parse_rgba(pal.bg, 0.72, (0.10, 0.11, 0.15));
 
     let len = files.len();
     let base_idx = pos.floor() as isize;
@@ -503,7 +503,7 @@ fn snapshot_slanted_carousel(
 
         // Border miring tipis & elegan ala Serpantinum
         let (border_rgba, bw) = if is_active {
-            (parse_rgba(&pal.accent, 0.65 + focus * 0.30, (0.53, 0.75, 0.82)), 1.6 + focus * 1.1)
+            (parse_rgba(pal.accent, 0.65 + focus * 0.30, (0.53, 0.75, 0.82)), 1.6 + focus * 1.1)
         } else if focus > 0.05 {
             (gdk::RGBA::new(1.0, 1.0, 1.0, 0.22 + focus * 0.62), 1.0 + focus * 1.1)
         } else {

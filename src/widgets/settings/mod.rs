@@ -3,6 +3,7 @@ mod tab_about;
 mod tab_appearance;
 mod tab_bar;
 mod tab_capture;
+mod tab_display;
 mod tab_cloud;
 mod tab_dock;
 mod tab_kitty;
@@ -448,6 +449,12 @@ impl SettingsWindow {
                         title: tab_capture::TITLE,
                         icon: tab_capture::ICON,
                         page: tab_capture::build(&ctx),
+                    },
+                    TabDef {
+                        id: tab_display::ID,
+                        title: tab_display::TITLE,
+                        icon: tab_display::ICON,
+                        page: tab_display::build(&ctx),
                     },
                     TabDef {
                         id: tab_motion::ID,

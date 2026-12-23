@@ -40,7 +40,7 @@
 .cc-card.sidebar-mode {
     border-radius: 20px 0 0 20px;
     padding: 18px 18px 16px 18px;
-    min-width: 430px;
+    min-width: 0;
     transform: none;
     transition: none;
     box-shadow: -8px 0 32px rgba(0, 0, 0, 0.28);
@@ -651,3 +651,80 @@ scale.cc-scale > trough > slider {
 .cc-mon-card.low {
     border-color: var(--red);
 }
+
+/* Density compact: isi menyusut mengikuti lebar kartu (scale besar) */
+.cc-card.cc-compact {
+    padding: 12px 12px 10px 12px;
+}
+.cc-card.cc-compact .cc-greeting {
+    font-size: 13.5px;
+}
+.cc-card.cc-compact .cc-eyebrow {
+    font-size: 9px;
+}
+.cc-card.cc-compact .cc-tab {
+    padding: 5px 4px;
+    font-size: 10px;
+    min-width: 0;
+}
+.cc-card.cc-compact .cc-tile {
+    border-radius: 12px;
+    padding: 8px 10px;
+    min-width: 0;
+}
+.cc-card.cc-compact .cc-tile-title {
+    font-size: 11px;
+}
+.cc-card.cc-compact .cc-tile-title.hero {
+    font-size: 13px;
+}
+.cc-card.cc-compact .cc-tile-sub,
+.cc-card.cc-compact .cc-tile-hint {
+    font-size: 9.5px;
+}
+.cc-card.cc-compact .cc-tile-icon-circle {
+    min-width: 30px;
+    min-height: 30px;
+}
+.cc-card.cc-compact .cc-sliders {
+    padding: 10px 12px;
+    border-radius: 16px;
+}
+.cc-card.cc-compact .cc-media-card {
+    padding: 12px;
+    border-radius: 16px;
+}
+.cc-card.cc-compact .cc-power-btn {
+    padding: 6px 2px;
+    min-width: 0;
+}
+
+/* Density tinggi: scale 110-150% -> layar logis pendek, semua menyusut
+   vertikal agar tombol daya tetap di dalam layar */
+.cc-card.cc-short { padding: 10px 12px 8px 12px; }
+.cc-card.cc-short .cc-greeting { font-size: 13px; }
+.cc-card.cc-short .cc-tab { padding: 4px; font-size: 10px; }
+.cc-card.cc-short .cc-tile { padding: 6px 10px; }
+.cc-card.cc-short .cc-sliders { padding: 8px 12px; }
+.cc-card.cc-short .cc-media-card { padding: 10px; }
+.cc-card.cc-short .cc-power-btn { padding: 5px 2px; min-width: 0; }
+.cc-card.cc-xshort { padding: 8px 10px 6px 10px; }
+.cc-card.cc-xshort .cc-eyebrow { font-size: 8.5px; }
+.cc-card.cc-xshort .cc-greeting { font-size: 12px; }
+.cc-card.cc-xshort .cc-tab { padding: 3px; font-size: 9.5px; }
+.cc-card.cc-xshort .cc-tile { padding: 4px 8px; border-radius: 10px; }
+.cc-card.cc-xshort .cc-tile-title { font-size: 10.5px; }
+.cc-card.cc-xshort .cc-tile-icon-circle { min-width: 26px; min-height: 26px; }
+.cc-card.cc-xshort .cc-sliders { padding: 6px 10px; border-radius: 14px; }
+.cc-card.cc-xshort .cc-media-card { padding: 8px; border-radius: 14px; }
+.cc-card.cc-xshort .cc-media-title { font-size: 12px; }
+.cc-card.cc-xshort .cc-power-btn { padding: 4px 2px; min-width: 0; }
+
+/* Tile tidak boleh dipaksa lebih tinggi dari baris grid-nya */
+.cc-card.cc-short .cc-tile, .cc-card.cc-xshort .cc-tile { min-height: 0; }
+.cc-card.cc-xshort .cc-tile-sub { font-size: 9px; }
+
+.cc-card.cc-short .cc-tile { padding: 4px 8px; }
+.cc-card.cc-short .cc-tile-title { font-size: 10.5px; }
+.cc-card.cc-short .cc-tile-sub { font-size: 9px; }
+.cc-card.cc-short .cc-tile-icon-circle { min-width: 26px; min-height: 26px; }

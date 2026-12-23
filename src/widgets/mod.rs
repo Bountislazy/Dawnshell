@@ -1,3 +1,4 @@
+pub mod ai_agent;
 pub mod audio;
 pub mod audio_popup;
 pub mod avatar;
@@ -26,6 +27,8 @@ pub mod screen_corners;
 pub mod settings;
 pub mod sidebar_overview;
 pub mod sysmon;
+pub mod vpn;
+pub mod vpn_popup;
 pub mod wallpaper_picker;
 pub mod workspace_strip;
 pub mod workspaces;

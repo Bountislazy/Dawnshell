@@ -521,6 +521,18 @@ impl DesktopWidgets {
         dw.select(None);
         dw.sync_visibility();
         dw.start_timer();
+
+        // Sinkronkan input_region setiap pass layout agar klik tidak terpotong saat ukuran layar berubah
+        let dw_layout = dw.clone();
+        window.connect_realize(move |win| {
+            if let Some(surface) = win.surface() {
+                let d = dw_layout.clone();
+                surface.connect_layout(move |_, _, _| {
+                    d.update_input_region();
+                });
+            }
+        });
+
         dw
     }
 
@@ -574,10 +586,11 @@ impl DesktopWidgets {
         self.add_revealer.set_reveal_child(false);
 
         if edit {
-            self.window.set_visible(true);
             self.window.set_layer(Layer::Overlay);
-            self.window.set_keyboard_mode(KeyboardMode::OnDemand);
+            self.window.set_keyboard_mode(KeyboardMode::Exclusive);
+            self.window.set_visible(true);
             self.window.present();
+            self.update_input_region();
             let this = self.clone();
             glib::idle_add_local_once(move || this.update_input_region());
         } else {
@@ -1211,7 +1224,7 @@ fn build_cloud_face() -> (Box, Option<LiveBinding>) {
             let n = tick_count.get();
             tick_count.set(n.wrapping_add(1));
             // Perbarui status cloud hanya tiap ~15 tick (~30 dtk) agar 0 beban CPU
-            if n % 15 == 0 {
+            if n.is_multiple_of(15) {
                 let (connected, count, summary) = crate::cloud::status_summary();
                 val.set_label(if connected { "Terhubung" } else { "Belum Login" });
                 sub.set_label(&if count > 0 {

@@ -12,12 +12,17 @@ Wayland desktop shell built in Rust with GTK4, gtk4-layer-shell, and Cairo for *
 
 ## Features
 
-- Status bar (frame and transparent `macOS` mode, top/bottom)
-- 3D Orbital popups for Audio, Calendar, and Battery (toggleable with classic view)
-- Control Center (centered or right sidebar, draggable tiles, media player, power menu)
+- Status bar (frame and transparent `macOS` mode with uniform white widgets, top/bottom) with fluid spring hover/press animations
+- 3D Orbital popups for Audio, Network, Calendar, and Battery (toggleable with classic view) — a glowing sun core, twinkling starfield, and depth-scaled planets on a tilted orbit
+- Control Center (centered or right sidebar, draggable tiles, media player, power menu) that auto-scales with display scale — width follows ~27% of the screen and density compacts so nothing falls off-screen at 110–150% scale
 - Left sidebar overview (`Alt+Tab`) with cached workspace screenshots via `grim`
-- Static & live wallpaper picker (`Mod+W`) with grid, slanted carousel, and Wallhaven search
-- Auto-hiding dock, app launcher (`Mod`), lockscreen, desktop widgets, screenshot/recorder (`Print` / `Mod+Shift+S`), EasyEffects EQ & lyrics, Google Drive backup (`rclone`), and 20 themes
+- Static & live wallpaper picker (`Mod+W`) with grid, slanted carousel, and Wallhaven search, plus matugen-generated dynamic color themes
+- Auto-hiding dock with selectable styles for every theme: **Classic** (attached), **Glossy** (floating sheen), **Pill** (capsule), **Glass**, and **Minimal**
+- Cloudflare WARP widget (`1.1.1.1`) with battery-style card, WARP / WARP+DoH / DNS-only modes, and one-tap connect
+- Music popup with EasyEffects 10-band EQ — preset switching morphs each band with an electric sweep — and synced lyrics from LRCLIB (with title cleanup and plain-lyrics fallback)
+- Settings for Display & Input: touchpad natural scroll and display scale (80–150%) applied live through Umbriel
+- Optional AI agent widget (Anthropic API via `ANTHROPIC_API_KEY`, or a local Ollama model)
+- App launcher (`Mod`), lockscreen, desktop widgets, screenshot/recorder (`Print` / `Mod+Shift+S`), Google Drive backup (`rclone`), and 20 themes
 
 ## Install (Arch / CachyOS)
 

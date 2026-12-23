@@ -12,12 +12,17 @@ Desktop shell Wayland berbasis Rust dengan GTK4, gtk4-layer-shell, dan Cairo unt
 
 ## Fitur
 
-- Status bar (mode frame dan transparan `macOS`, posisi atas/bawah)
-- Popup 3D Orbital untuk Audio, Kalender, dan Baterai (bisa diganti ke tampilan klasik)
-- Control Center (tengah atau sidebar kanan, tile bisa digeser, pemutar musik, menu daya)
+- Status bar (mode frame dan transparan `macOS` dengan widget putih seragam, posisi atas/bawah) dengan animasi fluid spring saat hover/tekan
+- Popup 3D Orbital untuk Audio, Jaringan, Kalender, dan Baterai (bisa diganti ke tampilan klasik) — matahari bercahaya di pusat, bintang-bintang berkelap-kelip, dan planet dengan skala kedalaman di orbit miring
+- Control Center (tengah atau sidebar kanan, tile bisa digeser, pemutar musik, menu daya) yang menyesuaikan display scale — lebar ~27% layar dan densitas memadat agar tidak ada yang keluar layar di scale 110–150%
 - Sidebar overview kiri (`Alt+Tab`) dengan snapshot layar per workspace via `grim`
-- Wallpaper picker statis & live (`Mod+W`) dengan mode grid, slanted carousel, dan pencarian Wallhaven
-- Dock auto-hide, app launcher (`Mod`), lockscreen, desktop widgets, screenshot/recorder (`Print` / `Mod+Shift+S`), EQ EasyEffects & lirik, backup Google Drive (`rclone`), dan 20 tema
+- Wallpaper picker statis & live (`Mod+W`) dengan mode grid, slanted carousel, pencarian Wallhaven, dan tema warna dinamis dari matugen
+- Dock auto-hide dengan gaya yang bisa dipilih untuk semua tema: **Classic** (menempel), **Glossy** (mengambang berkilau), **Pill** (kapsul), **Glass**, dan **Minimal**
+- Widget Cloudflare WARP (`1.1.1.1`) dengan kartu gaya baterai, mode WARP / WARP+DoH / DNS saja, dan connect sekali klik
+- Popup musik dengan EQ EasyEffects 10-band — ganti preset membuat tiap band morph dengan sapuan listrik — dan lirik tersinkronisasi dari LRCLIB (judul dibersihkan otomatis, fallback lirik polos)
+- Pengaturan Display & Input: natural scroll touchpad dan display scale (80–150%) yang diterapkan langsung lewat Umbriel
+- Widget AI agent opsional (API Anthropic via `ANTHROPIC_API_KEY`, atau model Ollama lokal)
+- App launcher (`Mod`), lockscreen, desktop widgets, screenshot/recorder (`Print` / `Mod+Shift+S`), backup Google Drive (`rclone`), dan 20 tema
 
 ## Instalasi (Arch / CachyOS)
 
