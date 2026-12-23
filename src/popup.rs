@@ -503,6 +503,12 @@ impl PopupManager {
         }
     }
 
+    pub fn set_macos(&self, macos: bool) {
+        for card in self.cards.borrow().values() {
+            motion::set_class(&card.wrapper, "macos", macos);
+        }
+    }
+
     pub fn set_edge_clearance(&self, clearance: i32) {
         for card in self.cards.borrow().values() {
             card.set_edge_clearance(clearance);

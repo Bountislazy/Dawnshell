@@ -33,6 +33,7 @@ pub struct SidebarOverview {
     scrim: CenterBox,
     revealer: Revealer,
     sidebar_bg: DrawingArea,
+    panel: Box,
     ws_list: Box,
     count_lbl: Label,
     workspaces: Rc<RefCell<Vec<Workspace>>>,
@@ -224,6 +225,7 @@ impl SidebarOverview {
             scrim: scrim.clone(),
             revealer,
             sidebar_bg,
+            panel: panel.clone(),
             ws_list,
             count_lbl,
             workspaces: Rc::new(RefCell::new(Vec::new())),
@@ -456,6 +458,19 @@ impl SidebarOverview {
     }
 
     pub fn open(&self) {
+        // Mode macOS: panel kaca mengambang ringkas, bukan full-height.
+        let macos = crate::settings::Settings::load().bar_style
+            == crate::settings::BarStyle::Transparent;
+        motion::set_class(&self.panel, "sov-macos", macos);
+        self.sidebar_bg.set_visible(!macos);
+        self.panel.set_width_request(if macos { 360 } else { 336 });
+        self.panel.set_height_request(if macos { 640 } else { -1 });
+        self.panel.set_margin_start(if macos { 12 } else { 0 });
+        self.panel.set_margin_top(if macos { 44 } else { 0 });
+        self.panel.set_margin_bottom(if macos { 12 } else { 0 });
+        self.panel.set_margin_end(if macos { 0 } else { EAR_R as i32 });
+        self.panel.set_valign(if macos { Align::Start } else { Align::Fill });
+        self.panel.set_vexpand(!macos);
         let gen = self.anim_gen.get().wrapping_add(1);
         self.anim_gen.set(gen);
 

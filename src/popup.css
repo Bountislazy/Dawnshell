@@ -99,3 +99,21 @@
     padding-top: 6px;
 }
 
+
+/* Mode macOS: semua kartu popup seragam — kaca gelap translusen,
+   radius & bayangan sama dengan Control Center / workspace live. */
+.popup-container.detached.macos {
+    background-color: rgba(28, 28, 32, 0.82);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 18px;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        0 12px 36px rgba(0, 0, 0, 0.38);
+    font-family: "SF Pro Text", "Inter", "Cantarell", sans-serif;
+}
+.popup-container.detached.macos label { color: rgba(255, 255, 255, 0.92); }
+.popup-container.detached.macos .popup-title { color: #ffffff; font-size: 13px; }
+.popup-container.detached.macos button {
+    border-radius: 10px;
+}

@@ -2019,6 +2019,11 @@ impl ControlCenter {
             (s.bar_style, s.bar_position)
         };
         let attach_frame = is_sidebar && bar_style == BarStyle::Frame;
+        // Mode macOS: Control Center kartu mengambang ringkas di bawah bar,
+        // bukan panel full-height (itu khusus mode Frame/full bar).
+        let macos = is_sidebar && bar_style == BarStyle::Transparent;
+        motion::set_class(&self.card, "cc-macos", macos);
+        motion::set_class(&self.scrim, "cc-macos", macos);
 
         motion::set_class(&self.scrim, "sidebar-mode", is_sidebar);
         motion::set_class(&self.scrim, "bar-attached", attach_frame);
@@ -2043,10 +2048,12 @@ impl ControlCenter {
             // Biarkan top/bottom bar tetap terlihat 100% dan kartu menyatu tepat di tepinya
             self.window.set_layer(Layer::Top);
             self.window.set_exclusive_zone(0);
+            // Mode Frame/full bar: Control Center mulai di bawah bar
+            // (di belakang strip bar), tidak menutupi bar.
             self.window.set_margin(
                 Edge::Top,
                 if attach_frame && bar_edge == BarEdge::Top {
-                    -1
+                    2
                 } else {
                     0
                 },
@@ -2054,7 +2061,7 @@ impl ControlCenter {
             self.window.set_margin(
                 Edge::Bottom,
                 if attach_frame && bar_edge == BarEdge::Bottom {
-                    -1
+                    2
                 } else {
                     0
                 },
@@ -2062,26 +2069,47 @@ impl ControlCenter {
 
             self.scrim.set_orientation(Orientation::Horizontal);
             self.sidebar_shell.set_halign(Align::End);
-            self.sidebar_shell.set_valign(Align::Fill);
-            self.sidebar_shell.set_vexpand(true);
+            self.sidebar_shell.set_valign(if macos {
+                if bar_edge == BarEdge::Bottom { Align::End } else { Align::Start }
+            } else {
+                Align::Fill
+            });
+            self.sidebar_shell.set_vexpand(!macos);
             self.sidebar_revealer.set_halign(Align::End);
-            self.sidebar_revealer.set_valign(Align::Fill);
-            self.sidebar_revealer.set_vexpand(true);
+            self.sidebar_revealer.set_valign(if macos {
+                if bar_edge == BarEdge::Bottom { Align::End } else { Align::Start }
+            } else {
+                Align::Fill
+            });
+            self.sidebar_revealer.set_vexpand(!macos);
             self.card.set_halign(Align::End);
-            self.card.set_vexpand(true);
-            self.card.set_valign(Align::Fill);
+            self.card.set_vexpand(!macos);
+            self.card.set_valign(if macos {
+                if bar_edge == BarEdge::Bottom { Align::End } else { Align::Start }
+            } else {
+                Align::Fill
+            });
+            self.card.set_margin_top(if macos && bar_edge == BarEdge::Top { 44 } else { 0 });
+            self.card.set_margin_bottom(if macos && bar_edge == BarEdge::Bottom { 44 } else { 0 });
+            self.card.set_margin_end(if macos { 12 } else { 0 });
             let (screen_w, screen_h) = logical_screen_size(&self.window);
-            let cc_w = ((screen_w as f64 * 0.27) as i32)
-                .clamp(320, 520)
-                .min((screen_w - 16).max(280));
+            let cc_w = if macos {
+                ((screen_w as f64 * 0.25) as i32)
+                    .clamp(360, 450)
+                    .min((screen_w - 16).max(280))
+            } else {
+                ((screen_w as f64 * 0.27) as i32)
+                    .clamp(320, 520)
+                    .min((screen_w - 16).max(280))
+            };
             let ear = if attach_frame { 18 } else { 0 };
             self.card.set_width_request(cc_w - ear);
             self.card.set_overflow(gtk::Overflow::Hidden);
             self.stack.set_overflow(gtk::Overflow::Hidden);
             self.tiles_fixed.set_overflow(gtk::Overflow::Hidden);
-            let compact = cc_w < 470;
+            let compact = macos || cc_w < 470;
             motion::set_class(&self.card, "cc-compact", compact);
-            self.apply_height_density(screen_h, compact);
+            self.apply_height_density(if macos { screen_h.min(1120) } else { screen_h }, compact);
             self.tile_last_width.set(0);
             // Kunci lebar grid tile ke lebar kartu agar natural size anak
             // tidak memaksa kartu melebar / tile menonjol keluar tepi kiri.

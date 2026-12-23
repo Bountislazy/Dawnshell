@@ -16,7 +16,7 @@ Wayland desktop shell built in Rust with GTK4, gtk4-layer-shell, and Cairo for *
 
 - Status bar (frame and transparent `macOS` mode with uniform white widgets, top/bottom) with fluid spring hover/press animations
 - 3D Orbital popups for Audio, Network, Calendar, and Battery (toggleable with classic view) — a glowing sun core, twinkling starfield, and depth-scaled planets on a tilted orbit
-- Control Center (centered or right sidebar, draggable tiles, media player, power menu) that auto-scales with display scale — width follows ~27% of the screen and density compacts so nothing falls off-screen at 110–150% scale
+- Control Center (centered or right sidebar, draggable tiles, media player, power menu) that auto-scales with display scale so nothing falls off-screen at 110–150% scale. In `macOS` bar mode it becomes a compact floating glass card under the bar (matching every popup card and the live workspace overview); in Frame/full-bar mode it stays a full-height panel that morphs fluidly into the bar without covering it
 - Left sidebar overview (`Alt+Tab`) with cached workspace screenshots via `grim`
 - Static & live wallpaper picker (`Mod+W`) with grid, slanted carousel, and Wallhaven search, plus matugen-generated dynamic color themes
 - Auto-hiding dock with selectable styles for every theme: **Classic** (attached), **Glossy** (floating sheen), **Pill** (capsule), **Glass**, and **Minimal**

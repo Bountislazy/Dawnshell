@@ -188,13 +188,7 @@
     opacity: 0.7;
 }
 
-.cc-tabs {
-    background-color: var(--surface);
-    border: none;
-    border-radius: 999px;
-    padding: 3px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
+.cc-tabs { background-color: transparent; border: none; padding: 0; box-shadow: none; }
 
 .cc-tab {
     background-color: transparent;
@@ -728,3 +722,37 @@ scale.cc-scale > trough > slider {
 .cc-card.cc-short .cc-tile-title { font-size: 10.5px; }
 .cc-card.cc-short .cc-tile-sub { font-size: 9px; }
 .cc-card.cc-short .cc-tile-icon-circle { min-width: 26px; min-height: 26px; }
+
+/* Mode macOS: kartu kaca mengambang ringkas, seragam dengan popup lain */
+.cc-scrim.cc-macos { background-color: transparent; }
+.cc-card.sidebar-mode.cc-macos {
+    background-color: rgba(28, 28, 32, 0.84);
+    background-image: none;
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 20px;
+    padding: 14px;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        0 12px 36px rgba(0, 0, 0, 0.38);
+    font-family: "SF Pro Text", "Inter", "Cantarell", sans-serif;
+}
+.cc-card.cc-macos label { color: rgba(255, 255, 255, 0.92); }
+.cc-card.cc-macos .cc-tile {
+    background-color: rgba(255, 255, 255, 0.10);
+    border-radius: 14px;
+}
+.cc-card.cc-macos .cc-tile:hover { background-color: rgba(255, 255, 255, 0.16); }
+.cc-card.cc-macos .cc-tab {
+    background-color: transparent;
+    border-radius: 999px;
+    color: rgba(255, 255, 255, 0.75);
+}
+.cc-card.cc-macos .cc-power-btn {
+    background-color: rgba(255, 255, 255, 0.10);
+    border-radius: 12px;
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.cc-card.cc-macos .cc-tab.active { background-color: rgba(255,255,255,0.16); color: #ffffff; }
+.cc-card.cc-macos .cc-tab:hover { background-color: rgba(255,255,255,0.10); color: #ffffff; }

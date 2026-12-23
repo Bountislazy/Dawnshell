@@ -193,6 +193,7 @@ impl BarHandle {
             self.ears_area.queue_draw();
         }
         self.popups.set_detached(is_detached);
+        self.popups.set_macos(is_transparent);
         self.workspaces.set_dot_mode(is_transparent);
         self.avatar.set_path(s.profile_avatar.as_deref());
         self.avatar.area.set_visible(!is_transparent);

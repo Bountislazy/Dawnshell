@@ -16,7 +16,7 @@ Desktop shell Wayland berbasis Rust dengan GTK4, gtk4-layer-shell, dan Cairo unt
 
 - Status bar (mode frame dan transparan `macOS` dengan widget putih seragam, posisi atas/bawah) dengan animasi fluid spring saat hover/tekan
 - Popup 3D Orbital untuk Audio, Jaringan, Kalender, dan Baterai (bisa diganti ke tampilan klasik) — matahari bercahaya di pusat, bintang-bintang berkelap-kelip, dan planet dengan skala kedalaman di orbit miring
-- Control Center (tengah atau sidebar kanan, tile bisa digeser, pemutar musik, menu daya) yang menyesuaikan display scale — lebar ~27% layar dan densitas memadat agar tidak ada yang keluar layar di scale 110–150%
+- Control Center (tengah atau sidebar kanan, tile bisa digeser, pemutar musik, menu daya) yang menyesuaikan display scale agar tidak ada yang keluar layar di scale 110–150%. Di mode bar `macOS` ia menjadi kartu kaca mengambang ringkas di bawah bar (seragam dengan semua card popup dan workspace live); di mode Frame/full bar ia tetap panel full-height yang menyatu fluid ke bar tanpa menutupinya
 - Sidebar overview kiri (`Alt+Tab`) dengan snapshot layar per workspace via `grim`
 - Wallpaper picker statis & live (`Mod+W`) dengan mode grid, slanted carousel, pencarian Wallhaven, dan tema warna dinamis dari matugen
 - Dock auto-hide dengan gaya yang bisa dipilih untuk semua tema: **Classic** (menempel), **Glossy** (mengambang berkilau), **Pill** (kapsul), **Glass**, dan **Minimal**
