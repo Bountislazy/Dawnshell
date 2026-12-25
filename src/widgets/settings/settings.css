@@ -527,3 +527,55 @@ entry.sp-search-input {
     padding: 24px 0;
 }
 
+
+
+/* Settings attach bawah: latar digambar AttachedShape (rounded keluar di
+   sudut bawah, rounded kedalam di sudut atas) dan slide bawah -> atas
+   via Revealer, persis kartu popup menempel lainnya. */
+.cc-scrim.sp-attach-bottom {
+    padding: 0;
+}
+.sp-settings-card.sp-attach-bottom {
+    background-color: transparent;
+    border-radius: 14px 14px 0 0;
+    box-shadow: none;
+    transform: none;
+    transition: none;
+}
+.sp-settings-card.sp-attach-bottom .sp-sidebar {
+    border-radius: 14px 0 0 0;
+}
+
+/* Slide Settings attach: transform murni persis dock, tanpa fade.
+   Masuk: kurva dock muncul; keluar: kurva dock bersembunyi. */
+@keyframes sp-slide-in {
+    from { transform: translateY(730px); }
+    to { transform: translateY(0); }
+}
+.sp-slide-start { transform: translateY(730px); }
+.sp-slide-in {
+    animation: sp-slide-in 760ms cubic-bezier(0.22, 1.12, 0.36, 1);
+}
+@keyframes sp-slide-out {
+    from { transform: translateY(0); }
+    to { transform: translateY(730px); }
+}
+.sp-slide-out {
+    animation: sp-slide-out 520ms cubic-bezier(0.32, 0, 0.24, 1) forwards;
+}
+/* Tanpa fade scrim di mode attach: opacity selalu penuh. */
+.cc-scrim.sp-attach-bottom {
+    background-color: transparent;
+    opacity: 1;
+    transition: none;
+}
+
+/* Rapihan layout: tinggi baris & kartu seragam, ikon sejajar */
+.sp-row { min-height: 62px; padding: 12px 18px; }
+.sp-row-icon { min-width: 38px; min-height: 38px; }
+.sp-row-title { font-size: 13.5px; }
+.sp-row-desc { font-size: 11.5px; }
+.sp-theme-card { min-height: 74px; padding: 13px 16px; }
+.sp-style-card { min-height: 74px; }
+.sp-chip { min-width: 52px; padding: 5px 12px; }
+.sp-blob-pad { padding: 12px; }

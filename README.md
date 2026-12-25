@@ -26,6 +26,10 @@ Wayland desktop shell built in Rust with GTK4, gtk4-layer-shell, and Cairo for *
 - Optional AI agent widget (Anthropic API via `ANTHROPIC_API_KEY`, or a local Ollama model)
 - App launcher (`Mod`), lockscreen, desktop widgets, screenshot/recorder (`Print` / `Mod+Shift+S`), Google Drive backup (`rclone`), and 20 themes
 
+- Cloud backup widget with three platforms — **Google Drive, Nextcloud, Dropbox** — API-key login with validation, tutorial info per platform, sync on demand
+- Profile card in the bar showing laptop & user specs; depth-black rounded screen corners like a real rounded monitor
+- Screenshot/recording OSD notifications, dock that grows upward from the screen edge, and glass popup cards that stay readable on light matugen wallpapers
+
 ## Install (Arch / CachyOS)
 
 ```bash

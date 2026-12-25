@@ -186,6 +186,10 @@ struct LiveMetrics {
     day_num: String,
     month_name: String,
     weekday_name: String,
+    hour_f: f64,
+    min_f: f64,
+    sec_f: f64,
+    sec_frac: f64,
     cpu_pct: i32,
     ram_pct: i32,
     bat_pct: Option<(i32, bool)>,
@@ -690,7 +694,7 @@ impl DesktopWidgets {
             let mut st = self.store.borrow_mut();
             if let Some(item) = st.items.iter_mut().find(|i| i.id == id) {
                 let max = match item.kind {
-                    WidgetKind::Clock => 3,
+                    WidgetKind::Clock => 4,
                     _ => 2,
                 };
                 item.style = (item.style + 1) % max;
@@ -787,7 +791,7 @@ impl DesktopWidgets {
 
     fn start_timer(&self) {
         let this = self.clone();
-        glib::timeout_add_local(Duration::from_secs(2), move || {
+        glib::timeout_add_local(Duration::from_secs(1), move || {
             if this.dirty_notes.replace(false) {
                 save_store(&this.store.borrow());
             }
@@ -812,77 +816,234 @@ impl DesktopWidgets {
     }
 }
 
-fn build_clock_face(style: u8) -> (Box, Option<LiveBinding>) {
-    match style {
-        1 => {
-            let b = Box::new(Orientation::Vertical, 0);
-            let h_lbl = Label::builder()
-                .label("00")
-                .halign(Align::Start)
-                .css_classes(["dw-clock-stack-h"])
-                .build();
-            let m_lbl = Label::builder()
-                .label("00")
-                .halign(Align::Start)
-                .css_classes(["dw-clock-stack-m"])
-                .build();
-            b.append(&h_lbl);
-            b.append(&m_lbl);
-            let binding = LiveBinding {
-                update: std::boxed::Box::new(move |m| {
-                    h_lbl.set_label(&m.time_h);
-                    m_lbl.set_label(&m.time_m);
-                }),
-            };
-            (b, Some(binding))
+fn hex_rgb(hex: &str) -> (f64, f64, f64) {
+    let s = hex.trim_start_matches('#');
+    if s.len() < 6 {
+        return (1.0, 1.0, 1.0);
+    }
+    let b = |i: usize| u8::from_str_radix(&s[i..i + 2], 16).unwrap_or(255) as f64 / 255.0;
+    (b(0), b(2), b(4))
+}
+
+/// Canvas analog orbital: cincin menit, jarum jam/menit/detik, inti matahari
+/// aksen + bintang deterministik. Digambar ulang 1x/detik (ringan).
+type AnalogState = Rc<Cell<(f64, f64, f64)>>;
+pub(crate) fn build_analog_canvas(size: i32) -> (gtk::DrawingArea, AnalogState) {
+    let state = Rc::new(Cell::new((0.0f64, 0.0f64, 0.0f64))); // h, m, s
+    let area = gtk::DrawingArea::builder()
+        .width_request(size)
+        .height_request(size)
+        .css_classes(["dw-clock-analog"])
+        .build();
+    let st = state.clone();
+    area.set_draw_func(move |_, cr, w, h| {
+        let (hh, mm, ss) = st.get();
+        let pal = crate::theme::current_palette();
+        let (ar, ag, ab) = hex_rgb(pal.accent);
+        let (tr, tg, tb) = hex_rgb(pal.text);
+        let cx = w as f64 / 2.0;
+        let cy = h as f64 / 2.0;
+        let r = (w.min(h) as f64) / 2.0 - 4.0;
+        // halo matahari
+        let halo = cairo::RadialGradient::new(cx, cy, 0.0, cx, cy, r);
+        halo.add_color_stop_rgba(0.0, ar, ag, ab, 0.34);
+        halo.add_color_stop_rgba(0.55, ar, ag, ab, 0.10);
+        halo.add_color_stop_rgba(1.0, ar, ag, ab, 0.0);
+        cr.set_source(&halo).ok();
+        cr.arc(cx, cy, r, 0.0, std::f64::consts::TAU);
+        let _ = cr.fill();
+        // bintang deterministik
+        for i in 0..36u32 {
+            let seed = (i.wrapping_mul(2654435761) >> 8) as f64;
+            let ang = seed % std::f64::consts::TAU;
+            let rad = r * (0.35 + ((seed / 7.0) % 0.6));
+            let tw = 0.25 + 0.55 * ((ss * 0.9 + i as f64 * 1.7).sin() * 0.5 + 0.5);
+            cr.set_source_rgba(tr, tg, tb, tw * 0.7);
+            cr.arc(cx + rad * ang.cos(), cy + rad * ang.sin(), if i % 7 == 0 { 1.6 } else { 0.9 }, 0.0, std::f64::consts::TAU);
+            let _ = cr.fill();
         }
-        2 => {
-            let card = Box::builder()
+        // cincin luar + arc menit
+        cr.set_line_width(2.0);
+        cr.set_source_rgba(tr, tg, tb, 0.14);
+        cr.arc(cx, cy, r - 2.0, 0.0, std::f64::consts::TAU);
+        let _ = cr.stroke();
+        cr.set_line_width(3.5);
+        cr.set_line_cap(cairo::LineCap::Round);
+        cr.set_source_rgba(ar, ag, ab, 0.95);
+        let mfrac = (mm + ss / 60.0) / 60.0;
+        cr.arc(cx, cy, r - 2.0, -std::f64::consts::FRAC_PI_2, -std::f64::consts::FRAC_PI_2 + mfrac * std::f64::consts::TAU);
+        let _ = cr.stroke();
+        // tick jam
+        for i in 0..12 {
+            let a = i as f64 / 12.0 * std::f64::consts::TAU - std::f64::consts::FRAC_PI_2;
+            let (r1, r2) = if i % 3 == 0 { (r - 16.0, r - 8.0) } else { (r - 13.0, r - 8.0) };
+            cr.set_line_width(if i % 3 == 0 { 3.0 } else { 1.6 });
+            cr.set_source_rgba(tr, tg, tb, if i % 3 == 0 { 0.9 } else { 0.45 });
+            cr.move_to(cx + r1 * a.cos(), cy + r1 * a.sin());
+            cr.line_to(cx + r2 * a.cos(), cy + r2 * a.sin());
+            let _ = cr.stroke();
+        }
+        let hand = |cr: &cairo::Context, frac: f64, len: f64, width: f64, rgba: (f64, f64, f64, f64)| {
+            let a = frac * std::f64::consts::TAU - std::f64::consts::FRAC_PI_2;
+            cr.set_line_width(width);
+            cr.set_line_cap(cairo::LineCap::Round);
+            cr.set_source_rgba(rgba.0, rgba.1, rgba.2, rgba.3);
+            cr.move_to(cx - len * 0.14 * a.cos(), cy - len * 0.14 * a.sin());
+            cr.line_to(cx + len * a.cos(), cy + len * a.sin());
+            let _ = cr.stroke();
+        };
+        hand(cr, ((hh % 12.0) + mm / 60.0) / 12.0, r * 0.52, 6.0, (tr, tg, tb, 0.96));
+        hand(cr, (mm + ss / 60.0) / 60.0, r * 0.76, 4.0, (tr, tg, tb, 0.88));
+        hand(cr, ss / 60.0, r * 0.84, 1.8, (ar, ag, ab, 1.0));
+        // inti matahari
+        let core = cairo::RadialGradient::new(cx, cy, 0.0, cx, cy, 9.0);
+        core.add_color_stop_rgba(0.0, 1.0, 1.0, 1.0, 1.0);
+        core.add_color_stop_rgba(0.45, ar, ag, ab, 1.0);
+        core.add_color_stop_rgba(1.0, ar, ag, ab, 0.0);
+        cr.set_source(&core).ok();
+        cr.arc(cx, cy, 9.0, 0.0, std::f64::consts::TAU);
+        let _ = cr.fill();
+    });
+    (area, state)
+}
+
+fn clock_date_pill() -> Label {
+    Label::builder()
+        .label("")
+        .halign(Align::Start)
+        .css_classes(["dw-clock-date-pill"])
+        .build()
+}
+
+fn clock_sec_bar() -> (Box, Box) {
+    let track = Box::builder()
+        .orientation(Orientation::Horizontal)
+        .css_classes(["dw-clock-sec-track"])
+        .build();
+    let fill = Box::builder()
+        .css_classes(["dw-clock-sec-fill"])
+        .halign(Align::Start)
+        .build();
+    track.append(&fill);
+    (track, fill)
+}
+
+fn build_clock_face(style: u8) -> (Box, Option<LiveBinding>) {
+    use crate::motion::digit::DigitText;
+    match style {
+        // Gaya 1: stack raksasa — digit bergulir, halo bernapas, pill tanggal,
+        // bar detik menyapu, titik kolon berdenyut.
+        1 => {
+            let root = Box::builder()
                 .orientation(Orientation::Vertical)
                 .spacing(2)
-                .css_classes(["dw-card"])
+                .css_classes(["dw-clock-hero", "dw-clock-enter"])
                 .build();
-            let t_lbl = Label::builder()
-                .label("00:00")
-                .halign(Align::Start)
-                .css_classes(["dw-clock-card-time"])
+            let h_digits = DigitText::new("00", "dw-clock-stack-h", 620);
+            let m_row = Box::new(Orientation::Horizontal, 10);
+            let m_digits = DigitText::new("00", "dw-clock-stack-m", 620);
+            let pulse = Label::builder()
+                .label("●")
+                .valign(Align::Center)
+                .css_classes(["dw-clock-pulse"])
                 .build();
-            let d_lbl = Label::builder()
-                .label("")
-                .halign(Align::Start)
-                .css_classes(["dw-sub"])
-                .build();
-            card.append(&t_lbl);
-            card.append(&d_lbl);
+            m_row.append(&m_digits.container);
+            m_row.append(&pulse);
+            let pill = clock_date_pill();
+            let (track, fill) = clock_sec_bar();
+            track.set_width_request(168);
+            root.append(&h_digits.container);
+            root.append(&m_row);
+            root.append(&pill);
+            root.append(&track);
             let binding = LiveBinding {
                 update: std::boxed::Box::new(move |m| {
-                    t_lbl.set_label(&m.time_hm);
-                    d_lbl.set_label(&m.date_full);
+                    h_digits.set_text(&m.time_h);
+                    m_digits.set_text(&m.time_m);
+                    pill.set_label(&m.date_full.to_uppercase());
+                    fill.set_width_request((168.0 * m.sec_frac).round() as i32);
+                }),
+            };
+            (root, Some(binding))
+        }
+        // Gaya 2: kartu glass + analog orbital mini + digital bergulir.
+        2 => {
+            let card = Box::builder()
+                .orientation(Orientation::Horizontal)
+                .spacing(14)
+                .css_classes(["dw-card", "dw-clock-card", "dw-clock-enter"])
+                .build();
+            let (analog, astate) = build_analog_canvas(92);
+            let col = Box::new(Orientation::Vertical, 2);
+            col.set_valign(Align::Center);
+            let t_digits = DigitText::new("00:00", "dw-clock-card-time", 620);
+            let pill = clock_date_pill();
+            let (track, fill) = clock_sec_bar();
+            track.set_width_request(132);
+            col.append(&t_digits.container);
+            col.append(&pill);
+            col.append(&track);
+            card.append(&analog);
+            card.append(&col);
+            let binding = LiveBinding {
+                update: std::boxed::Box::new(move |m| {
+                    t_digits.set_text(&m.time_hm);
+                    pill.set_label(&m.date_full.to_uppercase());
+                    fill.set_width_request((132.0 * m.sec_frac).round() as i32);
+                    astate.set((m.hour_f, m.min_f, m.sec_f));
+                    analog.queue_draw();
                 }),
             };
             (card, Some(binding))
         }
-        _ => {
-            let b = Box::new(Orientation::Vertical, 2);
-            let t_lbl = Label::builder()
-                .label("00:00")
-                .halign(Align::Start)
-                .css_classes(["dw-clock-time"])
+        // Gaya 3: analog orbital penuh + digital kecil di bawahnya.
+        3 => {
+            let root = Box::builder()
+                .orientation(Orientation::Vertical)
+                .spacing(4)
+                .css_classes(["dw-clock-enter"])
                 .build();
-            let d_lbl = Label::builder()
-                .label("")
-                .halign(Align::Start)
-                .css_classes(["dw-clock-date"])
-                .build();
-            b.append(&t_lbl);
-            b.append(&d_lbl);
+            let (analog, astate) = build_analog_canvas(196);
+            analog.set_halign(Align::Center);
+            let t_digits = DigitText::new("00:00", "dw-clock-analog-time", 620);
+            t_digits.container.set_halign(Align::Center);
+            let pill = clock_date_pill();
+            pill.set_halign(Align::Center);
+            root.append(&analog);
+            root.append(&t_digits.container);
+            root.append(&pill);
             let binding = LiveBinding {
                 update: std::boxed::Box::new(move |m| {
-                    t_lbl.set_label(&m.time_hm);
-                    d_lbl.set_label(&m.date_full);
+                    t_digits.set_text(&m.time_hm);
+                    pill.set_label(&m.date_full.to_uppercase());
+                    astate.set((m.hour_f, m.min_f, m.sec_f));
+                    analog.queue_draw();
                 }),
             };
-            (b, Some(binding))
+            (root, Some(binding))
+        }
+        // Gaya 0: horizontal raksasa, kolon berdenyut, bar detik, pill tanggal.
+        _ => {
+            let root = Box::builder()
+                .orientation(Orientation::Vertical)
+                .spacing(4)
+                .css_classes(["dw-clock-hero", "dw-clock-enter"])
+                .build();
+            let t_digits = DigitText::new("00:00", "dw-clock-time", 620);
+            let pill = clock_date_pill();
+            let (track, fill) = clock_sec_bar();
+            track.set_width_request(220);
+            root.append(&t_digits.container);
+            root.append(&pill);
+            root.append(&track);
+            let binding = LiveBinding {
+                update: std::boxed::Box::new(move |m| {
+                    t_digits.set_text(&m.time_hm);
+                    pill.set_label(&m.date_full.to_uppercase());
+                    fill.set_width_request((220.0 * m.sec_frac).round() as i32);
+                }),
+            };
+            (root, Some(binding))
         }
     }
 }
@@ -1289,6 +1450,10 @@ fn build_uptime_face(style: u8) -> (Box, Option<LiveBinding>) {
 
 fn read_live_metrics(cpu_prev: &mut CpuPrev, is_24h: bool) -> LiveMetrics {
     let dt = glib::DateTime::now_local().ok();
+    let (hour_f, min_f, sec_f) = dt
+        .as_ref()
+        .map(|d| (d.hour() as f64, d.minute() as f64, d.second() as f64))
+        .unwrap_or_default();
     let (time_hm, time_h, time_m, date_full, day_num, month_name, weekday_name) = match dt {
         Some(d) => (
             d.format(if is_24h { "%H:%M" } else { "%I:%M %p" })
@@ -1329,6 +1494,10 @@ fn read_live_metrics(cpu_prev: &mut CpuPrev, is_24h: bool) -> LiveMetrics {
         day_num,
         month_name,
         weekday_name,
+        hour_f,
+        min_f,
+        sec_f,
+        sec_frac: sec_f / 60.0,
         cpu_pct,
         ram_pct,
         bat_pct,

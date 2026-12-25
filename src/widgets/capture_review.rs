@@ -6,7 +6,7 @@ use gtk::prelude::*;
 use gtk::{
     gdk, gio, glib, Align, Application, ApplicationWindow, Box, Button, CenterBox, ContentFit,
     DrawingArea, EventControllerKey, FileDialog, GestureClick, GestureDrag, Image, Label,
-    MediaFile, Orientation, Picture, ScrolledWindow, TextView, WrapMode,
+    MediaFile, Orientation, Picture, ScrolledWindow, Video, TextView, WrapMode,
 };
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::RefCell;
@@ -630,13 +630,16 @@ impl ReviewModal {
         mf.set_muted(false);
         mf.set_playing(true);
 
-        let pic = Picture::builder()
-            .paintable(&mf)
-            .content_fit(ContentFit::Contain)
-            .can_shrink(true)
+        // GtkVideo: player sungguhan dengan kontrol bawaan, bukan
+        // Picture paintable yang bisa tampil kosong.
+        let pic = Video::builder()
+            .media_stream(&mf)
+            .autoplay(true)
+            .loop_(true)
             .hexpand(true)
             .vexpand(true)
             .height_request(330)
+            .width_request(560)
             .build();
 
         let controls = Box::builder()

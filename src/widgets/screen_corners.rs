@@ -5,7 +5,7 @@ use gtk::{Application, ApplicationWindow, DrawingArea};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::f64::consts::{FRAC_PI_2, PI};
 
-const CORNER_R: i32 = 12;
+const CORNER_R: i32 = 16;
 
 /// 4 sudut membulat (concave cutout) tipis di pojok layar agar frame desktop menyatu penuh
 /// seperti `screenCorners/` di iNiR. 100% click-through & 0% CPU idle.
@@ -65,8 +65,13 @@ impl ScreenCorners {
                 cr.arc_negative(r, r, r, -FRAC_PI_2, PI);
                 cr.close_path();
 
-                let (br, bg, bb) = theme::current_palette().bg_rgb();
-                cr.set_source_rgb(br, bg, bb);
+                // Depth black: hitam pekat di ujung, sedikit memudar ke
+                // dalam agar terlihat seperti bezel monitor rounded asli.
+                let grad = cairo::RadialGradient::new(0.0, 0.0, 0.0, 0.0, 0.0, r);
+                grad.add_color_stop_rgb(0.0, 0.0, 0.0, 0.0);
+                grad.add_color_stop_rgb(0.75, 0.01, 0.01, 0.012);
+                grad.add_color_stop_rgb(1.0, 0.03, 0.03, 0.035);
+                let _ = cr.set_source(&grad);
                 let _ = cr.fill();
                 let _ = cr.restore();
             });

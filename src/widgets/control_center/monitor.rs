@@ -49,6 +49,8 @@ pub(super) fn build_monitor_tab() -> (Box, MonitorRefs) {
         top.append(
             &Label::builder()
                 .label(title)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .max_width_chars(10)
                 .hexpand(true)
                 .halign(Align::Start)
                 .css_classes(["cc-tile-title"])

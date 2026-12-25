@@ -303,3 +303,16 @@ entry.wallpick-search-input:focus-within {
     padding: 0 2px;
 }
 
+
+/* Fullbar/Frame: toolbar kartu menempel bar */
+.wallpick-scrim.frame-mode {
+    padding-top: 0;
+}
+.wallpick-scrim.frame-mode.slanted-mode {
+    padding-top: 0;
+}
+.wallpick-toolbar-pill.frame-card {
+    border-radius: 0 0 16px 16px;
+    padding: 8px 14px 10px 14px;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.42);
+}

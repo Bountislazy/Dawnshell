@@ -4,7 +4,7 @@ use gtk::prelude::ObjectExt;
 use gtk::{gdk, CssProvider};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU8, Ordering};
 use std::sync::Mutex;
 
 /// Preset palet warna dari Monolith (utama: Nord & Nord Light, plus Tokyo & Mocha).
@@ -830,6 +830,104 @@ pub fn set_dynamic_palette(pal: Palette, is_dark: bool) {
     if let Ok(mut slot) = DYNAMIC_PALETTE.lock() {
         *slot = Some(pal);
     }
+    sync_umbriel_colors(&pal);
+}
+
+
+/// Selaraskan warna Umbriel (titlebar, tab bar, border, aksen) dengan palet
+/// DawnShell aktif — termasuk palet matugen dari wallpaper. Umbriel
+/// hot-reload config saat file berubah, jadi titlebar ikut berubah seketika
+/// setiap ganti tema/wallpaper, tanpa restart compositor.
+/// Hanya kunci warna yang ditulis; pengaturan lain di config.toml utuh.
+pub fn sync_umbriel_colors(pal: &Palette) {
+    let home = std::env::var("HOME").unwrap_or_default();
+    if home.is_empty() {
+        return;
+    }
+    let path = std::path::PathBuf::from(&home).join(".config/umbriel/config.toml");
+    let Ok(original) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let c = |hex: &str, alpha: &str| format!("{hex}{alpha}");
+    // (section, key, value)
+    let entries: Vec<(&str, &str, String)> = vec![
+        ("colors", "accent_primary", c(pal.accent, "ff")),
+        ("colors", "accent_secondary", c(pal.green, "ff")),
+        ("colors", "background", c(pal.bg, "ff")),
+        ("colors", "text_primary", c(pal.text, "ff")),
+        ("colors", "text_muted", c(pal.muted, "ff")),
+        ("colors", "error", c(pal.red, "ff")),
+        ("colors", "warning", c(pal.yellow, "ff")),
+        ("colors.border", "focused", c(pal.accent, "cc")),
+        ("colors.border", "unfocused", c(pal.border, "ff")),
+        ("colors.border", "outer", c(pal.bg, "ff")),
+        ("colors.title_bar", "background", c(pal.surface, "ff")),
+        ("colors.title_bar", "background_unfocused", c(pal.bg, "ff")),
+        ("colors.title_bar", "text", c(pal.text, "ff")),
+        ("colors.title_bar", "text_unfocused", c(pal.muted, "ff")),
+        ("colors.title_bar", "close", c(pal.red, "ff")),
+        ("colors.title_bar", "close_glyph", c(pal.bg, "ff")),
+        ("colors.title_bar", "close_glyph_hover", c(pal.bg, "ff")),
+        ("colors.title_bar", "maximize", c(pal.green, "ff")),
+        ("colors.title_bar", "maximize_glyph", c(pal.bg, "ff")),
+        ("colors.title_bar", "maximize_glyph_hover", c(pal.bg, "ff")),
+        ("colors.title_bar", "minimize", c(pal.yellow, "ff")),
+        ("colors.title_bar", "minimize_glyph", c(pal.bg, "ff")),
+        ("colors.title_bar", "minimize_glyph_hover", c(pal.bg, "ff")),
+        ("colors.tab_bar", "background", c(pal.bg, "ff")),
+        ("colors.tab_bar", "active", c(pal.accent, "ff")),
+        ("colors.tab_bar", "active_text", c(pal.on_accent, "ff")),
+        ("colors.tab_bar", "active_unfocused", c(pal.surface_hover, "ff")),
+        ("colors.tab_bar", "active_unfocused_text", c(pal.text, "ff")),
+        ("colors.tab_bar", "text", c(pal.muted, "ff")),
+        ("colors.tab_bar", "urgent", c(pal.red, "ff")),
+        ("colors.tab_bar", "urgent_text", c(pal.bg, "ff")),
+    ];
+    let mut text = original.clone();
+    for (section, key, value) in &entries {
+        text = set_toml_key(&text, section, key, &format!("\"{value}\""));
+    }
+    if text != original {
+        let tmp = path.with_extension("toml.dawnshell-tmp");
+        if std::fs::write(&tmp, &text).is_ok() {
+            let _ = std::fs::rename(&tmp, &path);
+        }
+    }
+}
+
+/// Set `key = value` di dalam `[section]` TOML; buat section/kunci bila belum ada.
+fn set_toml_key(text: &str, section: &str, key: &str, value: &str) -> String {
+    let header = format!("[{section}]");
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let mut in_section = false;
+    let mut section_at: Option<usize> = None;
+    for (i, line) in lines.iter().enumerate() {
+        let t = line.trim();
+        if t.starts_with('[') && t.ends_with(']') {
+            in_section = t == header;
+            if in_section {
+                section_at = Some(i);
+            }
+            continue;
+        }
+        if in_section {
+            if let Some((k, _)) = t.split_once('=') {
+                if k.trim() == key {
+                    lines[i] = format!("{key} = {value}");
+                    return lines.join("\n") + "\n";
+                }
+            }
+        }
+    }
+    match section_at {
+        Some(at) => lines.insert(at + 1, format!("{key} = {value}")),
+        None => {
+            lines.push(String::new());
+            lines.push(header);
+            lines.push(format!("{key} = {value}"));
+        }
+    }
+    lines.join("\n") + "\n"
 }
 
 thread_local! {
@@ -891,6 +989,7 @@ pub fn init(id: ThemeId, icon_mode: IconMode) {
 /// Ganti tema secara langsung tanpa restart aplikasi.
 pub fn apply(id: ThemeId) {
     CURRENT.store(id.to_u8(), Ordering::Relaxed);
+    sync_umbriel_colors(&Palette::of(id));
     sync_gtk_settings(id, current_icon_mode());
     let css = full_css(id);
     PROVIDER.with(|p| {
@@ -945,6 +1044,9 @@ const MODULAR_CSS: &str = concat!(
     include_str!("widgets/network.css"),
     "\n",
     include_str!("widgets/vpn.css"),
+    "
+",
+    include_str!("widgets/zotero.css"),
     "\n",
     include_str!("widgets/calendar.css"),
     "\n",
@@ -978,8 +1080,57 @@ const MODULAR_CSS: &str = concat!(
     include_str!("motion/motion.css"),
 );
 
+static FONT_SCALE_X100: AtomicU16 = AtomicU16::new(100);
+
+/// Skala font global shell (90-140%): semua `font-size: Xpx` di CSS modular
+/// diskalakan saat stylesheet dimuat, jadi bar/popup/Control Center/Settings
+/// ikut membesar tanpa mengubah display scale.
+pub fn set_font_scale(scale: f32) {
+    let x100 = (scale.clamp(0.8, 1.6) * 100.0).round() as u16;
+    if FONT_SCALE_X100.swap(x100, Ordering::Relaxed) == x100 {
+        return;
+    }
+    let css = full_css(current_id());
+    PROVIDER.with(|p| {
+        if let Some(provider) = p.borrow().as_ref() {
+            provider.load_from_data(&css);
+        }
+    });
+}
+
+fn scale_font_sizes(css: &str, factor: f64) -> String {
+    if (factor - 1.0).abs() < 0.001 {
+        return css.to_string();
+    }
+    let mut out = String::with_capacity(css.len());
+    let mut rest = css;
+    while let Some(idx) = rest.find("font-size:") {
+        let (head, tail) = rest.split_at(idx + "font-size:".len());
+        out.push_str(head);
+        let tail = tail.trim_start_matches(' ');
+        let num_len = tail
+            .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+            .unwrap_or(tail.len());
+        let (num, after) = tail.split_at(num_len);
+        if let Some(stripped) = after.strip_prefix("px") {
+            if let Ok(v) = num.parse::<f64>() {
+                out.push_str(&format!(" {:.1}px", v * factor));
+                rest = stripped;
+                continue;
+            }
+        }
+        out.push(' ');
+        out.push_str(num);
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 pub fn full_css(id: ThemeId) -> String {
-    format!("{}\n{}", MODULAR_CSS, Palette::of(id).css_vars())
+    let factor = FONT_SCALE_X100.load(Ordering::Relaxed) as f64 / 100.0;
+    let css = format!("{}\n{}", MODULAR_CSS, Palette::of(id).css_vars());
+    scale_font_sizes(&css, factor)
 }
 
 const WIDGET_ICON_THEME: &str = "yet-another-monochrome-icon-set";

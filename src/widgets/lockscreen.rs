@@ -417,11 +417,12 @@ impl Lockscreen {
         self.battery_pill.set_visible(s.lock_show_battery);
         self.power_wrap.set_visible(s.lock_show_power);
 
-        if let Some(ref wp) = s.wallpaper {
-            let p = Path::new(wp);
-            if p.is_file() && !is_video_path(p) {
+        match s.wallpaper.as_deref().map(Path::new) {
+            Some(p) if p.is_file() && !is_video_path(p) => {
                 self.backdrop.set_filename(Some(p));
             }
+            // Kosong/video/file hilang: selalu bersihkan backdrop lama.
+            _ => self.backdrop.set_paintable(None::<&gdk::Paintable>),
         }
 
         let font_px = (96.0 * s.lock_clock_scale).round() as i32;

@@ -26,6 +26,10 @@ Desktop shell Wayland berbasis Rust dengan GTK4, gtk4-layer-shell, dan Cairo unt
 - Widget AI agent opsional (API Anthropic via `ANTHROPIC_API_KEY`, atau model Ollama lokal)
 - App launcher (`Mod`), lockscreen, desktop widgets, screenshot/recorder (`Print` / `Mod+Shift+S`), backup Google Drive (`rclone`), dan 20 tema
 
+- Widget backup cloud tiga platform — **Google Drive, Nextcloud, Dropbox** — login API key dengan validasi, info tutorial per platform, sinkronisasi manual
+- Kartu profil di bar berisi spesifikasi laptop & user; sudut layar rounded depth-black seperti monitor rounded asli
+- Notifikasi OSD screenshot/rekaman, dock yang tumbuh ke atas dari tepi layar, dan kartu popup kaca yang tetap terbaca di wallpaper matugen terang
+
 ## Instalasi (Arch / CachyOS)
 
 ```bash

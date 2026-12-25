@@ -78,7 +78,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
 
     let size_chips = make_chip_selector(
         ctx,
-        &[("22px", 22), ("24px", 24), ("28px", 28), ("32px", 32)],
+        &[("16px", 16), ("18px", 18), ("20px", 20), ("22px", 22), ("24px", 24), ("28px", 28), ("32px", 32)],
         |s| s.dock_icon_size,
         |s, px| s.dock_icon_size = px,
     );
@@ -97,6 +97,28 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         &size_chips,
     );
     dock_blob.add_row(&r_size);
+
+    let scale_chips = make_chip_selector(
+        ctx,
+        &[("60%", 0.6f32), ("70%", 0.7), ("80%", 0.8), ("90%", 0.9), ("100%", 1.0)],
+        |s| s.dock_scale,
+        |s, v| s.dock_scale = v,
+    );
+    let (r_scale, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Perilaku Dock",
+            icon: "zoom-out-symbolic",
+            title: "Skala Dock",
+            desc: "Mengecilkan keseluruhan dock (ikon, padding, dan tinggi) tanpa mengubah ukuran ikon dasar.",
+            keywords: "dock scale skala kecil shrink ukuran",
+        },
+        &scale_chips,
+    );
+    dock_blob.add_row(&r_scale);
 
     let style_chips = make_chip_selector(
         ctx,

@@ -476,11 +476,10 @@ pub fn recordings_folder() -> PathBuf {
 
 /// Kirim notifikasi desktop ringan via `notify-send` bila tersedia.
 pub fn notify(title: &str, body: &str) {
-    if !has_bin("notify-send") {
-        return;
-    }
-    let _ = Command::new("notify-send")
-        .args(["-a", "DawnShell", title, body])
+    // OSD DawnShell sendiri (notify-send tak ada daemon-nya)
+    let exe = std::env::current_exe().unwrap_or_else(|_| "dawnshell".into());
+    let _ = Command::new(exe)
+        .args(["osd", "notify", title, body])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

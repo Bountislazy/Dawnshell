@@ -515,7 +515,7 @@ impl SidebarOverview {
             ticks.set(n);
             if n >= 1 {
                 scrim.add_css_class("open");
-                rev.set_transition_duration(motion::dur(300));
+                rev.set_transition_duration(motion::dur(420));
                 rev.set_reveal_child(true);
                 return glib::ControlFlow::Break;
             }
@@ -538,11 +538,11 @@ impl SidebarOverview {
             return;
         }
 
-        self.revealer.set_transition_duration(motion::dur(220));
+        self.revealer.set_transition_duration(motion::dur(300));
         self.revealer.set_reveal_child(false);
         let win = self.window.clone();
         let gen_ref = self.anim_gen.clone();
-        glib::timeout_add_local_once(Duration::from_millis(motion::dur(240) as u64), move || {
+        glib::timeout_add_local_once(Duration::from_millis(motion::dur(320) as u64), move || {
             if gen_ref.get() == gen {
                 win.set_visible(false);
             }

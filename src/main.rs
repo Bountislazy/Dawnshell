@@ -1,6 +1,10 @@
 mod bar;
 mod capture;
 mod cloud;
+mod gdrive;
+mod dropbox;
+mod nextcloud;
+mod s3;
 mod context_menu;
 mod desktop;
 mod dock;
@@ -69,12 +73,14 @@ fn main() {
 
     let init_theme = initial_settings.theme;
     let init_icon_mode = initial_settings.icon_mode;
+    let init_font_scale = initial_settings.font_scale;
     let init_wall = initial_settings.wallpaper.clone();
     app.connect_startup(move |_| {
         if init_theme == theme::ThemeId::Wallpaper {
             matugen::apply_from_wallpaper(init_wall.as_deref().map(std::path::Path::new));
         }
         theme::init(init_theme, init_icon_mode);
+        theme::set_font_scale(init_font_scale);
     });
 
     let started = Rc::new(Cell::new(false));
@@ -125,6 +131,7 @@ fn main() {
         let want_settings = args.iter().any(|s| s == "settings" || s == "--settings");
         let want_lock = args.iter().any(|s| s == "lock" || s == "--lock");
         let want_music = args.iter().any(|s| s == "music" || s == "--music");
+        let want_zotero = args.iter().any(|s| s == "zotero" || s == "--zotero");
         let want_widgets = args.iter().any(|s| s == "widgets" || s == "--widgets");
         let want_cloud = args.iter().any(|s| s == "cloud" || s == "--cloud");
         let want_overview = args.iter().any(|s| s == "overview" || s == "--overview");
@@ -358,6 +365,7 @@ fn main() {
                     if theme::current_icon_mode() != next.icon_mode {
                         theme::apply_icon_mode(next.icon_mode);
                     }
+                    theme::set_font_scale(next.font_scale);
                     motion::set_animations_enabled(next.animations);
                     motion::set_anim_speed(next.anim_speed);
                     capture::set_custom_dirs(
@@ -398,19 +406,26 @@ fn main() {
                     if let Some(dw) = widgets_apply.borrow().as_ref() {
                         dw.refresh_theme_and_avatar();
                     }
+                    // Deteksi wallpaper dari nilai, bukan judul OSD.
+                    let (wall_changed, diff) = {
+                        let mut prev = last_settings.borrow_mut();
+                        let changed = prev.wallpaper != next.wallpaper;
+                        let msg = describe_settings_diff(&prev, next);
+                        *prev = next.clone();
+                        (changed, msg)
+                    };
+                    if wall_changed {
+                        // Settings sudah persist oleh caller; jangan save lagi.
+                        desktop_apply.apply_wallpaper(
+                            desktop::WallpaperSpec::from_path(
+                                next.wallpaper.as_deref().map(std::path::PathBuf::from),
+                            ),
+                            desktop::ApplyOptions { force: false, persist: false },
+                        );
+                    }
                     if let Some(osd) = osd_apply.borrow().as_ref() {
                         osd.apply_settings(next);
-                        let diff = {
-                            let mut prev = last_settings.borrow_mut();
-                            let msg = describe_settings_diff(&prev, next);
-                            *prev = next.clone();
-                            msg
-                        };
                         if let Some((title, body)) = diff {
-                            if prev_wall_changed(title) {
-                                desktop_apply
-                                    .set_wallpaper(next.wallpaper.as_deref().map(std::path::PathBuf::from));
-                            }
                             osd.show(OsdEvent::Notification {
                                 title: title.to_string(),
                                 body,
@@ -432,6 +447,12 @@ fn main() {
                 open_capture_bar,
                 stop_recording_bar,
             );
+            {
+                let desktop_cards = desktop_handle.clone();
+                bar_handle.connect_popup_state(move |active| {
+                    desktop_cards.set_card_open(active.is_some());
+                });
+            }
             *bar_slot.borrow_mut() = Some(bar_handle.clone());
             *bar_cmd.borrow_mut() = Some(bar_handle.clone());
 
@@ -468,6 +489,13 @@ fn main() {
                             }
                             dock_handle.update_windows(&win_list);
                             gm.update_windows(&win_list);
+                            desktop_handle.set_covered(win_list.iter().any(|w| {
+                                w.visible
+                                    && !w.minimized
+                                    && (w.maximized
+                                        || w.fullscreen
+                                        || (w.width >= 1400 && w.height >= 850))
+                            }));
                             *last_wins.borrow_mut() = win_list;
                             overview.update(&last_ws.borrow(), &last_wins.borrow());
                             ws_strip.update(&last_ws.borrow(), &last_wins.borrow());
@@ -633,6 +661,10 @@ fn main() {
             if let Some(bar) = bar_cmd.borrow().as_ref() {
                 bar.toggle_music();
             }
+        } else if want_zotero {
+            if let Some(bar) = bar_cmd.borrow().as_ref() {
+                bar.toggle_zotero();
+            }
         } else if want_overview {
             if let Some(picker) = wall_cmd.borrow().as_ref() {
                 picker.close();
@@ -652,8 +684,20 @@ fn main() {
             if let Some(ws) = ws_strip_cmd.borrow().as_ref() {
                 ws.close();
             }
-            if let Some(ov) = overview_cmd.borrow().as_ref() {
-                ov.toggle();
+            let custom_on = shared_settings_cmd
+                .borrow()
+                .as_ref()
+                .map(|s| s.borrow().overview_custom)
+                .unwrap_or(true);
+            if custom_on {
+                if let Some(ov) = overview_cmd.borrow().as_ref() {
+                    ov.toggle();
+                }
+            } else {
+                // Overview custom mati: jatuhkan ke overview bawaan Umbriel.
+                let _ = std::process::Command::new("umbriel")
+                    .args(["msg", "overview-toggle"])
+                    .spawn();
             }
         } else if want_ws_strip {
             if let Some(picker) = wall_cmd.borrow().as_ref() {
@@ -770,10 +814,6 @@ fn main() {
     });
 
     app.run();
-}
-
-fn prev_wall_changed(title: &str) -> bool {
-    title == "Wallpaper Diterapkan"
 }
 
 fn describe_settings_diff(prev: &Settings, next: &Settings) -> Option<(&'static str, String)> {

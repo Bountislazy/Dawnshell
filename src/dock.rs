@@ -154,9 +154,15 @@ pub struct DockHandle {
     has_maximized: Rc<Cell<bool>>,
     peeking: Rc<Cell<bool>>,
     menu_open: Rc<Cell<bool>>,
+    /// Disembunyikan paksa (Settings attach-bawah sedang menggantikan dock).
+    suppressed: Rc<Cell<bool>>,
+    /// Tanda tangan render terakhir; geometri window berubah tidak perlu
+    /// membangun ulang seluruh tombol dock.
+    last_render_sig: Rc<RefCell<String>>,
     hidden: Rc<Cell<bool>>,
     leave_gen: Rc<Cell<u64>>,
     on_open_launcher: Rc<dyn Fn()>,
+    on_open_settings: Rc<dyn Fn()>,
 }
 
 impl DockHandle {
@@ -204,8 +210,9 @@ impl DockHandle {
             if w.maximized || w.fullscreen {
                 return true;
             }
-            w.active
-                && w.width > 0
+            // Semua window terlihat (float/drift/tile) yang menimpa area dock,
+            // bukan hanya yang aktif.
+            w.width > 0
                 && w.height > 0
                 && w.x < dock_x2
                 && (w.x + w.width) > dock_x1
@@ -223,6 +230,32 @@ impl DockHandle {
         }
     }
 
+    /// Sembunyikan/tampilkan dock paksa, di luar preferensi & auto-hide
+    /// (dipakai saat Settings attach-bawah menggantikan posisi dock).
+    pub fn set_suppressed(&self, suppressed: bool) {
+        if self.suppressed.replace(suppressed) != suppressed {
+            if suppressed {
+                self.peeking.set(false);
+                self.sync_visibility();
+            } else {
+                // Tampilkan dock sesaat saat kembali menggantikan Settings,
+                // walau auto-hide sedang aktif karena window maximized;
+                // sembunyi lagi bila pointer tidak menghampirinya.
+                self.peeking.set(true);
+                self.sync_visibility();
+                let gen = self.leave_gen.get().wrapping_add(1);
+                self.leave_gen.set(gen);
+                let h = self.clone();
+                glib::timeout_add_local_once(Duration::from_millis(1600), move || {
+                    if h.leave_gen.get() == gen && !h.menu_open.get() {
+                        h.peeking.set(false);
+                        h.sync_visibility();
+                    }
+                });
+            }
+        }
+    }
+
     pub fn set_visible_pref(&self, visible: bool) {
         if self.visible_pref.replace(visible) != visible {
             self.peeking.set(false);
@@ -236,6 +269,9 @@ impl DockHandle {
 
     /// Render ulang ikon dock segera setelah mode ikon diganti di pengaturan.
     pub fn refresh_icons(&self) {
+        // Paksa render ulang walau tanda tangan window tidak berubah
+        // (mode ikon/tema baru saja diganti).
+        self.last_render_sig.borrow_mut().clear();
         let wins = self.last_windows.borrow().clone();
         self.render(&wins);
     }
@@ -243,10 +279,11 @@ impl DockHandle {
     /// Terapkan seluruh kustomisasi Dock secara real-time.
     pub fn apply_settings(&self, s: &Settings) {
         self.apply_dock_style(s.dock_style);
+        self.apply_dock_scale(s.dock_scale);
         self.set_auto_hide(s.dock_auto_hide);
         self.set_visible_pref(s.dock_visible);
         let mut need_render = self.show_running.replace(s.dock_show_running) != s.dock_show_running;
-        let next_px = s.dock_icon_size.clamp(18, 40);
+        let next_px = s.dock_icon_size.clamp(16, 40);
         if self.icon_size.replace(next_px) != next_px {
             need_render = true;
         }
@@ -264,6 +301,16 @@ impl DockHandle {
     /// Gaya dock berlaku untuk semua tema: warna dari variabel tema,
     /// bentuk/kilap dari kelas CSS. Klasik memakai bentuk menempel
     /// Cairo; gaya lain mengambang dengan latar CSS.
+    fn apply_dock_scale(&self, scale: f32) {
+        for class in ["dock-scale-60", "dock-scale-70", "dock-scale-80", "dock-scale-90"] {
+            self.wrapper.remove_css_class(class);
+        }
+        let pct = (scale.clamp(0.6, 1.0) * 100.0).round() as i32;
+        if pct < 100 {
+            self.wrapper.add_css_class(&format!("dock-scale-{pct}"));
+        }
+    }
+
     fn apply_dock_style(&self, style: DockStyle) {
         for class in [
             "dock-style-classic",
@@ -345,7 +392,7 @@ impl DockHandle {
         self.window.set_layer(Layer::Top);
         self.window.set_exclusive_zone(0);
 
-        if !self.visible_pref.get() {
+        if !self.visible_pref.get() || self.suppressed.get() {
             self.hidden.set(true);
             motion::set_class(&self.wrapper, "dock-hidden", true);
             self.window.set_visible(false);
@@ -375,6 +422,24 @@ impl DockHandle {
     }
 
     fn render(&self, windows: &[WindowInfo]) {
+        // Dock hanya peduli identitas/status window, bukan geometrinya:
+        // lewati rebuild penuh bila tanda tangannya sama.
+        let mut sig = format!(
+            "{}|{}|{:?}|",
+            self.icon_size.get(),
+            self.show_running.get(),
+            self.pinned.borrow()
+        );
+        for w in windows {
+            sig.push_str(&format!(
+                "{}:{}:{}:{}:{}:{};",
+                w.id, w.app_id, w.title, w.active, w.minimized, w.urgent
+            ));
+        }
+        if *self.last_render_sig.borrow() == sig && self.items.first_child().is_some() {
+            return;
+        }
+        *self.last_render_sig.borrow_mut() = sig;
         while let Some(child) = self.items.first_child() {
             self.items.remove(&child);
         }
@@ -762,7 +827,7 @@ where
     let initial_auto_hide = settings.borrow().dock_auto_hide;
     let initial_visible = settings.borrow().dock_visible;
     let initial_show_running = settings.borrow().dock_show_running;
-    let initial_icon_size = settings.borrow().dock_icon_size.clamp(18, 40);
+    let initial_icon_size = settings.borrow().dock_icon_size.clamp(16, 40);
     let initial_pinned = settings
         .borrow()
         .pinned_apps
@@ -829,6 +894,10 @@ where
     {
         let style = settings.borrow().dock_style;
         wrapper.add_css_class(style.css_class());
+        let pct = (settings.borrow().dock_scale.clamp(0.6, 1.0) * 100.0).round() as i32;
+        if pct < 100 {
+            wrapper.add_css_class(&format!("dock-scale-{pct}"));
+        }
         shape.area.set_visible(style == DockStyle::Classic);
     }
 
@@ -849,14 +918,21 @@ where
         has_maximized: Rc::new(Cell::new(false)),
         peeking: Rc::new(Cell::new(false)),
         menu_open: Rc::new(Cell::new(false)),
+        suppressed: Rc::new(Cell::new(false)),
+        last_render_sig: Rc::new(RefCell::new(String::new())),
         hidden: Rc::new(Cell::new(!initial_visible)),
         leave_gen: Rc::new(Cell::new(0)),
         on_open_launcher: Rc::new(on_open_launcher),
+        on_open_settings: Rc::new({
+            let cb = Rc::new(on_open_settings);
+            let cb2 = cb.clone();
+            move || cb2()
+        }),
     };
 
     // Context menu saat klik kanan pada area kosong dock
     let h_bg = handle.clone();
-    let open_set = Rc::new(on_open_settings);
+    let open_set = handle.on_open_settings.clone();
     context_menu::attach_right_click(&wrapper, move |target, x, y| {
         h_bg.menu_open.set(true);
         let auto_now = h_bg.auto_hide.get();

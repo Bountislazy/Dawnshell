@@ -19,7 +19,7 @@ pub struct LayoutModeWidget {
 impl LayoutModeWidget {
     pub fn new() -> Self {
         let icon = icons::image(&["layout-drift", "layout"], "view-paged-symbolic", 15);
-        let label = Label::new(Some("Drift"));
+        let label = Label::new(Some("Master"));
 
         let inner = Box::new(Orientation::Horizontal, 6);
         inner.append(&icon);
@@ -63,8 +63,8 @@ impl LayoutModeWidget {
             WorkspaceLayout::Drift => (
                 "layout-drift",
                 "view-paged-symbolic",
-                "Drift",
-                "Layout Workspace: Drift / Scrolling (Klik: ganti ke Tile)",
+                "Master",
+                "Layout Workspace: Master (Klik: ganti ke Tile)",
             ),
             WorkspaceLayout::Tiling => (
                 "layout-tile",
@@ -76,7 +76,7 @@ impl LayoutModeWidget {
                 "layout-float",
                 "preferences-system-windows-actions",
                 "Float",
-                "Layout Workspace: Floating / Stacking (Klik: ganti ke Drift)",
+                "Layout Workspace: Floating (Klik: ganti ke Master)",
             ),
         };
 

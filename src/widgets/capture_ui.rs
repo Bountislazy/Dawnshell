@@ -741,13 +741,12 @@ impl CaptureOverlay {
             },
             move |res| match res {
                 Ok((saved, copied)) => {
+                    capture::notify(
+                        "Screenshot Disimpan",
+                        &format!("Tersimpan di {}", saved.display()),
+                    );
                     if show_review {
                         review.show_screenshot(saved, copied);
-                    } else {
-                        capture::notify(
-                            "Screenshot Disimpan",
-                            &format!("Tersimpan di {}", saved.display()),
-                        );
                     }
                 }
                 Err(err) => review.show_error("Screenshot Gagal", &err),
@@ -788,7 +787,10 @@ impl CaptureOverlay {
                 }
             },
             move |res| match res {
-                Ok((path, copied)) => review.show_screenshot(path, copied),
+                Ok((path, copied)) => {
+                    capture::notify("Screenshot Disimpan", &format!("Tersimpan di {}", path.display()));
+                    review.show_screenshot(path, copied)
+                }
                 Err(err) => review.show_error("Anotasi Gagal", &err),
             },
         );

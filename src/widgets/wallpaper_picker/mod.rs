@@ -2,11 +2,11 @@ mod slanted;
 mod thumbs;
 
 use slanted::SlantedView;
-use thumbs::{ensure_cached_thumb, list_media, thumb_cache_path};
+use thumbs::{ensure_thumb, list_media, prune_thumb_cache, thumb_cache_path, ThumbProfile};
 
-use crate::desktop::{is_video_path, DesktopHandle, VIDEO_EXTS};
+use crate::desktop::{default_wallpaper_dir, is_video_path, DesktopHandle, IMAGE_EXTS, VIDEO_EXTS};
 use crate::motion;
-use crate::settings::{Settings, WallpaperLayout};
+use crate::settings::{BarEdge, BarStyle, Settings, WallpaperLayout};
 use gtk::prelude::*;
 use gtk::{
     gdk, gio, glib, Align, Application, ApplicationWindow, Box, Button, ContentFit,
@@ -22,8 +22,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::Duration;
-
-const IMAGE_EXTS: &[&str] = &["jpg", "jpeg", "png", "webp", "bmp", "avif"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WallMode {
@@ -41,6 +39,7 @@ enum WallMode {
 pub struct WallpaperPicker {
     window: ApplicationWindow,
     scrim: Box,
+    toolbar_pill: Box,
     stage: Box,
     stage_meta: Box,
     stage_stack: Stack,
@@ -359,6 +358,7 @@ impl WallpaperPicker {
         let picker = Self {
             window: window.clone(),
             scrim: scrim.clone(),
+            toolbar_pill: toolbar_pill.clone(),
             stage: stage.clone(),
             stage_meta: stage_meta.clone(),
             stage_stack,
@@ -639,6 +639,12 @@ impl WallpaperPicker {
         motion::set_class(&self.static_tab_btn, "active", init_mode == WallMode::Static);
         motion::set_class(&self.live_tab_btn, "active", init_mode == WallMode::Live);
 
+        self.apply_toolbar_mode();
+        self.apply_responsive_stage();
+        // Pruning cache di background, sekali per buka picker.
+        std::thread::spawn(prune_thumb_cache);
+        self.start_dir_watcher(gen);
+
         // Tampilkan window dulu agar animasi pembukaan langsung berjalan tanpa tunggu decode gambar!
         self.scrim.remove_css_class("open");
         self.window.present();
@@ -650,6 +656,75 @@ impl WallpaperPicker {
                 this.scrim.add_css_class("open");
                 this.reload_files(false);
             }
+        });
+    }
+
+    // Fullbar/Frame: toolbar jadi kartu menempel di bawah bar
+    // (radius hanya bawah, meluncur keluar dari bar). Mode pill
+    // lain: tetap pill mengambang, diturunkan agar tidak menumpuk bar.
+    fn apply_toolbar_mode(&self) {
+        let (style, edge) = {
+            let s = self.settings.borrow();
+            (s.bar_style, s.bar_position)
+        };
+        let frame = style == BarStyle::Frame;
+        motion::set_class(&self.scrim, "frame-mode", frame);
+        motion::set_class(&self.toolbar_pill, "frame-card", frame);
+        // Sama-sama diturunkan di bawah bar, frame maupun pill.
+        let top = if edge == BarEdge::Top { 58 } else { 18 };
+        self.toolbar_pill.set_margin_top(top);
+    }
+
+    // Stage mengikuti geometri monitor aktif: lebar 92% layar
+    // (maks 1180), tinggi 84% (maks 760), kolom grid menyesuaikan.
+    fn apply_responsive_stage(&self) {
+        let (sw, sh) = gdk::Display::default()
+            .and_then(|d| d.monitors().item(0).and_downcast::<gdk::Monitor>())
+            .map(|m| {
+                let g = m.geometry();
+                (g.width() as f64, g.height() as f64)
+            })
+            .unwrap_or((1536.0, 960.0));
+        if self.settings.borrow().wallpaper_layout != WallpaperLayout::Slanted {
+            let stage_w = (sw * 0.92).clamp(560.0, 1180.0) as i32;
+            let stage_h = (sh * 0.84).clamp(420.0, 760.0) as i32;
+            self.stage.set_width_request(stage_w);
+            self.stage.set_height_request(stage_h);
+            let cols = ((stage_w as f64) / 230.0).floor().clamp(2.0, 6.0) as u32;
+            for g in &self.grids {
+                g.set_min_children_per_line(cols.min(3));
+                g.set_max_children_per_line(cols);
+            }
+        }
+    }
+
+    // Watcher ringan: cek tanda tangan daftar file tiap 3 detik
+    // selama picker terbuka; rescan hanya bila berubah (debounce
+    // alami oleh interval). Berhenti saat generasi berubah/tutup.
+    fn start_dir_watcher(&self, gen: u64) {
+        let this = self.clone();
+        let gen_ref = self.anim_gen.clone();
+        let mut last_sig = String::new();
+        glib::timeout_add_local(Duration::from_secs(3), move || {
+            if gen_ref.get() != gen || !this.window.is_visible() {
+                return glib::ControlFlow::Break;
+            }
+            let dir = this.wallpaper_dir();
+            let exts = match this.mode.get() {
+                WallMode::Static => IMAGE_EXTS,
+                WallMode::Live => VIDEO_EXTS,
+            };
+            let files = list_media(&dir, exts);
+            let sig = files
+                .iter()
+                .map(|f| f.to_string_lossy().to_string())
+                .collect::<Vec<_>>()
+                .join("|");
+            if !last_sig.is_empty() && sig != last_sig {
+                this.reload_files(false);
+            }
+            last_sig = sig;
+            glib::ControlFlow::Continue
         });
     }
 
@@ -733,16 +808,7 @@ impl WallpaperPicker {
                 return p;
             }
         }
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
-        let wp = PathBuf::from(&home).join("Pictures/Wallpapers");
-        if wp.is_dir() {
-            return wp;
-        }
-        let pics = PathBuf::from(&home).join("Pictures");
-        if pics.is_dir() {
-            return pics;
-        }
-        PathBuf::from(home)
+        default_wallpaper_dir().unwrap_or_else(|| PathBuf::from("/tmp"))
     }
 
     fn render_grid(&self, crossfade: bool) {
@@ -816,8 +882,7 @@ impl WallpaperPicker {
             self.stage.set_valign(Align::Center);
             self.stage.set_hexpand(false);
             self.stage.set_vexpand(true);
-            self.stage.set_width_request(920);
-            self.stage.set_height_request(540);
+            self.apply_responsive_stage();
             self.stage_meta.set_visible(true);
             self.stage_stack
                 .set_visible_child_name(if target_idx == 0 { "g0" } else { "g1" });
@@ -876,7 +941,7 @@ impl WallpaperPicker {
                 .css_classes(["wallpick-pic"])
                 .build();
 
-            let cached = thumb_cache_path(&path, is_live);
+            let cached = thumb_cache_path(&path, ThumbProfile::Grid);
             if cached.is_file() {
                 pic.set_filename(Some(&cached));
                 pic.add_css_class("ready");
@@ -970,11 +1035,11 @@ impl WallpaperPicker {
         let (tx, rx) = mpsc::channel::<(usize, PathBuf)>();
         let cancel_bg = cancel.clone();
         thread::spawn(move || {
-            for (idx, path, is_live) in src_jobs {
+            for (idx, path, _is_live) in src_jobs {
                 if cancel_bg.load(Ordering::Relaxed) {
                     return;
                 }
-                if let Some(thumb) = ensure_cached_thumb(&path, is_live) {
+                if let Some(thumb) = ensure_thumb(&path, ThumbProfile::Grid) {
                     if tx.send((idx, thumb)).is_err() {
                         return;
                     }

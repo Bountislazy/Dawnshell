@@ -138,7 +138,21 @@ fn primary_output() -> String {
     "eDP-1".to_string()
 }
 
+fn is_hyprland() -> bool {
+    std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some()
+}
+
 fn current_scale(output: &str) -> f64 {
+    if is_hyprland() {
+        if let Ok(out) = Command::new("hyprctl").args(["-j", "monitors"]).output() {
+            if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&out.stdout) {
+                if let Some(scale) = v[0]["scale"].as_f64() {
+                    return scale;
+                }
+            }
+        }
+        return 1.0;
+    }
     // Baca dari config.toml [output.<name>] scale; default 1.0.
     let Ok(text) = std::fs::read_to_string(umbriel_config_path()) else {
         return 1.0;
@@ -181,6 +195,33 @@ fn current_natural_scroll() -> bool {
 }
 
 fn apply_scale(output: &str, scale: f64) {
+    if is_hyprland() {
+        // Terapkan langsung ke Hyprland + simpan di hyprland.lua
+        let _ = Command::new("hyprctl")
+            .args([
+                "eval",
+                &format!(
+                    "hl.monitor({{ output = \"{output}\", mode = \"preferred\", position = \"auto\", scale = {scale} }})"
+                ),
+            ])
+            .output();
+        if let Ok(home) = std::env::var("HOME") {
+            let path = PathBuf::from(home).join(".config/hypr/hyprland.lua");
+            if let Ok(text) = std::fs::read_to_string(&path) {
+                let mut out = String::new();
+                for line in text.lines() {
+                    if line.trim_start().starts_with("scale") && line.contains('=') {
+                        out.push_str(&format!("    scale    = {scale},\n"));
+                    } else {
+                        out.push_str(line);
+                        out.push('\n');
+                    }
+                }
+                let _ = std::fs::write(&path, out);
+            }
+        }
+        return;
+    }
     set_toml_key(
         &format!("output.{output}"),
         "scale",

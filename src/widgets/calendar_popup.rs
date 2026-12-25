@@ -1,6 +1,7 @@
 use crate::context_menu::{self, MenuItem};
 use gtk::prelude::*;
 use gtk::{gdk, glib, Box, Button, Calendar, Label, Orientation, PositionType};
+use std::cell::Cell;
 
 pub struct CalendarPopup {
     pub content: Box,
@@ -8,15 +9,23 @@ pub struct CalendarPopup {
     weekday_label: Label,
     month_year_label: Label,
     calendar: Calendar,
+    // Tanggal terakhir yang sudah ditampilkan; refresh() saat popup dibuka
+    // dilewati bila hari belum berganti (hindari select_day + set_label +
+    // relayout grid kalender di jalur buka popup).
+    last_shown: Cell<Option<(i32, i32, i32)>>,
 }
 
 impl CalendarPopup {
     pub fn new() -> Self {
         // Layout melebar (horizontal) agar ringkas secara vertikal dan tidak menutupi tengah layar
         let content = Box::builder()
+            .orientation(Orientation::Vertical)
+            .spacing(12)
+            .css_classes(["calendar-popup"])
+            .build();
+        let cal_row = Box::builder()
             .orientation(Orientation::Horizontal)
             .spacing(14)
-            .css_classes(["calendar-popup"])
             .build();
 
         let (day_num, weekday, month_year) = today_parts();
@@ -74,8 +83,9 @@ impl CalendarPopup {
             jump_to_today(&cal_btn, &dn_btn, &wd_btn, &my_btn);
         });
 
-        content.append(&side);
-        content.append(&calendar);
+        cal_row.append(&side);
+        cal_row.append(&calendar);
+        content.append(&cal_row);
 
         // Klik kanan pada kartu Kalender: Lompat ke Hari Ini & Salin Tanggal
         let cal_ctx = calendar.clone();
@@ -114,10 +124,16 @@ impl CalendarPopup {
             weekday_label,
             month_year_label,
             calendar,
+            last_shown: Cell::new(today_ymd()),
         }
     }
 
     pub fn refresh(&self) {
+        let today = today_ymd();
+        if today.is_some() && today == self.last_shown.get() {
+            return;
+        }
+        self.last_shown.set(today);
         jump_to_today(
             &self.calendar,
             &self.day_num_label,
@@ -133,26 +149,37 @@ fn jump_to_today(
     weekday_label: &Label,
     month_year_label: &Label,
 ) {
-    if let Ok(now) = glib::DateTime::now_local() {
-        calendar.select_day(&now);
-    }
-    let (day_num, weekday, month_year) = today_parts();
+    let (day_num, weekday, month_year) = match glib::DateTime::now_local() {
+        Ok(now) => {
+            calendar.select_day(&now);
+            today_parts_from(&now)
+        }
+        Err(_) => today_parts(),
+    };
     day_num_label.set_label(&day_num);
     weekday_label.set_label(&weekday);
     month_year_label.set_label(&month_year);
 }
 
+fn today_ymd() -> Option<(i32, i32, i32)> {
+    glib::DateTime::now_local()
+        .ok()
+        .map(|now| (now.year(), now.month(), now.day_of_month()))
+}
+
+fn today_parts_from(now: &glib::DateTime) -> (String, String, String) {
+    let day = now.format("%d").map(|s| s.to_string()).unwrap_or_default();
+    let weekday = now.format("%A").map(|s| s.to_string()).unwrap_or_default();
+    let month_year = now
+        .format("%B %Y")
+        .map(|s| s.to_string())
+        .unwrap_or_default();
+    (day, weekday, month_year)
+}
+
 fn today_parts() -> (String, String, String) {
     match glib::DateTime::now_local() {
-        Ok(now) => {
-            let day = now.format("%d").map(|s| s.to_string()).unwrap_or_default();
-            let weekday = now.format("%A").map(|s| s.to_string()).unwrap_or_default();
-            let month_year = now
-                .format("%B %Y")
-                .map(|s| s.to_string())
-                .unwrap_or_default();
-            (day, weekday, month_year)
-        }
+        Ok(now) => today_parts_from(&now),
         Err(_) => ("--".to_string(), "Hari Ini".to_string(), "".to_string()),
     }
 }

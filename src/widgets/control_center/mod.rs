@@ -9,7 +9,7 @@ use backend::{
     ControlSnapshot,
 };
 use icons::{
-    apply_svg, draw_rounded_rect, load_hero_bg_pixbuf, SVG_AIRPLANE, SVG_AWAKE, SVG_BLUETOOTH,
+    apply_svg, draw_rounded_rect, load_hero_bg, SVG_AIRPLANE, SVG_AWAKE, SVG_BLUETOOTH,
     SVG_DND, SVG_LOCK, SVG_LOGOUT, SVG_NIGHT_LIGHT, SVG_POWEROFF, SVG_POWER_MODE, SVG_RESTART,
     SVG_SLEEP, SVG_SLIDER, SVG_THEME, SVG_WALLPAPER, SVG_WIFI,
 };
@@ -52,6 +52,8 @@ struct QuickTile {
     svg: &'static str,
     bg_pixbuf: Option<Rc<RefCell<Option<Pixbuf>>>>,
     bg_area: Option<DrawingArea>,
+    bg_anim: Option<Rc<RefCell<Option<gtk::gdk_pixbuf::PixbufAnimationIter>>>>,
+    bg_anim_gen: Rc<std::cell::Cell<u64>>,
 }
 
 impl QuickTile {
@@ -131,6 +133,8 @@ impl QuickTile {
             svg,
             bg_pixbuf: None,
             bg_area: None,
+            bg_anim: None,
+            bg_anim_gen: Rc::new(std::cell::Cell::new(0)),
         }
     }
 
@@ -233,8 +237,9 @@ impl QuickTile {
         root.append(&top);
         root.append(&bottom);
 
-        let bg_pixbuf: Rc<RefCell<Option<Pixbuf>>> =
-            Rc::new(RefCell::new(load_hero_bg_pixbuf(initial_bg)));
+        let (initial_pix, initial_iter) = load_hero_bg(initial_bg);
+        let bg_pixbuf: Rc<RefCell<Option<Pixbuf>>> = Rc::new(RefCell::new(initial_pix));
+        let bg_anim = Rc::new(RefCell::new(initial_iter));
         let bg_area = DrawingArea::builder()
             .can_target(false)
             .hexpand(true)
@@ -314,17 +319,70 @@ impl QuickTile {
             svg,
             bg_pixbuf: Some(bg_pixbuf),
             bg_area: Some(bg_area),
+            bg_anim: Some(bg_anim),
+            bg_anim_gen: Rc::new(std::cell::Cell::new(0)),
         }
     }
 
     fn set_bg_path(&self, path: Option<&str>) {
         if let (Some(slot), Some(area)) = (&self.bg_pixbuf, &self.bg_area) {
-            let next = load_hero_bg_pixbuf(path);
+            let (next, iter) = load_hero_bg(path);
             let has = next.is_some();
             *slot.borrow_mut() = next;
+            if let Some(anim_slot) = &self.bg_anim {
+                *anim_slot.borrow_mut() = iter;
+            }
             motion::set_class(&self.button, "has-bg", has);
             area.queue_draw();
+            self.start_bg_animation();
         }
+    }
+
+    /// Putar frame GIF mengikuti delay tiap frame; berhenti sendiri
+    /// saat background diganti statis/kosong atau tile tidak terlihat.
+    fn start_bg_animation(&self) {
+        let gen = self.bg_anim_gen.get().wrapping_add(1);
+        self.bg_anim_gen.set(gen);
+        let (Some(slot), Some(area), Some(anim_slot)) =
+            (&self.bg_pixbuf, &self.bg_area, &self.bg_anim)
+        else {
+            return;
+        };
+        if anim_slot.borrow().is_none() || motion::reduced_motion() {
+            return;
+        }
+        let slot = slot.clone();
+        let area = area.clone();
+        let anim_slot = anim_slot.clone();
+        let gen_ref = self.bg_anim_gen.clone();
+        fn step(
+            slot: Rc<RefCell<Option<Pixbuf>>>,
+            area: DrawingArea,
+            anim_slot: Rc<RefCell<Option<gtk::gdk_pixbuf::PixbufAnimationIter>>>,
+            gen_ref: Rc<std::cell::Cell<u64>>,
+            gen: u64,
+        ) {
+            let delay = {
+                let mut guard = anim_slot.borrow_mut();
+                let Some(iter) = guard.as_mut() else { return };
+                let delay = iter.delay_time().map(|d| d.as_millis() as u64).unwrap_or(100).max(20);
+                iter.advance(std::time::SystemTime::now());
+                *slot.borrow_mut() = Some(iter.pixbuf());
+                delay
+            };
+            area.queue_draw();
+            glib::timeout_add_local_once(
+                std::time::Duration::from_millis(delay),
+                move || {
+                    if gen_ref.get() == gen {
+                        // Tetap lanjut walau belum mapped (CC baru
+                        // dibuka); frame berikutnya tampil saat mapped.
+                        step(slot, area, anim_slot, gen_ref, gen);
+                    }
+                },
+            );
+        }
+        step(slot, area, anim_slot, gen_ref, gen);
     }
 
     fn set_state(&self, active: bool, sub: &str) {
@@ -403,6 +461,18 @@ struct TileAnimState {
 const TILE_GAP: f64 = 12.0;
 thread_local! {
     static TILE_ROW_H_CELL: Cell<f64> = const { Cell::new(86.0) };
+    static TILE_COLS_CELL: Cell<i32> = const { Cell::new(3) };
+}
+/// Kolom grid dari lebar konten bersih target (bukan alokasi lama):
+/// 3 kolom bila muat >=380px, selain itu 2 kolom (reflow penuh).
+fn cols_for_width(avail_w: f64) -> i32 {
+    if avail_w >= 380.0 { 3 } else { 2 }
+}
+fn tile_cols() -> i32 {
+    TILE_COLS_CELL.with(|c| c.get())
+}
+fn set_tile_cols(cols: i32) {
+    TILE_COLS_CELL.with(|c| c.set(cols));
 }
 fn tile_row_h() -> f64 {
     TILE_ROW_H_CELL.with(|c| c.get())
@@ -410,8 +480,20 @@ fn tile_row_h() -> f64 {
 fn set_tile_row_h(h: f64) {
     TILE_ROW_H_CELL.with(|c| c.set(h));
 }
+fn tile_rows() -> i32 {
+    if tile_cols() >= 3 { 4 } else { 6 }
+}
+/// Anchor maksimum Wi-Fi: kolom terakhir yang muat span-nya dan
+/// baris terbawah yang muat tinggi 2 baris (2 kolom: baris 4).
+fn max_wifi_anchor() -> (i32, i32) {
+    let cols = tile_cols();
+    ((cols - 2.min(cols)).max(0), (tile_rows() - 2).max(0))
+}
 fn tile_grid_h() -> i32 {
-    (4.0 * tile_row_h() + 3.0 * TILE_GAP) as i32
+    // 3 kolom: Wi-Fi 2x2 + 8 tile = 4 baris. 2 kolom: Wi-Fi span 2
+    // (2 baris) + 8 tile (4 baris) = 6 baris, tidak ada item hilang.
+    let rows = if tile_cols() >= 3 { 4.0 } else { 6.0 };
+    (rows * tile_row_h() + (rows - 1.0) * TILE_GAP) as i32
 }
 
 /// Lebar/tinggi logis monitor utama (mengecil saat display scale dibesarkan).
@@ -468,6 +550,7 @@ pub struct ControlCenter {
     tile_last_width: Rc<Cell<i32>>,
     wifi_anchor: Rc<Cell<(i32, i32)>>,
     edit_btn: Button,
+    settings_btn: Button,
     edit_mode: Rc<Cell<bool>>,
     edit_pick: Rc<Cell<Option<&'static str>>>,
     tile_order: Rc<RefCell<Vec<&'static str>>>,
@@ -482,6 +565,10 @@ pub struct ControlCenter {
     latest_req: Rc<Cell<u64>>,
     monitor_active: Rc<Cell<bool>>,
     anim_gen: Rc<Cell<u64>>,
+    /// Kunci layout terakhir yang diterapkan; apply_layout_mode dilewati
+    /// bila tidak ada yang berubah (menghindari detach/reattach revealer
+    /// + puluhan set properti + relayout di setiap buka CC).
+    layout_key: Rc<RefCell<Option<String>>>,
     inhibit_child: Rc<RefCell<Option<Child>>>,
     dnd_on: Rc<Cell<bool>>,
     night_on: Rc<Cell<bool>>,
@@ -529,7 +616,7 @@ impl ControlCenter {
         let card = Box::builder()
             .orientation(Orientation::Vertical)
             .spacing(18)
-            .width_request(1060)
+            .width_request(350)
             .halign(Align::Center)
             .valign(Align::Center)
             .css_classes(["cc-card"])
@@ -555,12 +642,16 @@ impl ControlCenter {
         greet_col.append(
             &Label::builder()
                 .label("CONTROL CENTER")
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .max_width_chars(16)
                 .halign(Align::Start)
                 .css_classes(["cc-eyebrow"])
                 .build(),
         );
         let greeting_lbl = Label::builder()
             .label(format_greeting())
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(18)
             .halign(Align::Start)
             .css_classes(["cc-greeting"])
             .build();
@@ -617,7 +708,6 @@ impl ControlCenter {
             ("controls", "preferences-other-symbolic", "Controls"),
             ("overview", "view-grid-symbolic", "Overview"),
             ("monitor", "utilities-system-monitor-symbolic", "Monitor"),
-            ("settings", "preferences-system-symbolic", "Settings"),
         ];
         let mut tab_buttons = Vec::new();
         for (id, icon_name, label) in tab_specs {
@@ -683,7 +773,19 @@ impl ControlCenter {
             .tooltip_text("Tutup (Esc)")
             .css_classes(["popup-icon-btn"])
             .build();
+        let settings_btn = Button::builder()
+            .child(
+                &Image::builder()
+                    .icon_name("preferences-system-symbolic")
+                    .pixel_size(21)
+                    .build(),
+            )
+            .can_focus(false)
+            .tooltip_text("Settings")
+            .css_classes(["popup-icon-btn", "cc-settings-btn"])
+            .build();
         util_box.append(&edit_btn);
+        util_box.append(&settings_btn);
         util_box.append(&capture_btn);
         util_box.append(&close_btn);
 
@@ -711,7 +813,7 @@ impl ControlCenter {
                 motion::dur(320)
             })
             .interpolate_size(true)
-            .hhomogeneous(true)
+            .hhomogeneous(false)
             .vhomogeneous(false)
             .css_classes(["cc-stack"])
             .build();
@@ -721,12 +823,14 @@ impl ControlCenter {
             .orientation(Orientation::Horizontal)
             .spacing(20)
             .hexpand(true)
+            .vexpand(true)
             .build();
 
         let left_col = Box::builder()
             .orientation(Orientation::Vertical)
             .spacing(16)
             .hexpand(true)
+            .vexpand(true)
             .build();
 
         let tiles_fixed = gtk::Fixed::builder()
@@ -805,9 +909,9 @@ impl ControlCenter {
         let tile_last_width: Rc<Cell<i32>> = Rc::new(Cell::new(0));
         // Penempatan awal (snap sesuai lebar default mode Center / Sidebar)
         let init_w = if settings.borrow().cc_style == ControlCenterStyle::Sidebar {
-            394.0
+            308.0
         } else {
-            610.0
+            524.0
         };
         apply_tile_targets(
             &tiles_fixed,
@@ -822,6 +926,8 @@ impl ControlCenter {
         let sliders_box = Box::builder()
             .orientation(Orientation::Vertical)
             .spacing(10)
+            .vexpand(true)
+            .valign(Align::End)
             .css_classes(["cc-sliders"])
             .build();
 
@@ -843,7 +949,8 @@ impl ControlCenter {
         let right_col = Box::builder()
             .orientation(Orientation::Vertical)
             .spacing(16)
-            .width_request(380)
+            .width_request(340)
+            .vexpand(true)
             .build();
 
         let media_card = Box::builder()
@@ -1038,14 +1145,14 @@ impl ControlCenter {
         let power_actions = Box::builder()
             .orientation(Orientation::Horizontal)
             .spacing(10)
-            .homogeneous(true)
+            .homogeneous(false)
             .build();
 
         let (lock_btn, lock_img) = build_power_action(SVG_LOCK, "Lock", false);
         let (sleep_btn, sleep_img) = build_power_action(SVG_SLEEP, "Sleep", false);
-        let (logout_btn, logout_img) = build_power_action(SVG_LOGOUT, "Log out", false);
-        let (restart_btn, restart_img) = build_power_action(SVG_RESTART, "Restart", false);
-        let (off_btn, off_img) = build_power_action(SVG_POWEROFF, "Shut down", true);
+        let (logout_btn, logout_img) = build_power_action(SVG_LOGOUT, "Log out (tahan)", false);
+        let (restart_btn, restart_img) = build_power_action(SVG_RESTART, "Restart (tahan)", false);
+        let (off_btn, off_img) = build_power_action(SVG_POWEROFF, "Shut down (tahan)", true);
 
         logout_btn.set_tooltip_text(Some("Tahan ~1 detik untuk Log out"));
         restart_btn.set_tooltip_text(Some("Tahan ~1 detik untuk Restart"));
@@ -1069,7 +1176,10 @@ impl ControlCenter {
         power_actions.append(&restart_slot);
         power_actions.append(&off_slot);
 
-        right_col.append(&media_card);
+        power_actions.set_valign(Align::End);
+        // Media player dihapus dari Control Center agar ringkas;
+        // widget-nya tidak lagi dipasang ke layout.
+        let _ = &media_card;
         right_col.append(&power_actions);
 
         controls_body.append(&left_col);
@@ -1078,7 +1188,9 @@ impl ControlCenter {
 
         // --- TAB 2: MONITOR ---
         let (monitor_page, monitor_refs) = build_monitor_tab();
+        monitor_page.set_overflow(gtk::Overflow::Hidden);
         stack.add_named(&monitor_page, Some("monitor"));
+        stack.set_vexpand(true);
 
         card.append(&head_row);
         card.append(&stack);
@@ -1300,6 +1412,7 @@ impl ControlCenter {
             tile_last_width,
             wifi_anchor,
             edit_btn: edit_btn.clone(),
+            settings_btn: settings_btn.clone(),
             edit_mode: Rc::new(Cell::new(false)),
             edit_pick: Rc::new(Cell::new(None)),
             tile_order,
@@ -1314,6 +1427,7 @@ impl ControlCenter {
             latest_req: Rc::new(Cell::new(0)),
             monitor_active: Rc::new(Cell::new(false)),
             anim_gen: Rc::new(Cell::new(0)),
+            layout_key: Rc::new(RefCell::new(None)),
             inhibit_child: Rc::new(RefCell::new(None)),
             dnd_on: Rc::new(Cell::new(false)),
             night_on: Rc::new(Cell::new(false)),
@@ -1366,31 +1480,6 @@ impl ControlCenter {
             let drag_claimed: Rc<Cell<bool>> = Rc::new(Cell::new(false));
             let drag_dirty: Rc<Cell<bool>> = Rc::new(Cell::new(false));
             let drag_id_slot: Rc<Cell<Option<&'static str>>> = Rc::new(Cell::new(None));
-
-            // Snap otomatis ketika lebar tiles_fixed berubah (misal pindah Center <-> Sidebar)
-            {
-                let tf = cc.tiles_fixed.clone();
-                let st_r = cc.tile_states.clone();
-                let ord_r = cc.tile_order.clone();
-                let anc_r = cc.wifi_anchor.clone();
-                let lw = cc.tile_last_width.clone();
-                let drg = cc.tile_dragging.clone();
-                cc.tiles_fixed.add_tick_callback(move |w, _| {
-                    let cur_w = w.width();
-                    if cur_w > 40 && cur_w != lw.get() && drg.get().is_none() {
-                        lw.set(cur_w);
-                        apply_tile_targets(
-                            &tf,
-                            &st_r,
-                            &ord_r.borrow(),
-                            anc_r.get(),
-                            cur_w as f64,
-                            true,
-                        );
-                    }
-                    glib::ControlFlow::Continue
-                });
-            }
 
             let cc_b = cc.clone();
             let start_b = drag_start.clone();
@@ -1459,8 +1548,9 @@ impl ControlCenter {
                     }
                 }
 
-                let total_w = (cc_u.tiles_fixed.width() as f64).max(300.0);
-                let col_w = (total_w - 2.0 * TILE_GAP) / 3.0;
+                let cols = tile_cols() as f64;
+                let total_w = (cc_u.tiles_fixed.width() as f64).max(200.0);
+                let col_w = (total_w - (cols - 1.0) * TILE_GAP) / cols;
                 let step_x = col_w + TILE_GAP;
                 let step_y = tile_row_h() + TILE_GAP;
 
@@ -1502,8 +1592,9 @@ impl ControlCenter {
                     // Hitung anchor 2x2 terdekat dari titik tengah Wi-Fi
                     let cx = nx + mw * 0.5;
                     let cy = ny + mh * 0.5;
-                    let acol = ((cx / step_x) - 1.0).round().clamp(0.0, 1.0) as i32;
-                    let arow = ((cy / step_y) - 1.0).round().clamp(0.0, 2.0) as i32;
+                    let (max_ac, max_ar) = max_wifi_anchor();
+                    let acol = ((cx / step_x) - 1.0).round().clamp(0.0, max_ac as f64) as i32;
+                    let arow = ((cy / step_y) - 1.0).round().clamp(0.0, max_ar as f64) as i32;
                     let next_anc = (acol, arow);
                     if next_anc != cc_u.wifi_anchor.get() {
                         cc_u.wifi_anchor.set(next_anc);
@@ -1589,6 +1680,26 @@ impl ControlCenter {
         });
 
         let open_set = Rc::new(on_open_settings);
+        {
+            let cc_set = cc.clone();
+            let set_cb = open_set.clone();
+            cc.settings_btn.connect_clicked(move |btn| {
+                if !motion::reduced_motion() {
+                    btn.remove_css_class("gear-spin");
+                    let b = btn.clone();
+                    gtk::glib::idle_add_local_once(move || {
+                        b.add_css_class("gear-spin");
+                        let b2 = b.clone();
+                        gtk::glib::timeout_add_local_once(
+                            std::time::Duration::from_millis(700),
+                            move || b2.remove_css_class("gear-spin"),
+                        );
+                    });
+                }
+                cc_set.close();
+                set_cb();
+            });
+        }
         for &(id, ref btn) in tab_buttons.iter() {
             let cc_tab = cc.clone();
             let set_cb = open_set.clone();
@@ -1787,12 +1898,14 @@ impl ControlCenter {
 
         let drag_b = GestureDrag::builder().button(1).build();
         let drag_start_x = Rc::new(Cell::new(0.0));
+        let bright_last_sent = Rc::new(Cell::new(-1i32));
         {
             let wv = ui.bright_wave.clone();
             let bval = ui.bright_val.clone();
             let bpct = ui.bright_pct.clone();
             let tx_b = cmd_tx.clone();
             let sx = drag_start_x.clone();
+            let last_b = bright_last_sent.clone();
             drag_b.connect_drag_begin(move |_, x, _| {
                 sx.set(x);
                 let frac = (x / (wv.width() as f64).max(1.0)).clamp(0.05, 1.0);
@@ -1800,7 +1913,10 @@ impl ControlCenter {
                 let pct = (frac * 100.0).round() as i32;
                 bpct.set_label(&format!("{pct}%"));
                 wv.queue_draw();
-                let _ = tx_b.send(ControlCmd::SetBrightness(pct));
+                if last_b.get() != pct {
+                    last_b.set(pct);
+                    let _ = tx_b.send(ControlCmd::SetBrightness(pct));
+                }
             });
         }
         {
@@ -1809,6 +1925,7 @@ impl ControlCenter {
             let bpct = ui.bright_pct.clone();
             let tx_b = cmd_tx.clone();
             let sx = drag_start_x;
+            let last_b = bright_last_sent;
             drag_b.connect_drag_update(move |_, dx, _| {
                 let x = sx.get() + dx;
                 let frac = (x / (wv.width() as f64).max(1.0)).clamp(0.05, 1.0);
@@ -1816,7 +1933,10 @@ impl ControlCenter {
                 let pct = (frac * 100.0).round() as i32;
                 bpct.set_label(&format!("{pct}%"));
                 wv.queue_draw();
-                let _ = tx_b.send(ControlCmd::SetBrightness(pct));
+                if last_b.get() != pct {
+                    last_b.set(pct);
+                    let _ = tx_b.send(ControlCmd::SetBrightness(pct));
+                }
             });
         }
         ui.bright_wave.add_controller(drag_b);
@@ -1843,7 +1963,7 @@ impl ControlCenter {
         let cc_sleep = cc.clone();
         sleep_btn.connect_clicked(move |_| {
             cc_sleep.close();
-            spawn_detached("systemctl", &["suspend"]);
+            spawn_detached("umbriel", &["msg", "spawn", "systemctl suspend"]);
         });
 
         // Aksi destruktif (Log out, Restart, Shut down) wajib tekan-tahan HeatHold ~950ms
@@ -1858,14 +1978,14 @@ impl ControlCenter {
         let restart_hold =
             crate::widgets::heat_hold::wrap_button(&restart_btn, 950, 14.0, move || {
                 cc_restart.close();
-                spawn_detached("systemctl", &["reboot"]);
+                spawn_detached("umbriel", &["msg", "spawn", "systemctl reboot"]);
             });
         restart_slot.append(&restart_hold);
 
         let cc_off = cc.clone();
         let off_hold = crate::widgets::heat_hold::wrap_button(&off_btn, 950, 14.0, move || {
             cc_off.close();
-            spawn_detached("systemctl", &["poweroff"]);
+            spawn_detached("umbriel", &["msg", "spawn", "systemctl poweroff"]);
         });
         off_slot.append(&off_hold);
 
@@ -1889,6 +2009,8 @@ impl ControlCenter {
         self.select_tab(tab);
         self.sync_local_tiles();
         self.refresh_all_svgs();
+        // Putar GIF background kartu Wi-Fi setiap CC dibuka
+        self.ui.wifi_tile.start_bg_animation();
         self.send_tracked(ControlCmd::Refresh);
 
         self.scrim.remove_css_class("open");
@@ -1912,7 +2034,7 @@ impl ControlCenter {
                 let n = ticks.get().saturating_add(1);
                 ticks.set(n);
                 if n >= 1 {
-                    rev.set_transition_duration(motion::dur(320));
+                    rev.set_transition_duration(motion::dur(440));
                     rev.set_reveal_child(true);
                     return glib::ControlFlow::Break;
                 }
@@ -1952,12 +2074,12 @@ impl ControlCenter {
         let is_sidebar = self.settings.borrow().cc_style == ControlCenterStyle::Sidebar;
         if is_sidebar && !motion::reduced_motion() {
             self.sidebar_revealer
-                .set_transition_duration(motion::dur(240));
+                .set_transition_duration(motion::dur(320));
             self.sidebar_revealer.set_reveal_child(false);
         }
         self.scrim.remove_css_class("open");
 
-        let dur = motion::dur(if is_sidebar { 260 } else { 160 });
+        let dur = motion::dur(if is_sidebar { 340 } else { 220 });
         if dur == 0 || !self.window.is_visible() {
             self.window.set_visible(false);
             return;
@@ -1979,45 +2101,54 @@ impl ControlCenter {
         let xshort = screen_h < 900;
         motion::set_class(&self.card, "cc-short", short);
         motion::set_class(&self.card, "cc-xshort", xshort);
-        // Scale sangat besar: sembunyikan media player agar tile tidak
-        // perlu menyusut di bawah tinggi minimum kontennya (overlap).
-        if let Some(media_card) = self.right_col.first_child() {
-            media_card.set_visible(!xshort);
-        }
-        let row_h = if short {
-            58.0
-        } else if compact_w {
-            70.0
+        let item_scale = self.settings.borrow().cc_item_scale.clamp(0.7, 1.3) as f64;
+        motion::set_class(&self.card, "cc-items-compact", item_scale < 0.95);
+        motion::set_class(&self.card, "cc-items-large", item_scale > 1.05);
+        // Item fleksibel sampai bawah: tinggi baris tile dihitung dari
+        // sisa tinggi layar setelah header/tab/slider/tombol daya,
+        // sehingga grid mengisi panel tanpa ruang kosong di bawah.
+        let sidebar = self.card.has_css_class("sidebar-mode");
+        let rows = if tile_cols() >= 3 { 4.0 } else { 6.0 };
+        let row_h = if sidebar {
+            let avail = screen_h as f64 - 410.0 - (rows - 1.0) * TILE_GAP;
+            (avail / rows * item_scale).clamp(52.0, 110.0)
         } else {
-            86.0
+            (if short {
+                58.0
+            } else if compact_w {
+                70.0
+            } else {
+                86.0
+            }) * item_scale
         };
         set_tile_row_h(row_h);
         self.tiles_fixed.set_height_request(tile_grid_h());
-        let art = if xshort {
-            72
-        } else if short {
-            96
-        } else if compact_w {
-            132
-        } else {
-            184
-        };
-        self.ui.media_art_area.set_content_width(art);
-        self.ui.media_art_area.set_content_height(art);
-        if let Some(parent) = self.ui.media_art_area.parent() {
-            parent.set_size_request(art, art);
-        }
-        self.ui.media_artist.set_visible(!xshort);
         self.controls_body.set_spacing(if short { 10 } else { 20 });
         self.right_col.set_spacing(if short { 8 } else { 16 });
     }
 
     fn apply_layout_mode(&self, style: ControlCenterStyle) {
         let is_sidebar = style == ControlCenterStyle::Sidebar;
-        let (bar_style, bar_edge) = {
+        let (bar_style, bar_edge, cc_item_scale) = {
             let s = self.settings.borrow();
-            (s.bar_style, s.bar_position)
+            (s.bar_style, s.bar_position, s.cc_item_scale)
         };
+        let (screen_w0, screen_h0) = logical_screen_size(&self.window);
+        let target_bucket = if is_sidebar { 350 } else { 920 };
+        let cols_bucket = cols_for_width(if is_sidebar {
+            308.0
+        } else {
+            524.0
+        });
+        let key = format!(
+            "{style:?}|{bar_style:?}|{bar_edge:?}|{screen_w0}x{screen_h0}|cols{cols_bucket}|w{target_bucket}|h{}|scale{}|{cc_item_scale:.2}",
+            screen_h0 / 100,
+            self.window.scale_factor()
+        );
+        if self.layout_key.borrow().as_deref() == Some(key.as_str()) {
+            return;
+        }
+        *self.layout_key.borrow_mut() = Some(key);
         let attach_frame = is_sidebar && bar_style == BarStyle::Frame;
         // Mode macOS: Control Center kartu mengambang ringkas di bawah bar,
         // bukan panel full-height (itu khusus mode Frame/full bar).
@@ -2067,53 +2198,50 @@ impl ControlCenter {
                 },
             );
 
+            self.window.set_margin(Edge::Right, if macos { 0 } else { -2 });
             self.scrim.set_orientation(Orientation::Horizontal);
+            // Tinggi fill to screen; lebar fleksibel dari cc_width_pct.
             self.sidebar_shell.set_halign(Align::End);
-            self.sidebar_shell.set_valign(if macos {
-                if bar_edge == BarEdge::Bottom { Align::End } else { Align::Start }
-            } else {
-                Align::Fill
-            });
-            self.sidebar_shell.set_vexpand(!macos);
+            self.sidebar_shell.set_valign(Align::Fill);
+            self.sidebar_shell.set_vexpand(true);
             self.sidebar_revealer.set_halign(Align::End);
-            self.sidebar_revealer.set_valign(if macos {
-                if bar_edge == BarEdge::Bottom { Align::End } else { Align::Start }
-            } else {
-                Align::Fill
-            });
-            self.sidebar_revealer.set_vexpand(!macos);
+            self.sidebar_revealer.set_valign(Align::Fill);
+            self.sidebar_revealer.set_vexpand(true);
             self.card.set_halign(Align::End);
-            self.card.set_vexpand(!macos);
-            self.card.set_valign(if macos {
-                if bar_edge == BarEdge::Bottom { Align::End } else { Align::Start }
+            self.card.set_vexpand(true);
+            self.card.set_valign(Align::Fill);
+            // macOS: kartu mengambang di tengah vertikal area di bawah
+            // bar (margin atas 44, bawah 12) agar pas di tengah.
+            self.card.set_margin_top(if macos {
+                if bar_edge == BarEdge::Top { 38 } else { 12 }
             } else {
-                Align::Fill
+                0
             });
-            self.card.set_margin_top(if macos && bar_edge == BarEdge::Top { 44 } else { 0 });
-            self.card.set_margin_bottom(if macos && bar_edge == BarEdge::Bottom { 44 } else { 0 });
+            self.card.set_margin_bottom(if macos {
+                if bar_edge == BarEdge::Bottom { 38 } else { 12 }
+            } else {
+                0
+            });
             self.card.set_margin_end(if macos { 12 } else { 0 });
             let (screen_w, screen_h) = logical_screen_size(&self.window);
-            let cc_w = if macos {
-                ((screen_w as f64 * 0.25) as i32)
-                    .clamp(360, 450)
-                    .min((screen_w - 16).max(280))
-            } else {
-                ((screen_w as f64 * 0.27) as i32)
-                    .clamp(320, 520)
-                    .min((screen_w - 16).max(280))
-            };
+            // Lebar dari Settings (persen layar logis): proporsional di
+            // semua display scale, tetap diklem agar tidak keluar batas.
+            // Lebar sidebar tetap ramping & fleksibel mengikuti layar
+            // sempit; tidak ada lagi pengaturan lebar di Settings.
+            let cc_w = 350.min((screen_w - 16).max(280));
             let ear = if attach_frame { 18 } else { 0 };
             self.card.set_width_request(cc_w - ear);
             self.card.set_overflow(gtk::Overflow::Hidden);
             self.stack.set_overflow(gtk::Overflow::Hidden);
             self.tiles_fixed.set_overflow(gtk::Overflow::Hidden);
-            let compact = macos || cc_w < 470;
+            set_tile_cols(cols_for_width((cc_w - ear - 24) as f64));
+            let compact = macos || cc_w < 470 || self.settings.borrow().cc_item_scale < 0.95;
             motion::set_class(&self.card, "cc-compact", compact);
             self.apply_height_density(if macos { screen_h.min(1120) } else { screen_h }, compact);
             self.tile_last_width.set(0);
             // Kunci lebar grid tile ke lebar kartu agar natural size anak
             // tidak memaksa kartu melebar / tile menonjol keluar tepi kiri.
-            let grid_w = (cc_w - ear - 24).max(280) as f64;
+            let grid_w = (cc_w - ear - 24).max(190) as f64;
             self.tiles_fixed
                 .set_size_request(grid_w as i32, tile_grid_h());
             apply_tile_targets(
@@ -2131,15 +2259,18 @@ impl ControlCenter {
             self.tab_bar.set_homogeneous(true);
             self.tab_bar.set_hexpand(true);
             self.controls_body.set_orientation(Orientation::Vertical);
+            self.controls_body.set_valign(Align::Fill);
+            self.right_col.set_valign(Align::Fill);
             self.right_col.set_width_request(-1);
             self.right_col.set_hexpand(true);
             self.stack.set_hhomogeneous(false);
             self.stack.set_vhomogeneous(false);
-            self.stack.set_width_request((cc_w - ear - 24).max(280));
+            self.stack.set_width_request((cc_w - ear - 24).max(190));
             self.scrim.set_end_widget(Some(&self.sidebar_revealer));
         } else {
             self.window.set_layer(Layer::Overlay);
             self.window.set_exclusive_zone(-1);
+            self.window.set_margin(Edge::Right, 0);
             self.window.set_margin(Edge::Top, 0);
             self.window.set_margin(Edge::Bottom, 0);
 
@@ -2160,8 +2291,8 @@ impl ControlCenter {
             motion::set_class(&self.card, "cc-compact", screen_w < 1150);
             self.apply_height_density(screen_h, screen_w < 1150);
             self.tile_last_width.set(0);
-            self.card
-                .set_width_request(1060.min((screen_w as f64 * 0.94) as i32));
+            let center_w = 920.min((screen_w as f64 * 0.94) as i32);
+            self.card.set_width_request(center_w);
             self.head_row.set_orientation(Orientation::Horizontal);
             self.head_row.set_spacing(16);
             self.time_col.set_visible(true);
@@ -2175,7 +2306,7 @@ impl ControlCenter {
                 self.right_col.set_hexpand(true);
             } else {
                 self.controls_body.set_orientation(Orientation::Horizontal);
-                self.right_col.set_width_request(380);
+                self.right_col.set_width_request(340);
                 self.right_col.set_hexpand(false);
             }
             self.scrim.set_center_widget(Some(&self.sidebar_revealer));
@@ -2188,6 +2319,15 @@ impl ControlCenter {
     }
 
     fn set_edit_mode(&self, on: bool) {
+        // Jalur buka/tutup CC selalu memanggil set_edit_mode(false);
+        // lewati loop kelas tile bila memang sudah mati dan bersih.
+        if !on
+            && !self.edit_mode.get()
+            && self.edit_pick.get().is_none()
+            && self.tile_dragging.get().is_none()
+        {
+            return;
+        }
         self.edit_mode.set(on);
         self.edit_pick.set(None);
         self.tile_dragging.set(None);
@@ -2249,7 +2389,8 @@ impl ControlCenter {
             let slots = free_cells_for_anchor(self.wifi_anchor.get());
             if let Some(pos) = self.tile_order.borrow().iter().position(|&k| k == other) {
                 if let Some(&(c, r)) = slots.get(pos) {
-                    let next_anc = (c.clamp(0, 1), r.clamp(0, 2));
+                    let (max_ac, max_ar) = max_wifi_anchor();
+                    let next_anc = (c.clamp(0, max_ac), r.clamp(0, max_ar));
                     self.wifi_anchor.set(next_anc);
                 }
             }
@@ -2331,9 +2472,11 @@ impl ControlCenter {
 
     fn select_tab(&self, tab: &str) {
         let same = self.stack.visible_child_name().as_deref() == Some(tab);
-        self.stack.set_visible_child_name(tab);
-        for &(id, ref btn) in self.tab_buttons.iter() {
-            motion::set_class(btn, "active", id == tab);
+        if !same {
+            self.stack.set_visible_child_name(tab);
+            for &(id, ref btn) in self.tab_buttons.iter() {
+                motion::set_class(btn, "active", id == tab);
+            }
         }
 
         if !same && !motion::reduced_motion() {
@@ -2352,8 +2495,15 @@ impl ControlCenter {
     }
 
     fn sync_local_tiles(&self) {
-        self.ui.greeting_lbl.set_label(&format_greeting());
-        self.ui.head_clock_lbl.set_label(&format_head_clock());
+        // set_label dengan teks yang sama tetap memicu relayout; bandingkan dulu.
+        let greeting = format_greeting();
+        if self.ui.greeting_lbl.text() != greeting {
+            self.ui.greeting_lbl.set_label(&greeting);
+        }
+        let clock = format_head_clock();
+        if self.ui.head_clock_lbl.text() != clock {
+            self.ui.head_clock_lbl.set_label(&clock);
+        }
         let s = self.settings.borrow();
         let wall_sub = match s.wallpaper.as_deref() {
             Some(p) if is_video_path(Path::new(p)) => "Live video",
@@ -2576,7 +2726,7 @@ fn load_tile_layout(saved: Option<&[String]>) -> ((i32, i32), Vec<&'static str>)
                 parts.next().and_then(|v| v.parse::<i32>().ok()),
                 parts.next().and_then(|v| v.parse::<i32>().ok()),
             ) {
-                anchor = (c.clamp(0, 1), r.clamp(0, 2));
+                anchor = (c.clamp(0, 1), r.clamp(0, 4));
             }
             continue;
         }
@@ -2594,19 +2744,26 @@ fn load_tile_layout(saved: Option<&[String]>) -> ((i32, i32), Vec<&'static str>)
     (anchor, out)
 }
 
-/// 8 sel kosong (kiri->kanan, atas->bawah) di grid 3x4 setelah Wi-Fi 2x2 menempati `(ac, ar)`.
+/// 8 sel kosong (kiri->kanan, atas->bawah) setelah Wi-Fi span
+/// min(2, cols) x 2 menempati `(ac, ar)`. Reflow penuh: semua tile
+/// tetap tampil, baris bertambah saat 2 kolom.
 fn free_cells_for_anchor(anchor: (i32, i32)) -> [(i32, i32); 8] {
-    let ac = anchor.0.clamp(0, 1);
-    let ar = anchor.1.clamp(0, 2);
+    let cols = tile_cols();
+    let span = 2.min(cols);
+    let ac = anchor.0.clamp(0, (cols - span).max(0));
+    let ar = anchor.1.clamp(0, max_wifi_anchor().1);
     let mut out = [(0, 0); 8];
     let mut idx = 0;
-    for r in 0..4 {
-        for c in 0..3 {
-            let in_wifi = c >= ac && c < ac + 2 && r >= ar && r < ar + 2;
+    for r in 0..8 {
+        for c in 0..cols {
+            let in_wifi = c >= ac && c < ac + span && r >= ar && r < ar + 2;
             if !in_wifi && idx < 8 {
                 out[idx] = (c, r);
                 idx += 1;
             }
+        }
+        if idx >= 8 {
+            break;
         }
     }
     out
@@ -2620,11 +2777,16 @@ fn apply_tile_targets(
     total_w: f64,
     snap: bool,
 ) {
-    let col_w = ((total_w - 2.0 * TILE_GAP) / 3.0).max(60.0);
+    // Satu-satunya sumber kebenaran: total_w adalah lebar target dari
+    // apply_layout_mode, bukan alokasi lama tiles_fixed.
+    let cols = cols_for_width(total_w);
+    set_tile_cols(cols);
+    let col_w = ((total_w - (cols as f64 - 1.0) * TILE_GAP) / cols as f64).max(60.0);
     let step_x = col_w + TILE_GAP;
     let step_y = tile_row_h() + TILE_GAP;
-    let ac = wifi_anchor.0.clamp(0, 1);
-    let ar = wifi_anchor.1.clamp(0, 2);
+    let span = 2.min(cols);
+    let ac = wifi_anchor.0.clamp(0, (cols - span).max(0));
+    let ar = wifi_anchor.1.clamp(0, max_wifi_anchor().1);
     let slots = free_cells_for_anchor((ac, ar));
 
     let mut states = tile_states.borrow_mut();
@@ -2633,8 +2795,8 @@ fn apply_tile_targets(
             (
                 ac as f64 * step_x,
                 ar as f64 * step_y,
-                2.0 * col_w + TILE_GAP,
-                2.0 * tile_row_h() + TILE_GAP - if tile_row_h() < 70.0 { 2.0 } else { 1.0 },
+                span as f64 * col_w + (span as f64 - 1.0) * TILE_GAP,
+                2.0 * tile_row_h() + TILE_GAP,
             )
         } else {
             let pos = order.iter().position(|&k| k == st.id).unwrap_or(0).min(7);
@@ -2650,6 +2812,7 @@ fn apply_tile_targets(
             st.cur_y = ty;
             st.cur_w = tw;
             st.cur_h = th;
+            st.button.set_size_request(-1, -1);
             st.button
                 .set_size_request(tw.round() as i32, th.round() as i32);
             fixed.move_(&st.button, tx, ty);

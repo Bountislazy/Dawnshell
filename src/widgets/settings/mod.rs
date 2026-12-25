@@ -12,16 +12,18 @@ mod tab_lockscreen;
 mod tab_motion;
 mod tab_profile;
 mod tab_wallpaper;
+mod tab_zotero;
 mod tab_widgets;
 
 use crate::dock::DockHandle;
 use crate::motion;
+use crate::motion::attached_shape::{AttachEdge, AttachedShape, DockSide};
 use crate::settings::Settings;
 use gtk::prelude::*;
 use gtk::{
     gdk, glib, Align, Application, ApplicationWindow, Box, Button, CenterBox, Entry,
-    EventControllerKey, GestureClick, Image, Label, Orientation, ScrolledWindow, Stack,
-    StackTransitionType,
+    EventControllerKey, GestureClick, Image, Label, Orientation, Overlay, Revealer,
+    RevealerTransitionType, ScrolledWindow, Stack, StackTransitionType,
 };
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use row::{SearchEntry, SettingsCtx};
@@ -35,6 +37,9 @@ type ChangeCallback = Rc<dyn Fn(&Settings)>;
 struct BuiltUi {
     window: ApplicationWindow,
     scrim: CenterBox,
+    card: Box,
+    shape: AttachedShape,
+    revealer: Revealer,
     pane_stack: Stack,
     content_stack: Stack,
     nav_buttons: Vec<(&'static str, Button)>,
@@ -123,20 +128,62 @@ impl SettingsWindow {
             ui.anim_gen.set(gen);
 
             ui.set_search_active(false);
-            ui.ctx.sync_all();
             ui.set_reduced_motion(motion::reduced_motion());
             if let Some(tab) = initial_tab {
                 ui.select_tab(tab);
             }
+            // Mode attach bawah: kartu menempel tepi bawah seperti widget
+            // jam dan menggantikan dock selama Settings terbuka.
+            let attach = self.state.borrow().settings_attach_bottom;
+            ui.apply_attach_mode(attach);
+            self.dock.set_suppressed(attach);
 
             ui.scrim.remove_css_class("open");
+            ui.revealer.remove_css_class("sp-slide-out");
+            ui.revealer.remove_css_class("sp-slide-in");
+            ui.revealer.remove_css_class("sp-slide-start");
+            // Slide transform murni seperti dock: tanpa fade, tanpa
+            // resize surface per frame.
+            ui.revealer
+                .set_transition_type(RevealerTransitionType::None);
+            ui.revealer.set_transition_duration(0);
+            ui.revealer.set_reveal_child(true);
+            // Posisikan kartu di bawah layar SEBELUM window tampil,
+            // agar tidak muncul sekali di posisi akhir lalu meluncur
+            // lagi (bug muncul 2x).
+            if attach && !motion::reduced_motion() {
+                ui.revealer.add_css_class("sp-slide-start");
+            }
             ui.window.present();
 
+            // Frame pertama tampil dulu; sinkronisasi semua tab (termasuk
+            // rebuild daftar pin/tools) menyusul di idle, bukan menghalangi
+            // jalur buka.
             let scrim = ui.scrim.clone();
+            let ctx = ui.ctx.clone();
+            let rev = ui.revealer.clone();
             let gen_ref = ui.anim_gen.clone();
             glib::idle_add_local_once(move || {
                 if gen_ref.get() == gen {
                     scrim.add_css_class("open");
+                    if attach && !motion::reduced_motion() {
+                        rev.remove_css_class("sp-slide-start");
+                        rev.add_css_class("sp-slide-in");
+                        // sync_all berat: tunda sampai slide selesai
+                        // agar animasi tidak patah di tengah.
+                        let ctx2 = ctx.clone();
+                        let gen2 = gen_ref.clone();
+                        glib::timeout_add_local_once(
+                            Duration::from_millis(780),
+                            move || {
+                                if gen2.get() == gen {
+                                    ctx2.sync_all();
+                                }
+                            },
+                        );
+                    } else {
+                        ctx.sync_all();
+                    }
                 }
             });
         }
@@ -149,17 +196,25 @@ impl SettingsWindow {
 
             ui.set_search_active(false);
             ui.scrim.remove_css_class("open");
+            let attach = self.state.borrow().settings_attach_bottom;
+            if attach && !motion::reduced_motion() {
+                ui.revealer.remove_css_class("sp-slide-in");
+                ui.revealer.add_css_class("sp-slide-out");
+            }
 
-            let dur = motion::dur(150);
+            let dur = motion::dur(if attach { 540 } else { 260 });
             if dur == 0 || !ui.window.is_visible() {
                 ui.window.set_visible(false);
+                self.dock.set_suppressed(false);
                 return;
             }
             let win = ui.window.clone();
+            let dock = self.dock.clone();
             let gen_ref = ui.anim_gen.clone();
             glib::timeout_add_local_once(Duration::from_millis(dur as u64), move || {
                 if gen_ref.get() == gen {
                     win.set_visible(false);
+                    dock.set_suppressed(false);
                 }
             });
         }
@@ -432,6 +487,12 @@ impl SettingsWindow {
                         page: tab_cloud::build(&ctx),
                     },
                     TabDef {
+                        id: tab_zotero::ID,
+                        title: tab_zotero::TITLE,
+                        icon: tab_zotero::ICON,
+                        page: tab_zotero::build(&ctx),
+                    },
+                    TabDef {
                         id: tab_launcher::ID,
                         title: tab_launcher::TITLE,
                         icon: tab_launcher::ICON,
@@ -637,7 +698,25 @@ impl SettingsWindow {
 
         card.append(&sidebar);
         card.append(&right_wrap);
-        scrim.set_center_widget(Some(&card));
+
+        // Latar vector menempel bawah (rounded keluar di kedua sudut bawah,
+        // rounded kedalam di sudut atas) seperti kartu popup lainnya;
+        // hanya terlihat pada mode attach bawah.
+        let shape = AttachedShape::with_radii(AttachEdge::Bottom, DockSide::Center, 18.0, 14.0);
+        shape.area.set_visible(false);
+        let overlay = Overlay::new();
+        overlay.set_child(Some(&shape.area));
+        overlay.add_overlay(&card);
+        overlay.set_measure_overlay(&card, true);
+        let revealer = Revealer::builder()
+            .transition_type(RevealerTransitionType::None)
+            .transition_duration(0)
+            .reveal_child(true)
+            .halign(Align::Center)
+            .valign(Align::Center)
+            .child(&overlay)
+            .build();
+        scrim.set_center_widget(Some(&revealer));
 
         if motion::reduced_motion() {
             window.add_css_class("reduced-motion");
@@ -647,6 +726,9 @@ impl SettingsWindow {
         let built = BuiltUi {
             window,
             scrim,
+            card,
+            shape,
+            revealer,
             pane_stack,
             content_stack,
             nav_buttons,
@@ -783,7 +865,31 @@ impl BuiltUi {
             .set_transition_duration(if reduced { 0 } else { motion::dur(160) });
     }
 
+    /// Terapkan mode tampilan: kartu tengah (default) atau attach bawah
+    /// menempel tepi layar seperti kartu widget jam.
+    fn apply_attach_mode(&self, attach: bool) {
+        motion::set_class(&self.card, "sp-attach-bottom", attach);
+        motion::set_class(&self.scrim, "sp-attach-bottom", attach);
+        self.shape.area.set_visible(attach);
+        if attach {
+            self.shape.area.queue_draw();
+        }
+        // Ruang telinga (rounded keluar) di kiri-kanan kartu saat attach.
+        self.card.set_margin_start(if attach { 18 } else { 0 });
+        self.card.set_margin_end(if attach { 18 } else { 0 });
+        self.card.set_overflow(if attach {
+            gtk::Overflow::Hidden
+        } else {
+            gtk::Overflow::Visible
+        });
+        self.revealer
+            .set_valign(if attach { Align::End } else { Align::Center });
+    }
+
     fn select_tab(&self, id: &str) {
+        if self.content_stack.visible_child_name().as_deref() == Some(id) {
+            return;
+        }
         self.content_stack.set_visible_child_name(id);
         for (idx, &(btn_id, ref btn)) in self.nav_buttons.iter().enumerate() {
             let active = btn_id == id;
@@ -814,6 +920,9 @@ impl BuiltUi {
     }
 
     fn set_search_active(&self, active: bool) {
+        if !active && !self.search_active.get() {
+            return;
+        }
         self.search_active.set(active);
         motion::set_class(&self.search_btn, "active", active);
         if active {

@@ -1,9 +1,19 @@
 use crate::theme;
 use gtk::cairo;
-use gtk::gdk_pixbuf::{Pixbuf, PixbufLoader};
+use gtk::gdk_pixbuf::{Pixbuf, PixbufAnimation, PixbufAnimationIter, PixbufLoader};
 use gtk::prelude::*;
 use gtk::Image;
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::PathBuf;
+
+thread_local! {
+    /// Cache hasil raster SVG per (template, warna, ukuran). Tanpa ini,
+    /// membuka Control Center me-render ulang belasan ikon yang sama
+    /// secara sinkron di jalur animasi buka.
+    static SVG_PIXBUF_CACHE: RefCell<HashMap<(String, String, i32), Pixbuf>> =
+        RefCell::new(HashMap::new());
+}
 
 // === Kumpulan SVG Inline Material You (24x24 seragam, warna otomatis mengikuti tema via `{COLOR}`) ===
 
@@ -135,14 +145,6 @@ pub(super) const SVG_POWEROFF: &str = r#"
 </svg>
 "#;
 
-pub(super) fn render_svg_pixbuf(svg: &str) -> Option<Pixbuf> {
-    let loader = PixbufLoader::with_type("svg").ok()?;
-    loader.set_size(64, 64);
-    loader.write(svg.as_bytes()).ok()?;
-    loader.close().ok()?;
-    loader.pixbuf()
-}
-
 pub(super) fn render_svg_pixbuf_sized(svg: &str, px: i32) -> Option<Pixbuf> {
     let loader = PixbufLoader::with_type("svg").ok()?;
     loader.set_size(px, px);
@@ -162,14 +164,28 @@ pub(super) fn icon_color_for_widget(widget: &impl IsA<gtk::Widget>) -> &'static 
     {
         return pal.accent;
     }
+    // Kartu kaca gelap macOS: ikon outline putih agar terbaca
+    let mut w = widget.clone().upcast::<gtk::Widget>();
+    loop {
+        if w.has_css_class("cc-macos") {
+            return "#ffffff";
+        }
+        match w.parent() {
+            Some(parent) => w = parent,
+            None => break,
+        }
+    }
     pal.subtext
 }
 
-pub(super) fn load_hero_bg_pixbuf(raw_path: Option<&str>) -> Option<Pixbuf> {
-    let raw = raw_path?.trim();
-    if raw.is_empty() {
-        return None;
-    }
+/// Muat background hero: gambar statis (PNG/JPG/WebP) atau GIF
+/// beranimasi (iterator frame dikembalikan untuk diputar).
+pub(super) fn load_hero_bg(
+    raw_path: Option<&str>,
+) -> (Option<Pixbuf>, Option<PixbufAnimationIter>) {
+    let Some(raw) = raw_path.map(|r| r.trim()).filter(|r| !r.is_empty()) else {
+        return (None, None);
+    };
     let path = if let Some(rest) = raw.strip_prefix("~/") {
         std::env::var("HOME")
             .ok()
@@ -179,9 +195,20 @@ pub(super) fn load_hero_bg_pixbuf(raw_path: Option<&str>) -> Option<Pixbuf> {
         PathBuf::from(raw)
     };
     if !path.is_file() {
-        return None;
+        return (None, None);
     }
-    Pixbuf::from_file_at_scale(&path, 640, 420, true).ok()
+    let is_gif = path
+        .extension()
+        .is_some_and(|e| e.to_string_lossy().eq_ignore_ascii_case("gif"));
+    if is_gif {
+        if let Ok(anim) = PixbufAnimation::from_file(&path) {
+            if !anim.is_static_image() {
+                let iter = anim.iter(None);
+                return (Some(iter.pixbuf()), Some(iter));
+            }
+        }
+    }
+    (Pixbuf::from_file_at_scale(&path, 640, 420, true).ok(), None)
 }
 
 pub(super) fn draw_rounded_rect(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
@@ -198,12 +225,26 @@ pub(super) fn draw_rounded_rect(cr: &cairo::Context, x: f64, y: f64, w: f64, h: 
 
 pub(super) fn apply_svg(image: &Image, color_source: &impl IsA<gtk::Widget>, template: &str) {
     let color = icon_color_for_widget(color_source);
-    let svg = template.replace("{COLOR}", color);
-    let is_album = template == SVG_MEDIA_ALBUM;
-    let pix = if is_album {
-        render_svg_pixbuf_sized(&svg, 128)
-    } else {
-        render_svg_pixbuf(&svg)
+    let px = if template == SVG_MEDIA_ALBUM { 128 } else { 64 };
+    let key = (template.to_string(), color.to_string(), px);
+    let cached = SVG_PIXBUF_CACHE.with(|c| c.borrow().get(&key).cloned());
+    let pix = match cached {
+        Some(pixbuf) => Some(pixbuf),
+        None => {
+            let svg = template.replace("{COLOR}", color);
+            let rendered = render_svg_pixbuf_sized(&svg, px);
+            if let Some(pixbuf) = &rendered {
+                SVG_PIXBUF_CACHE.with(|c| {
+                    let mut cache = c.borrow_mut();
+                    // Warna tema/matugen bisa berganti; batasi ukuran cache.
+                    if cache.len() >= 96 {
+                        cache.clear();
+                    }
+                    cache.insert(key, pixbuf.clone());
+                });
+            }
+            rendered
+        }
     };
     if let Some(pixbuf) = pix {
         image.set_from_pixbuf(Some(&pixbuf));

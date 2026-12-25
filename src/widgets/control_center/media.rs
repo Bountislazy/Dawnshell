@@ -398,18 +398,17 @@ pub(super) fn build_power_action(svg: &'static str, label: &str, danger: bool) -
         .halign(Align::Center)
         .valign(Align::Center)
         .build();
-    let img = Image::builder().pixel_size(17).build();
+    let img = Image::builder().pixel_size(19).build();
     inner.append(&img);
-    inner.append(
-        &Label::builder()
-            .label(label)
-            .css_classes(["cc-power-lbl"])
-            .build(),
-    );
+    // Ikon saja: tanpa label teks agar tidak ada bug teks saat kartu
+    // menyempit; nama aksi tetap terbaca lewat tooltip.
+    let _ = label;
 
     let btn = Button::builder()
         .child(&inner)
-        .height_request(60)
+        .hexpand(true)
+        .height_request(48)
+        .tooltip_text(label)
         .can_focus(false)
         .css_classes(if danger {
             vec!["cc-power-btn", "danger"]

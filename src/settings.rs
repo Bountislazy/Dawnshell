@@ -61,31 +61,28 @@ impl BarEdge {
     }
 }
 
-/// Gaya tampilan status bar (frame solid, transparan macOS, floating island, atau pill terpisah).
+/// Gaya tampilan status bar: hanya Full Bar dan macOS (mode lain
+/// dihapus demi stabilitas; nilai lama island/pill dibaca sebagai Full Bar).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum BarStyle {
-    /// Tampilan frame solid dengan border & sudut rounded keluar
+    /// Full Bar: frame solid dengan border & sudut rounded keluar;
+    /// kartu popup bar menempel (pengecualian attach).
     #[default]
+    #[serde(alias = "island", alias = "pill")]
     Frame,
-    /// Tampilan tanpa background (transparan seperti status bar iOS)
+    /// macOS: tanpa background bar, popup mengambang.
     Transparent,
-    /// Satu kapsul mengambang flat tonal di tepi layar (ala iNiR Island)
-    Island,
-    /// Tiga pulau pill terpisah (kiri / tengah / kanan) flat tonal (ala iNiR Pill)
-    Pill,
 }
 
 impl BarStyle {
     #[allow(dead_code)]
-    pub const ALL: [Self; 4] = [Self::Frame, Self::Transparent, Self::Island, Self::Pill];
+    pub const ALL: [Self; 2] = [Self::Frame, Self::Transparent];
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Frame => "Frame",
-            Self::Transparent => "Transparan (macOS)",
-            Self::Island => "Floating Island",
-            Self::Pill => "Pill Islands",
+            Self::Frame => "Full Bar",
+            Self::Transparent => "macOS",
         }
     }
 
@@ -203,8 +200,16 @@ fn default_true() -> bool {
     true
 }
 
+fn default_wallpaper_fit() -> String {
+    "cover".to_string()
+}
+
 fn default_dock_icon_size() -> i32 {
     24
+}
+
+fn default_dock_scale() -> f32 {
+    1.0
 }
 
 fn default_launcher_cols() -> usize {
@@ -243,6 +248,14 @@ fn default_lock_dim_opacity() -> f32 {
     0.42
 }
 
+fn default_cc_width_pct() -> f32 {
+    27.0
+}
+
+fn default_citation_style() -> String {
+    "APA".to_string()
+}
+
 /// Konfigurasi modular DawnShell, tersimpan di `~/.config/dawnshell/settings.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -262,6 +275,10 @@ pub struct Settings {
     // Gaya layout Control Center (Tengah vs Sidebar penuh kanan)
     #[serde(default)]
     pub cc_style: ControlCenterStyle,
+    // Settings menempel di bawah (attach, menggantikan dock saat terbuka)
+    // dengan kartu + animasi seperti widget jam; false = kartu tengah.
+    #[serde(default)]
+    pub settings_attach_bottom: bool,
     // Urutan custom tile cepat di Control Center (edit mode)
     #[serde(default)]
     pub cc_tile_order: Option<Vec<String>>,
@@ -298,6 +315,12 @@ pub struct Settings {
     pub clock_show_seconds: bool,
     #[serde(default = "default_true")]
     pub clock_show_date: bool,
+    #[serde(default = "default_true")]
+    pub clock_bar_analog: bool,
+    #[serde(default = "default_true")]
+    pub clock_animations: bool,
+    #[serde(default = "default_true")]
+    pub overview_custom: bool,
 
     // Dock & Pinned Apps
     #[serde(default = "default_true")]
@@ -310,6 +333,9 @@ pub struct Settings {
     pub dock_icon_size: i32,
     #[serde(default)]
     pub dock_style: DockStyle,
+    /// Skala keseluruhan dock (0.6-1.0) untuk mengecilkan dock.
+    #[serde(default = "default_dock_scale")]
+    pub dock_scale: f32,
     pub pinned_apps: Option<Vec<PinnedApp>>,
 
     // App Launcher
@@ -325,6 +351,12 @@ pub struct Settings {
     pub wallpaper_dir: Option<String>,
     #[serde(default)]
     pub wallpaper_layout: WallpaperLayout,
+    /// Framing wallpaper: "cover" (default), "contain", atau "fill".
+    #[serde(default = "default_wallpaper_fit")]
+    pub wallpaper_fit: String,
+    /// Jeda wallpaper live saat desktop tertutup window maximized/fullscreen.
+    #[serde(default = "default_true")]
+    pub live_wallpaper_pause_covered: bool,
     pub wallhaven_api_key: Option<String>,
 
     // Capture (Screenshot & Rekam Layar)
@@ -382,6 +414,18 @@ pub struct Settings {
     pub lock_clock_scale: f32,
     #[serde(default = "default_lock_dim_opacity")]
     pub lock_dim_opacity: f32,
+
+    // Zotero, skala font shell & Control Center fleksibel
+    #[serde(default = "default_true")]
+    pub zotero_show_in_bar: bool,
+    #[serde(default = "default_citation_style")]
+    pub zotero_citation_style: String,
+    #[serde(default = "default_anim_speed")]
+    pub font_scale: f32,
+    #[serde(default = "default_cc_width_pct")]
+    pub cc_width_pct: f32,
+    #[serde(default = "default_anim_speed")]
+    pub cc_item_scale: f32,
 }
 
 impl Default for Settings {
@@ -394,6 +438,7 @@ impl Default for Settings {
             wifi_card_bg: None,
             media_art_style: MediaArtStyle::Full,
             cc_style: ControlCenterStyle::Center,
+            settings_attach_bottom: false,
             cc_tile_order: None,
             orbital_audio: true,
             orbital_calendar: true,
@@ -410,11 +455,15 @@ impl Default for Settings {
             clock_24h: true,
             clock_show_seconds: false,
             clock_show_date: true,
+            clock_bar_analog: true,
+            clock_animations: true,
+            overview_custom: true,
             dock_auto_hide: true,
             dock_visible: true,
             dock_show_running: true,
             dock_icon_size: 24,
             dock_style: DockStyle::Classic,
+            dock_scale: 1.0,
             pinned_apps: None,
             launcher_cols: 7,
             launcher_blur_backdrop: true,
@@ -422,6 +471,8 @@ impl Default for Settings {
             wallpaper: None,
             wallpaper_dir: None,
             wallpaper_layout: WallpaperLayout::Grid,
+            wallpaper_fit: default_wallpaper_fit(),
+            live_wallpaper_pause_covered: true,
             wallhaven_api_key: None,
             capture_auto_copy: true,
             capture_show_review: true,
@@ -447,6 +498,11 @@ impl Default for Settings {
             lock_show_power: true,
             lock_clock_scale: 1.0,
             lock_dim_opacity: default_lock_dim_opacity(),
+            zotero_show_in_bar: true,
+            zotero_citation_style: default_citation_style(),
+            font_scale: 1.0,
+            cc_width_pct: default_cc_width_pct(),
+            cc_item_scale: 1.0,
         }
     }
 }
@@ -466,7 +522,8 @@ impl Settings {
 
     pub fn sanitize(&mut self) {
         self.anim_speed = self.anim_speed.clamp(0.25, 3.0);
-        self.dock_icon_size = self.dock_icon_size.clamp(18, 40);
+        self.dock_icon_size = self.dock_icon_size.clamp(16, 40);
+        self.dock_scale = self.dock_scale.clamp(0.6, 1.0);
         self.launcher_cols = self.launcher_cols.clamp(4, 9);
         self.kitty_font_size = self.kitty_font_size.clamp(8.0, 24.0);
         self.kitty_opacity = self.kitty_opacity.clamp(0.4, 1.0);
@@ -535,6 +592,7 @@ mod tests {
             wifi_card_bg: Some("/home/bagus/Pictures/wifi.png".to_string()),
             media_art_style: MediaArtStyle::RoundedSpin,
             cc_style: ControlCenterStyle::Sidebar,
+            settings_attach_bottom: true,
             cc_tile_order: Some(vec!["night".to_string(), "theme".to_string()]),
             orbital_audio: true,
             orbital_calendar: true,
@@ -551,11 +609,15 @@ mod tests {
             clock_24h: false,
             clock_show_seconds: true,
             clock_show_date: false,
+            clock_bar_analog: false,
+            clock_animations: false,
+            overview_custom: false,
             dock_auto_hide: false,
             dock_visible: true,
             dock_show_running: false,
             dock_icon_size: 28,
             dock_style: DockStyle::Glossy,
+            dock_scale: 0.8,
             launcher_cols: 6,
             launcher_blur_backdrop: false,
             launcher_close_on_launch: false,
@@ -577,9 +639,16 @@ mod tests {
             lock_show_power: false,
             lock_clock_scale: 1.15,
             lock_dim_opacity: 0.55,
+            zotero_show_in_bar: false,
+            zotero_citation_style: "Chicago".to_string(),
+            font_scale: 1.1,
+            cc_width_pct: 30.0,
+            cc_item_scale: 1.15,
             wallpaper: Some("/home/bagus/Pictures/nord.png".to_string()),
             wallpaper_dir: Some("/home/bagus/Pictures/Wallpapers".to_string()),
             wallpaper_layout: WallpaperLayout::Slanted,
+            wallpaper_fit: "contain".to_string(),
+            live_wallpaper_pause_covered: false,
             wallhaven_api_key: None,
             capture_auto_copy: false,
             capture_show_review: true,

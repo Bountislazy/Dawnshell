@@ -1,4 +1,4 @@
-use super::thumbs::ensure_slanted_cached_thumb;
+use super::thumbs::{ensure_thumb, ThumbProfile};
 use super::WallpaperPicker;
 use crate::motion;
 use crate::settings::Settings;
@@ -40,8 +40,8 @@ mod imp {
     impl WidgetImpl for SlantedView {
         fn measure(&self, orientation: Orientation, _for_size: i32) -> (i32, i32, i32, i32) {
             match orientation {
-                Orientation::Horizontal => (320, 1280, -1, -1),
-                Orientation::Vertical => (360, 560, -1, -1),
+                Orientation::Horizontal => (240, 1280, -1, -1),
+                Orientation::Vertical => (260, 560, -1, -1),
                 _ => (0, 0, -1, -1),
             }
         }
@@ -141,13 +141,8 @@ impl WallpaperPicker {
             .get(self.slanted_idx.get())
             .cloned();
         if let Some(p) = path {
-            let p_str = p.to_string_lossy().to_string();
+            // set_wallpaper sudah mutasi state + save() sekali.
             self.desktop.set_wallpaper(Some(p));
-            {
-                let mut s = self.settings.borrow_mut();
-                s.wallpaper = Some(p_str);
-                s.save();
-            }
             self.clear_btn.set_sensitive(true);
             self.slanted_view.queue_draw();
         }
@@ -159,14 +154,14 @@ impl WallpaperPicker {
         if w <= 1.0 || h <= 1.0 {
             return;
         }
-        let center_h = (h * 0.56).clamp(280.0, 440.0);
+        let center_h = (h * 0.56).clamp(200.0, (h * 0.8).clamp(200.0, 440.0));
         let cy = h * 0.46;
         // Klik area kosong jauh di atas/bawah carousel -> tutup picker
         if click_y < cy - center_h * 0.56 || click_y > cy + center_h * 0.56 {
             self.close();
             return;
         }
-        let center_w = (w * 0.36).clamp(380.0, 560.0);
+        let center_w = (w * 0.36).clamp(260.0, (w * 0.62).clamp(260.0, 560.0));
         let cx = w * 0.5;
         let left_bound = cx - center_w * 0.5;
         let right_bound = cx + center_w * 0.5;
@@ -262,7 +257,7 @@ impl WallpaperPicker {
         let (tx, rx) = mpsc::channel::<(PathBuf, Option<PathBuf>)>();
         thread::spawn(move || {
             for path in to_load {
-                let thumb = ensure_slanted_cached_thumb(&path);
+                let thumb = ensure_thumb(&path, ThumbProfile::Slanted);
                 if tx.send((path, thumb)).is_err() {
                     return;
                 }
@@ -373,9 +368,9 @@ fn snapshot_slanted_carousel(
 
     let wf = w as f64;
     let hf = h as f64;
-    let center_w = (wf * 0.36).clamp(380.0, 560.0);
-    let center_h = (hf * 0.56).clamp(280.0, 440.0);
-    let side_base_w = (wf * 0.095).clamp(108.0, 152.0);
+    let center_w = (wf * 0.36).clamp(260.0, (wf * 0.62).clamp(260.0, 560.0));
+    let center_h = (hf * 0.56).clamp(200.0, (hf * 0.8).clamp(200.0, 440.0));
+    let side_base_w = (wf * 0.095).clamp(72.0, 152.0);
     let side_base_h = center_h * 0.88;
     let gap = 12.0_f64;
     let cy = hf * 0.46;

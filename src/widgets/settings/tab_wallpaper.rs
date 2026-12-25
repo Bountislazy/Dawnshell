@@ -1,8 +1,10 @@
 use super::row::{
     build_row, make_action_button, make_chip_selector, make_icon_action_button, make_tab_page,
-    pick_folder, section_heading, tab_header, RowSpec, SettingsBlob, SettingsCtx,
+    make_synced_switch, pick_folder, section_heading, tab_header, RowSpec, SettingsBlob,
+    SettingsCtx,
 };
 use crate::desktop;
+use crate::desktop::{default_wallpaper_dir, wallpaper_ext_for};
 use crate::settings::{Settings, WallpaperLayout};
 use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
@@ -106,6 +108,27 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         &layout_chips,
     );
     wall_blob.add_row(&row_layout);
+
+    let pause_switch = make_synced_switch(
+        ctx,
+        |s| s.live_wallpaper_pause_covered,
+        |s, v| s.live_wallpaper_pause_covered = v,
+    );
+    let (row_pause, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Wallpaper Aktif & Layout",
+            icon: "media-playback-pause-symbolic",
+            title: "Jeda Wallpaper Live Saat Tertutup",
+            desc: "Hentikan video wallpaper saat desktop tertutup window maximized/fullscreen, lanjut lagi saat terlihat. Menghemat CPU tanpa mengurangi kualitas.",
+            keywords: "wallpaper live jeda pause tertutup covered hemat cpu",
+        },
+        &pause_switch,
+    );
+    wall_blob.add_row(&row_pause);
 
     {
         let open_wall = ctx.open_wallpaper.clone();
@@ -575,50 +598,67 @@ fn build_wh_card(ctx: &SettingsCtx, item: WhWallpaper, status_lbl: &Label) -> Bo
             .map(PathBuf::from)
             .or_else(default_wallpaper_dir)
             .unwrap_or_else(|| PathBuf::from("/tmp"));
-        let ext = full_url
-            .rsplit('.')
-            .next()
-            .filter(|e| e.len() <= 4)
-            .unwrap_or("jpg");
+        // Ekstensi final ditentukan Content-Type saat unduh; nama
+        // awal dari URL whitelist sebagai placeholder.
+        let ext = wallpaper_ext_for(None, &full_url);
         let dest = save_dir.join(format!("wallhaven-{id}.{ext}"));
         let url_c = full_url.clone();
         let dest_c = dest.clone();
 
-        let (tx, rx) = mpsc::channel::<bool>();
+        let (tx, rx) = mpsc::channel::<Option<PathBuf>>();
         thread::spawn(move || {
             let _ = fs::create_dir_all(dest_c.parent().unwrap_or(Path::new("/tmp")));
-            let ok = if dest_c.exists() {
-                true
+            let result: Option<PathBuf> = if dest_c.exists() {
+                Some(dest_c.clone())
             } else {
-                Command::new("curl")
+                // -w mencetak Content-Type; ekstensi divalidasi dari
+                // MIME, file diganti nama bila perlu.
+                let out = Command::new("curl")
                     .args([
                         "-fsSL",
                         "--max-time",
                         "30",
                         "-o",
                         &dest_c.to_string_lossy(),
+                        "-w",
+                        "%{content_type}",
                         &url_c,
                     ])
-                    .status()
-                    .is_ok_and(|s| s.success())
+                    .output();
+                match out {
+                    Ok(o) if o.status.success() => {
+                        let mime = String::from_utf8_lossy(&o.stdout).to_string();
+                        let real_ext = wallpaper_ext_for(Some(&mime), &url_c);
+                        if dest_c.extension().is_some_and(|e| e != real_ext) {
+                            let renamed = dest_c.with_extension(real_ext);
+                            if fs::rename(&dest_c, &renamed).is_ok() {
+                                Some(renamed)
+                            } else {
+                                Some(dest_c.clone())
+                            }
+                        } else {
+                            Some(dest_c.clone())
+                        }
+                    }
+                    _ => None,
+                }
             };
-            let _ = tx.send(ok && dest_c.exists());
+            let _ = tx.send(result.filter(|d| d.exists()));
         });
 
         let btn_r = btn.clone();
         let ctx_r = ctx_c.clone();
         let status_r = status_c.clone();
-        let dest_r = dest;
         glib::timeout_add_local(Duration::from_millis(100), move || match rx.try_recv() {
-            Ok(true) => {
-                let p_str = dest_r.to_string_lossy().to_string();
+            Ok(Some(final_dest)) => {
+                let p_str = final_dest.to_string_lossy().to_string();
                 ctx_r.update(|s| s.wallpaper = Some(p_str.clone()));
                 status_r.set_label("Wallpaper berhasil diunduh & dipasang!");
                 btn_r.set_label("Aktif");
                 btn_r.set_sensitive(true);
                 glib::ControlFlow::Break
             }
-            Ok(false) | Err(mpsc::TryRecvError::Disconnected) => {
+            Ok(None) | Err(mpsc::TryRecvError::Disconnected) => {
                 status_r.set_label("Gagal mengunduh wallpaper.");
                 btn_r.set_label("Pasang");
                 btn_r.set_sensitive(true);
@@ -692,12 +732,3 @@ fn describe_wall_dir(dir: Option<&str>) -> String {
     }
 }
 
-fn default_wallpaper_dir() -> Option<PathBuf> {
-    let home = std::env::var("HOME").ok()?;
-    let cand = PathBuf::from(&home).join("Pictures/Wallpapers");
-    if cand.is_dir() {
-        Some(cand)
-    } else {
-        Some(PathBuf::from(home).join("Pictures"))
-    }
-}

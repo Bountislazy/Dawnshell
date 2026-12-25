@@ -5,7 +5,7 @@ use gtk::cairo;
 use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
 use gtk::{
-    gio, glib, Adjustment, Align, Box, Button, DrawingArea, GestureClick, Image, Label,
+    gio, glib, Adjustment, Align, Box, Button, FlowBox, SelectionMode, DrawingArea, GestureClick, Image, Label,
     Orientation, Scale, ScrolledWindow, Stack, StackTransitionType,
 };
 use std::cell::{Cell, RefCell};
@@ -328,10 +328,14 @@ impl MusicPopup {
             bands_row.append(&col);
         }
 
-        let presets_row = Box::builder()
-            .orientation(Orientation::Horizontal)
-                .spacing(5)
+        // FlowBox 5 per baris: 10 preset tidak lagi memaksa card melebar keluar layar
+        let presets_row = FlowBox::builder()
+            .max_children_per_line(5)
+            .min_children_per_line(5)
+            .column_spacing(5)
+            .row_spacing(5)
             .homogeneous(true)
+            .selection_mode(SelectionMode::None)
             .build();
         let eq_preset_btns: Rc<RefCell<Vec<(&'static str, Button)>>> =
             Rc::new(RefCell::new(Vec::new()));
@@ -341,7 +345,7 @@ impl MusicPopup {
                 .can_focus(false)
                 .css_classes(["eq-preset-btn"])
                 .build();
-            presets_row.append(&btn);
+            presets_row.insert(&btn, -1);
             eq_preset_btns.borrow_mut().push((name, btn));
         }
 

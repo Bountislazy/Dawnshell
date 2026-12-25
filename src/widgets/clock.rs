@@ -2,7 +2,8 @@ use crate::motion;
 use crate::motion::digit::DigitText;
 use crate::motion::reveal::SwapLabel;
 use gtk::prelude::*;
-use gtk::{glib, Align, Box, Button, Orientation};
+use crate::widgets::desktop_widgets::build_analog_canvas;
+use gtk::{glib, Align, Box, Button, Label, Orientation};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -17,6 +18,8 @@ pub struct ClockWidget {
     date: SwapLabel,
     sep: Box,
     time: DigitText,
+    analog: gtk::DrawingArea,
+    pulse: Label,
     use_24h: Rc<Cell<bool>>,
     show_seconds: Rc<Cell<bool>>,
     show_date: Rc<Cell<bool>>,
@@ -42,13 +45,23 @@ impl ClockWidget {
             .build();
         let date = SwapLabel::new(&date_str, "clock-date", motion::MORPH_MS, None);
 
+        let (analog, analog_state) = build_analog_canvas(24);
+        analog.set_valign(Align::Center);
+        let pulse = Label::builder()
+            .label("●")
+            .valign(Align::Center)
+            .css_classes(["clock-pulse"])
+            .build();
+
         let inner = Box::builder()
             .orientation(Orientation::Horizontal)
             .spacing(8)
             .valign(Align::Center)
             .css_classes(["clock"])
             .build();
+        inner.append(&analog);
         inner.append(&time.container);
+        inner.append(&pulse);
         inner.append(&sep);
         inner.append(&date.stack);
 
@@ -68,15 +81,24 @@ impl ClockWidget {
         let u24 = use_24h.clone();
         let sec = show_seconds.clone();
         // Hanya memperbarui slot digit yang benar-benar berubah (0% kerja saat nilai sama)
+        let analog_tick = analog.clone();
         glib::timeout_add_local(Duration::from_secs(1), move || {
             let (next_date, next_time) = current_date_time(u24.get(), sec.get());
             date_tick.set_text(&next_date);
             time_tick.set_text(&next_time);
+            if analog_tick.is_visible() {
+                if let Ok(now) = glib::DateTime::now_local() {
+                    analog_state.set((now.hour() as f64, now.minute() as f64, now.second() as f64));
+                    analog_tick.queue_draw();
+                }
+            }
             glib::ControlFlow::Continue
         });
 
         Self {
             button,
+            analog,
+            pulse,
             date,
             sep,
             time,
@@ -86,10 +108,13 @@ impl ClockWidget {
         }
     }
 
-    pub fn apply_config(&self, show_date: bool, use_24h: bool, show_seconds: bool) {
+    pub fn apply_config(&self, show_date: bool, use_24h: bool, show_seconds: bool, show_analog: bool, animations: bool) {
         self.show_date.set(show_date);
         self.use_24h.set(use_24h);
         self.show_seconds.set(show_seconds);
+        self.analog.set_visible(show_analog);
+        self.pulse.set_visible(animations);
+        motion::set_class(&self.button, "clock-anim", animations);
         self.sep.set_visible(show_date);
         self.date.stack.set_visible(show_date);
 

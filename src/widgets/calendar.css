@@ -9,6 +9,7 @@
     font-size: 46px;
     font-weight: 800;
     letter-spacing: -0.5px;
+    text-shadow: 0 0 24px var(--accent);
 }
 
 .calendar-weekday {
@@ -32,14 +33,20 @@
     font-size: 12px;
     font-weight: 700;
     transition:
-        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
-        color 240ms cubic-bezier(0.16, 1, 0.3, 1);
+        background-color 240ms ease,
+        color 240ms ease,
+        transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .calendar-today-btn:hover {
     background-color: var(--accent);
     color: var(--on-accent);
+    transform: translateY(-1px) scale(1.05);
+}
+
+.calendar-today-btn:active {
+    transform: scale(0.94);
 }
 
 .calendar-view {
@@ -77,6 +84,16 @@
     border-radius: 999px;
     padding: 6px 8px;
     min-height: 0;
+    transition:
+        background-color 200ms ease,
+        color 200ms ease,
+        transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.calendar-view > grid > label:hover {
+    background-color: var(--surface-hover);
+    color: var(--accent);
+    transform: scale(1.18);
 }
 
 .calendar-view > grid > label.day-name {
@@ -92,6 +109,7 @@
     background-color: var(--surface);
     color: var(--accent);
     font-weight: 800;
+    box-shadow: 0 0 0 2px var(--accent), 0 0 14px var(--accent);
 }
 
 .calendar-view > grid > label:selected {
@@ -99,4 +117,3 @@
     color: var(--on-accent);
     font-weight: 800;
 }
-

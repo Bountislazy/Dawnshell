@@ -113,6 +113,17 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     );
     beh_blob.add_row(&r_test);
 
+
+    let sw_ov = make_synced_switch(ctx, |s| s.overview_custom, |s, v| s.overview_custom = v);
+    let (r_ov, _) = build_row(ctx, &scroller, RowSpec {
+        tab_id: ID, tab_title: TITLE, section: "Perilaku",
+        icon: "view-grid-symbolic",
+        title: "Overview Live Custom DawnShell",
+        desc: "Alt+Tab membuka overview custom. Mati: Alt+Tab jatuh ke overview bawaan Umbriel (juga di Win+Tab / Mod+O).",
+        keywords: "overview live custom umbriel alt tab win tab workspace",
+    }, &sw_ov);
+    beh_blob.add_row(&r_ov);
+
     body.append(&beh_blob.container);
 
     scroller

@@ -48,18 +48,6 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             "Tanpa background bar, workspace dot, & popup mengambang.",
             "macOS",
         ),
-        (
-            BarStyle::Island,
-            BarStyle::Island.label(),
-            "Satu kapsul tonal mengambang di tepi layar dengan sudut pill penuh.",
-            "iNiR",
-        ),
-        (
-            BarStyle::Pill,
-            BarStyle::Pill.label(),
-            "Tiga pulau pill terpisah (kiri, tengah, kanan) flat tonal.",
-            "Pill",
-        ),
     ];
 
     for (idx, (st, label, subtitle, badge_text)) in specs.into_iter().enumerate() {
@@ -364,6 +352,26 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     );
     clock_blob.add_row(&r_date);
 
+    let sw_analog = make_synced_switch(ctx, |s| s.clock_bar_analog, |s, v| s.clock_bar_analog = v);
+    let (r_analog, _) = build_row(ctx, &scroller, RowSpec {
+        tab_id: ID, tab_title: TITLE, section: "Jam di Tengah Bar",
+        icon: "preferences-system-time-symbolic",
+        title: "Analog Orbital Mini di Bar",
+        desc: "Jam analog orbital kecil (jarum detik, arc menit, inti aksen) di samping jam digital bar, semua variasi bar.",
+        keywords: "jam analog orbital mini bar clock",
+    }, &sw_analog);
+    clock_blob.add_row(&r_analog);
+
+    let sw_anim = make_synced_switch(ctx, |s| s.clock_animations, |s, v| s.clock_animations = v);
+    let (r_anim, _) = build_row(ctx, &scroller, RowSpec {
+        tab_id: ID, tab_title: TITLE, section: "Jam di Tengah Bar",
+        icon: "media-playback-start-symbolic",
+        title: "Animasi Jam Penuh",
+        desc: "Denyut detik, shimmer, halo bernapas, dan ring popup-open pada jam bar & kartu kalender.",
+        keywords: "jam animasi denyut pulse shimmer clock animation",
+    }, &sw_anim);
+    clock_blob.add_row(&r_anim);
+
     body.append(&clock_blob.container);
 
     // 4. Mode Tampilan Popup Orbital (dipusatkan di Settings)
@@ -613,118 +621,6 @@ fn draw_bar_style_preview(cr: &cairo::Context, w: f64, h: f64, style: BarStyle) 
             for i in 0..3 {
                 rounded_rect(cr, px + 8.0, py + 9.0 + i as f64 * 12.0, pw - 16.0, 7.0, 3.5);
                 cr.set_source_rgba(txt_r, txt_g, txt_b, if i == 0 { 0.35 } else { 0.16 });
-                let _ = cr.fill();
-            }
-        }
-        BarStyle::Island => {
-            // Satu kapsul flat tonal mengambang di tepi layar
-            let mx = 10.0;
-            let my = 6.0;
-            let iw = w - mx * 2.0;
-            let ih = 18.0;
-            // Bayangan halus
-            rounded_rect(cr, mx, my + 2.0, iw, ih, ih * 0.5);
-            cr.set_source_rgba(0.0, 0.0, 0.0, 0.28);
-            let _ = cr.fill();
-            // Badan kapsul
-            rounded_rect(cr, mx, my, iw, ih, ih * 0.5);
-            cr.set_source_rgb(bg_r, bg_g, bg_b);
-            let _ = cr.fill();
-
-            // Workspaces pill di kiri
-            rounded_rect(cr, mx + 8.0, my + 5.0, 14.0, 8.0, 4.0);
-            cr.set_source_rgb(acc_r, acc_g, acc_b);
-            let _ = cr.fill();
-            cr.set_source_rgba(txt_r, txt_g, txt_b, 0.45);
-            cr.arc(mx + 28.0, my + 9.0, 2.2, 0.0, std::f64::consts::TAU);
-            let _ = cr.fill();
-            cr.arc(mx + 36.0, my + 9.0, 2.2, 0.0, std::f64::consts::TAU);
-            let _ = cr.fill();
-
-            // Jam di tengah
-            rounded_rect(cr, w * 0.5 - 18.0, my + 5.5, 36.0, 7.0, 3.5);
-            cr.set_source_rgba(txt_r, txt_g, txt_b, 0.85);
-            let _ = cr.fill();
-
-            // Ikon kanan
-            for i in 0..3 {
-                cr.set_source_rgba(txt_r, txt_g, txt_b, 0.65);
-                cr.arc(w - mx - 10.0 - i as f64 * 9.0, my + 9.0, 2.3, 0.0, std::f64::consts::TAU);
-                let _ = cr.fill();
-            }
-
-            // Detached floating popup card
-            let pw = 66.0;
-            let ph = 42.0;
-            let px = w - pw - 10.0;
-            let py = my + ih + 7.0;
-            rounded_rect(cr, px, py + 2.0, pw, ph, 12.0);
-            cr.set_source_rgba(0.0, 0.0, 0.0, 0.26);
-            let _ = cr.fill();
-            rounded_rect(cr, px, py, pw, ph, 12.0);
-            cr.set_source_rgb(bg_r, bg_g, bg_b);
-            let _ = cr.fill();
-            for i in 0..3 {
-                rounded_rect(cr, px + 8.0, py + 8.0 + i as f64 * 11.0, pw - 16.0, 6.0, 3.0);
-                cr.set_source_rgba(txt_r, txt_g, txt_b, if i == 0 { 0.34 } else { 0.16 });
-                let _ = cr.fill();
-            }
-        }
-        BarStyle::Pill => {
-            // Tiga pulau pill terpisah flat tonal (kiri / tengah / kanan)
-            let my = 6.0;
-            let ih = 18.0;
-
-            let pills = [
-                (10.0, 48.0),            // kiri
-                (w * 0.5 - 26.0, 52.0),  // tengah
-                (w - 64.0, 54.0),        // kanan
-            ];
-            for (px, pw) in pills {
-                rounded_rect(cr, px, my + 2.0, pw, ih, ih * 0.5);
-                cr.set_source_rgba(0.0, 0.0, 0.0, 0.26);
-                let _ = cr.fill();
-                rounded_rect(cr, px, my, pw, ih, ih * 0.5);
-                cr.set_source_rgb(bg_r, bg_g, bg_b);
-                let _ = cr.fill();
-            }
-
-            // Isi pill kiri (workspaces)
-            rounded_rect(cr, 18.0, my + 5.0, 14.0, 8.0, 4.0);
-            cr.set_source_rgb(acc_r, acc_g, acc_b);
-            let _ = cr.fill();
-            cr.set_source_rgba(txt_r, txt_g, txt_b, 0.45);
-            cr.arc(38.0, my + 9.0, 2.2, 0.0, std::f64::consts::TAU);
-            let _ = cr.fill();
-            cr.arc(46.0, my + 9.0, 2.2, 0.0, std::f64::consts::TAU);
-            let _ = cr.fill();
-
-            // Isi pill tengah (jam)
-            rounded_rect(cr, w * 0.5 - 16.0, my + 5.5, 32.0, 7.0, 3.5);
-            cr.set_source_rgba(txt_r, txt_g, txt_b, 0.88);
-            let _ = cr.fill();
-
-            // Isi pill kanan (ikon)
-            for i in 0..3 {
-                cr.set_source_rgba(txt_r, txt_g, txt_b, 0.65);
-                cr.arc(w - 22.0 - i as f64 * 10.0, my + 9.0, 2.3, 0.0, std::f64::consts::TAU);
-                let _ = cr.fill();
-            }
-
-            // Detached floating popup card
-            let pw = 66.0;
-            let ph = 42.0;
-            let px = w - pw - 10.0;
-            let py = my + ih + 7.0;
-            rounded_rect(cr, px, py + 2.0, pw, ph, 12.0);
-            cr.set_source_rgba(0.0, 0.0, 0.0, 0.26);
-            let _ = cr.fill();
-            rounded_rect(cr, px, py, pw, ph, 12.0);
-            cr.set_source_rgb(bg_r, bg_g, bg_b);
-            let _ = cr.fill();
-            for i in 0..3 {
-                rounded_rect(cr, px + 8.0, py + 8.0 + i as f64 * 11.0, pw - 16.0, 6.0, 3.0);
-                cr.set_source_rgba(txt_r, txt_g, txt_b, if i == 0 { 0.34 } else { 0.16 });
                 let _ = cr.fill();
             }
         }

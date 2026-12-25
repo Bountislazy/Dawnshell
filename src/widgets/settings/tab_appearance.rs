@@ -1,6 +1,6 @@
 use super::row::{
-    build_row, make_chip_selector, make_tab_page, section_heading, tab_header, RowSpec,
-    SettingsBlob, SettingsCtx,
+    build_row, make_chip_selector, make_synced_switch, make_tab_page, section_heading,
+    tab_header, RowSpec, SettingsBlob, SettingsCtx,
 };
 use crate::motion;
 use crate::settings::{ControlCenterStyle, IconMode, MediaArtStyle};
@@ -176,7 +176,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         .build();
     let wifi_entry = gtk::Entry::builder()
         .text(ctx.state.borrow().wifi_card_bg.clone().unwrap_or_default())
-        .placeholder_text("~/Pictures/wifi.png")
+        .placeholder_text("~/Pictures/wifi.png atau animasi.gif")
         .width_chars(22)
         .css_classes(["sp-search-pill"])
         .build();
@@ -296,7 +296,86 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         &cc_chips,
     );
     wifi_blob.add_row(&row_cc_style);
+
+    let attach_switch = make_synced_switch(
+        ctx,
+        |s| s.settings_attach_bottom,
+        |s, v| s.settings_attach_bottom = v,
+    );
+    let (row_attach, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Kartu Wi-Fi Control Center",
+            icon: "view-bottom-pane-symbolic",
+            title: "Settings Attach Bawah",
+            desc: "Settings menempel di tepi bawah seperti kartu widget jam dan menggantikan dock selama terbuka.",
+            keywords: "settings attach bawah dock menempel kartu jam animasi",
+        },
+        &attach_switch,
+    );
+    wifi_blob.add_row(&row_attach);
     body.append(&wifi_blob.container);
+
+    // 4. Ukuran font shell
+    body.append(&section_heading("Ukuran Font"));
+    let mut font_blob = SettingsBlob::new();
+    let font_chips = make_chip_selector(
+        ctx,
+        &[
+            ("90%", 90u16),
+            ("100%", 100),
+            ("110%", 110),
+            ("125%", 125),
+            ("140%", 140),
+        ],
+        |s| (s.font_scale * 100.0).round() as u16,
+        |s, v| s.font_scale = v as f32 / 100.0,
+    );
+    let (row_font, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Ukuran Font",
+            icon: "format-text-size-symbolic",
+            title: "Skala Font Shell",
+            desc: "Memperbesar/memperkecil semua teks shell (bar, popup, Control Center, Settings) tanpa mengubah skala layar. Berlaku langsung.",
+            keywords: "font ukuran teks skala besar kecil huruf",
+        },
+        &font_chips,
+    );
+    font_blob.add_row(&row_font);
+    body.append(&font_blob.container);
+
+    // 5. Control Center (ukuran item; lebar tetap ramping)
+    body.append(&section_heading("Control Center"));
+    let mut cc_blob = SettingsBlob::new();
+    let item_chips = make_chip_selector(
+        ctx,
+        &[("Kompak", 85u16), ("Normal", 100), ("Besar", 115)],
+        |s| (s.cc_item_scale * 100.0).round() as u16,
+        |s, v| s.cc_item_scale = v as f32 / 100.0,
+    );
+    let (row_cc_item, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Control Center",
+            icon: "view-grid-symbolic",
+            title: "Ukuran Item Control Center",
+            desc: "Tinggi tile, album art, dan kepadatan isi menyesuaikan pilihan ini sekaligus lebar kartu dan tinggi layar logis.",
+            keywords: "control center item tile ukuran kompak besar density",
+        },
+        &item_chips,
+    );
+    cc_blob.add_row(&row_cc_item);
+    body.append(&cc_blob.container);
 
     scroller
 }

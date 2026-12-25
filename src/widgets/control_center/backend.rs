@@ -187,6 +187,34 @@ fn read_backlight_percent() -> Option<i32> {
     Some(((cur / max) * 100.0).round().clamp(0.0, 100.0) as i32)
 }
 
+/// Cari object path sesi logind yang punya seat (sesi grafis).
+/// Penting: shell yang di-restart lewat SSH berada di sesi tanpa seat,
+/// sehingga `session/auto` ditolak logind ("Your session has no seat")
+/// dan slider brightness tidak mengubah apa pun. Memanggil SetBrightness
+/// pada object sesi grafis (seat0) tetap diizinkan untuk user yang sama.
+fn seat_session_path(conn: &gio::DBusConnection) -> Option<String> {
+    let reply = conn
+        .call_sync(
+            Some("org.freedesktop.login1"),
+            "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager",
+            "ListSessions",
+            None,
+            None,
+            gio::DBusCallFlags::NONE,
+            1000,
+            gio::Cancellable::NONE,
+        )
+        .ok()?;
+    let sessions = reply
+        .child_value(0)
+        .get::<Vec<(String, u32, String, String, String)>>()?;
+    sessions
+        .into_iter()
+        .find(|(_, _, _, seat, _)| !seat.is_empty())
+        .map(|(_, _, _, _, path)| path)
+}
+
 pub(super) fn set_backlight_percent(pct: i32) {
     let Some((name, path)) = find_backlight() else {
         return;
@@ -202,11 +230,18 @@ pub(super) fn set_backlight_percent(pct: i32) {
         .round()
         .clamp(1.0, max as f64) as u32;
 
+    // Jalur tercepat: tulis sysfs langsung bila izin udev mengizinkan.
+    if fs::write(path.join("brightness"), target.to_string()).is_ok() {
+        return;
+    }
+    // Jalur logind pada sesi grafis (seat), bukan session/auto.
     if let Ok(conn) = gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE) {
+        let session = seat_session_path(&conn)
+            .unwrap_or_else(|| "/org/freedesktop/login1/session/auto".to_string());
         let args = ("backlight", name.as_str(), target).to_variant();
         let _ = conn.call_sync(
             Some("org.freedesktop.login1"),
-            "/org/freedesktop/login1/session/auto",
+            session.as_str(),
             "org.freedesktop.login1.Session",
             "SetBrightness",
             Some(&args),

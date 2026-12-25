@@ -6,6 +6,7 @@ use crate::settings::{BarEdge, BarStyle, Settings};
 use crate::theme;
 use crate::widgets::ai_agent::{AiPopup, AiWidget};
 use crate::widgets::audio::AudioWidget;
+use crate::widgets::cloud_popup::CloudPopup;
 use crate::widgets::audio_popup::AudioPopup;
 use crate::widgets::avatar::AvatarView;
 use crate::widgets::battery::BatteryWidget;
@@ -16,12 +17,14 @@ use crate::widgets::layout_mode::LayoutModeWidget;
 use crate::widgets::music_popup::MusicPopup;
 use crate::widgets::network::NetworkWidget;
 use crate::widgets::network_popup::NetworkPopup;
+use crate::widgets::profile_popup::ProfilePopup;
 use crate::widgets::orbital_popup::{
     AudioOrbital, BatteryOrbital, CalendarOrbital, NetworkOrbital,
 };
 use crate::widgets::sysmon::SysmonWidget;
 use crate::widgets::vpn::VpnWidget;
 use crate::widgets::vpn_popup::VpnPopup;
+use crate::widgets::zotero::{ZoteroPopup, ZoteroWidget};
 use crate::widgets::workspaces::WorkspacesWidget;
 use gtk::cairo;
 use gtk::prelude::*;
@@ -56,6 +59,8 @@ pub struct BarHandle {
     capture_btn: Button,
     music_btn: Button,
     music_popup: Rc<MusicPopup>,
+    zotero_btn: Button,
+    zotero_popup: Rc<ZoteroPopup>,
     audio_stack: gtk::Stack,
     audio_orbital: Rc<AudioOrbital>,
     battery_stack: gtk::Stack,
@@ -65,6 +70,8 @@ pub struct BarHandle {
     net_stack: gtk::Stack,
     net_orbital: Rc<NetworkOrbital>,
     avatar: AvatarView,
+    _profile_popup: Rc<ProfilePopup>,
+    profile_settings: Rc<std::cell::RefCell<Settings>>,
     popups: Rc<PopupManager>,
     bar_root: CenterBox,
     position: Rc<Cell<crate::settings::BarEdge>>,
@@ -154,6 +161,21 @@ impl BarHandle {
         glib::idle_add_local_once(move || this.sync_surface_metrics());
     }
 
+    pub fn connect_popup_state<F>(&self, cb: F)
+    where
+        F: Fn(Option<&str>) + 'static,
+    {
+        self.popups.connect_state_changed(cb);
+    }
+
+    pub fn toggle_zotero(&self) {
+        let z = self.zotero_popup.clone();
+        self.popups
+            .toggle_for("zotero", &self.zotero_btn, &self.bar_root, move || {
+                z.refresh();
+            });
+    }
+
     pub fn toggle_music(&self) {
         let m = self.music_popup.clone();
         self.popups
@@ -164,6 +186,7 @@ impl BarHandle {
 
     /// Terapkan seluruh kustomisasi Bar & Jam secara real-time tanpa restart.
     pub fn apply_settings(&self, s: &Settings) {
+        self.zotero_btn.set_visible(s.zotero_show_in_bar);
         self.style.set(s.bar_style);
         self.set_position(s.bar_position);
         apply_bar_edge(
@@ -177,14 +200,9 @@ impl BarHandle {
 
         let is_frame = s.bar_style == BarStyle::Frame;
         let is_transparent = s.bar_style == BarStyle::Transparent;
-        let is_island = s.bar_style == BarStyle::Island;
-        let is_pill = s.bar_style == BarStyle::Pill;
         let is_detached = s.bar_style.is_detached();
 
         motion::set_class(&self.bar_root, "bar-transparent", is_transparent);
-        motion::set_class(&self.bar_root, "bar-island", is_island);
-        motion::set_class(&self.bar_root, "bar-pill", is_pill);
-        motion::set_class(&self.outer, "bar-floating-outer", is_island || is_pill);
         motion::set_class(&self.outer, "bar-edge-top", s.bar_position == BarEdge::Top);
         motion::set_class(&self.outer, "bar-edge-bottom", s.bar_position == BarEdge::Bottom);
 
@@ -196,6 +214,7 @@ impl BarHandle {
         self.popups.set_macos(is_transparent);
         self.workspaces.set_dot_mode(is_transparent);
         self.avatar.set_path(s.profile_avatar.as_deref());
+        *self.profile_settings.borrow_mut() = s.clone();
         self.avatar.area.set_visible(!is_transparent);
         // Responsif terhadap display scale: lebar logis menyusut saat scale
         // dibesarkan, jadi bar otomatis compact agar ikon tidak keluar batas.
@@ -221,7 +240,7 @@ impl BarHandle {
         self.layout_mode.button.set_visible(s.bar_show_layout);
         self.capture_btn.set_visible(s.bar_show_capture);
         self.clock
-            .apply_config(s.clock_show_date, s.clock_24h, s.clock_show_seconds);
+            .apply_config(s.clock_show_date, s.clock_24h, s.clock_show_seconds, s.clock_bar_analog, s.clock_animations);
 
         // Sinkronkan mode tampilan popup [Orbital | Klasik] dari Settings
         self.audio_stack
@@ -311,7 +330,7 @@ impl BarHandle {
     fn ear_height(&self) -> i32 {
         match self.style.get() {
             BarStyle::Frame => BAR_EAR_RADIUS,
-            BarStyle::Transparent | BarStyle::Island | BarStyle::Pill => 0,
+            BarStyle::Transparent => 0,
         }
     }
 
@@ -330,7 +349,6 @@ impl BarHandle {
             // Mode transparan tidak memiliki frame penuh: reserve tipis agar jendela dekat ke bar
             BarStyle::Transparent => (bar_h - 10).max(20),
             // Mode floating island & pill: jangan double-count margin layer-shell
-            BarStyle::Island | BarStyle::Pill => (bar_h - 4).max(24),
         }
     }
 
@@ -360,7 +378,6 @@ impl BarHandle {
         // Pastikan kartu popup tidak pernah memotong ikon widget bar saat reserve_space < bar_h
         // atau pada mode Floating Island / Pill / Auto-Hide.
         let extra_margin = match self.style.get() {
-            BarStyle::Island | BarStyle::Pill => (bar_h + FLOATING_EDGE_MARGIN - eff_excl).max(0),
             BarStyle::Frame | BarStyle::Transparent => (bar_h - eff_excl).max(0),
         };
         self.popups.set_edge_clearance(extra_margin);
@@ -470,6 +487,10 @@ where
     let music_popup = Rc::new(MusicPopup::new());
     let vpn_popup = Rc::new(VpnPopup::new());
     let ai_popup = Rc::new(AiPopup::new());
+    let zotero_popup = Rc::new(ZoteroPopup::new());
+    let profile_settings = Rc::new(std::cell::RefCell::new(initial.clone()));
+    let profile_popup = Rc::new(ProfilePopup::new(profile_settings.clone()));
+    let cloud_popup = Rc::new(CloudPopup::new());
 
     // Stack Audio (mode Orbital / Klasik diatur terpusat dari Settings)
     let audio_stack = gtk::Stack::new();
@@ -496,6 +517,10 @@ where
     // Stack Kalender (mode Orbital / Klasik diatur terpusat dari Settings)
     let calendar_stack = gtk::Stack::new();
     calendar_stack.set_interpolate_size(true);
+    // Non-homogeneous: mode yang tidak aktif tidak ikut diukur/dialokasikan,
+    // jadi membuka popup tidak membayar layout dua mode sekaligus.
+    calendar_stack.set_hhomogeneous(false);
+    calendar_stack.set_vhomogeneous(false);
     calendar_stack.add_named(&calendar_orbital.content, Some("orbital"));
     calendar_stack.add_named(&calendar_popup.content, Some("classic"));
     calendar_stack.set_visible_child_name(if initial.orbital_calendar {
@@ -540,6 +565,18 @@ where
         PopupCard::new(app, popup_pos, 396, "popup-vpn", &vpn_popup.content),
     );
     popups.register(
+        "zotero",
+        PopupCard::new(app, popup_pos, 460, "popup-zotero", &zotero_popup.content),
+    );
+    popups.register(
+        "profile",
+        PopupCard::new(app, popup_pos, 396, "popup-profile", &profile_popup.content),
+    );
+    popups.register(
+        "cloud",
+        PopupCard::new(app, popup_pos, 396, "popup-cloud", &cloud_popup.content),
+    );
+    popups.register(
         "calendar",
         PopupCard::new(app, popup_pos, 490, "popup-calendar", &calendar_stack),
     );
@@ -559,7 +596,6 @@ where
     let layout_widget = LayoutModeWidget::new();
     left_section.append(&ws_widget.container);
     left_section.append(&layout_widget.button);
-
     // Section Tengah: Jam & Tanggal (terkunci tepat di tengah layar)
     let center_section = Box::builder()
         .orientation(Orientation::Horizontal)
@@ -695,6 +731,16 @@ where
         });
     });
 
+    let popups_zot = popups.clone();
+    let zot_click = zotero_popup.clone();
+    let root_zot = root.clone();
+    let zotero_widget = ZoteroWidget::new(move |btn| {
+        let zot_refresh = zot_click.clone();
+        popups_zot.toggle_for("zotero", btn, &root_zot, move || {
+            zot_refresh.refresh();
+        });
+    });
+
     // Indikator status merekam layar di bar (tersembunyi saat idle; klik untuk berhenti)
     let rec_inner = Box::new(Orientation::Horizontal, 5);
     rec_inner.append(
@@ -746,7 +792,20 @@ where
         .css_classes(["settings-btn"])
         .build();
     let popups_ctrl = popups.clone();
-    control_btn.connect_clicked(move |_| {
+    control_btn.connect_clicked(move |btn| {
+        // Ikon gear berputar sekali setiap klik (hormati reduced-motion).
+        if !motion::reduced_motion() {
+            btn.remove_css_class("gear-spin");
+            // Paksa restart animasi bila klik beruntun.
+            let b = btn.clone();
+            glib::idle_add_local_once(move || {
+                b.add_css_class("gear-spin");
+                let b2 = b.clone();
+                glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || {
+                    b2.remove_css_class("gear-spin");
+                });
+            });
+        }
         popups_ctrl.close_all();
         sys_toggle();
     });
@@ -762,6 +821,7 @@ where
     let bat_orb_state = battery_orbital.clone();
     let net_btn_state = net_widget.button.clone();
     let vpn_btn_state = vpn_widget.button.clone();
+    let zot_btn_state = zotero_widget.button.clone();
     let net_orb_state = net_orbital.clone();
     let popup_open_flag = popup_open.clone();
     let auto_hide_popup = auto_hide.clone();
@@ -857,6 +917,8 @@ where
         }
         let vpn_open = active_page == Some("vpn");
         motion::set_class(&vpn_btn_state, "popup-open", vpn_open);
+        let zot_open = active_page == Some("zotero");
+        motion::set_class(&zot_btn_state, "popup-open", zot_open);
     });
 
     let right_sep = Box::builder()
@@ -869,7 +931,35 @@ where
     let avatar = AvatarView::new(22, initial.profile_avatar.as_deref());
     avatar.area.set_valign(Align::Center);
     avatar.area.set_margin_start(4);
+    avatar.area.set_cursor_from_name(Some("pointer"));
+    avatar.area.set_tooltip_text(Some("Profil & spesifikasi laptop"));
+    {
+        let popups_p = popups.clone();
+        let profile_click = profile_popup.clone();
+        let root_p = root.clone();
+        let area = avatar.area.clone();
+        let click = gtk::GestureClick::builder().button(1).build();
+        click.connect_released(move |_, _, _, _| {
+            let refresh = profile_click.clone();
+            popups_p.toggle_for("profile", &area, &root_p, move || refresh.refresh());
+        });
+        avatar.area.add_controller(click);
+    }
 
+    let cloud_btn = Button::builder()
+        .child(&icons::image(&["cloud", "backup"], "folder-remote-symbolic", 16))
+        .tooltip_text("Backup Google Drive")
+        .css_classes(["settings-btn"])
+        .build();
+    {
+        let popups_cloud = popups.clone();
+        let cloud_ref = cloud_popup.clone();
+        let root_cloud = root.clone();
+        cloud_btn.connect_clicked(move |btn| {
+            let c = cloud_ref.clone();
+            popups_cloud.toggle_for("cloud", btn, &root_cloud, move || c.refresh());
+        });
+    }
     right_section.append(&rec_btn);
     right_section.append(&sysmon_widget.button);
     right_section.append(&music_btn);
@@ -877,7 +967,9 @@ where
     right_section.append(&battery_widget.button);
     right_section.append(&net_widget.button);
     ai_widget.button.set_visible(false); // AI dinonaktifkan (laptop panas)
+    right_section.append(&cloud_btn);
     right_section.append(&vpn_widget.button);
+    right_section.append(&zotero_widget.button);
     right_section.append(&right_sep);
     right_section.append(&capture_btn);
     right_section.append(&control_btn);
@@ -904,6 +996,8 @@ where
         capture_btn,
         music_btn,
         music_popup,
+        zotero_btn: zotero_widget.button.clone(),
+        zotero_popup,
         audio_stack,
         audio_orbital,
         battery_stack,
@@ -913,6 +1007,8 @@ where
         net_stack,
         net_orbital,
         avatar,
+        _profile_popup: profile_popup,
+        profile_settings,
         popups,
         bar_root: root.clone(),
         position: position.clone(),
@@ -999,9 +1095,9 @@ fn apply_bar_edge(
     bar_root: &CenterBox,
     ears_area: &DrawingArea,
     pos: BarEdge,
-    style: BarStyle,
+    _style: BarStyle,
 ) {
-    let floating = matches!(style, BarStyle::Island | BarStyle::Pill);
+    let floating = false; // mode floating dihapus: hanya Full Bar & macOS
     window.set_margin(Edge::Left, if floating { FLOATING_SIDE_MARGIN } else { 0 });
     window.set_margin(Edge::Right, if floating { FLOATING_SIDE_MARGIN } else { 0 });
 

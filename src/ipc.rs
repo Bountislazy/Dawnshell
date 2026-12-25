@@ -90,6 +90,8 @@ fn socket_path() -> Option<String> {
         .ok()
         .filter(|s| !s.is_empty())?;
     let name = wd.rsplit('/').next().unwrap_or(&wd);
+    let axis = format!("{rt}/bedrock-{name}.sock");
+    if std::path::Path::new(&axis).exists() { return Some(axis); }
     Some(format!("{rt}/umbriel-{name}.sock"))
 }
 
@@ -116,6 +118,25 @@ pub fn spawn_ipc_listener() -> mpsc::Receiver<IpcEvent> {
     let (tx, rx) = mpsc::channel::<IpcEvent>();
 
     thread::spawn(move || {
+        // Backend Hyprland: polling hyprctl bila sesi Hyprland terdeteksi,
+        // agar DawnShell stabil di WM mana pun tanpa bergantung Umbriel.
+        if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+            let mut last_ws: Vec<Workspace> = Vec::new();
+            let mut last_wins: Vec<WindowInfo> = Vec::new();
+            loop {
+                if let Some((ws, wins)) = hyprland_snapshot() {
+                    if ws != last_ws {
+                        last_ws = ws.clone();
+                        let _ = tx.send(IpcEvent::Workspaces(ws));
+                    }
+                    if wins != last_wins {
+                        last_wins = wins.clone();
+                        let _ = tx.send(IpcEvent::Windows(wins));
+                    }
+                }
+                thread::sleep(Duration::from_millis(700));
+            }
+        }
         let mut last_ws: Vec<Workspace> = Vec::new();
         let mut last_wins: Vec<WindowInfo> = Vec::new();
         let mut backoff_ms: u64 = 500;
@@ -176,8 +197,85 @@ pub fn spawn_ipc_listener() -> mpsc::Receiver<IpcEvent> {
     rx
 }
 
+
+fn is_hyprland() -> bool {
+    std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some()
+}
+
+fn hypr_dispatch(expr: &str) {
+    let expr = expr.to_string();
+    thread::spawn(move || {
+        let _ = std::process::Command::new("hyprctl")
+            .args(["dispatch", &expr])
+            .output();
+    });
+}
+
+fn hypr_keyword(key: &str, value: &str) {
+    let (key, value) = (key.to_string(), value.to_string());
+    thread::spawn(move || {
+        let _ = std::process::Command::new("hyprctl")
+            .args(["keyword", &key, &value])
+            .output();
+    });
+}
+
+/// Terapkan mode layout widget ke Hyprland:
+/// Drift = layout scrolling, Tile = dwindle (semua window tiling),
+/// Float = semua window workspace aktif menjadi floating.
+fn hypr_set_layout(layout: WorkspaceLayout) {
+    thread::spawn(move || {
+        let run = |args: &[&str]| {
+            let _ = std::process::Command::new("hyprctl").args(args).output();
+        };
+        match layout {
+            WorkspaceLayout::Drift => {
+                run(&["eval", "hl.config({ general = { layout = \"master\" } })"]);
+            }
+            WorkspaceLayout::Tiling => {
+                run(&["eval", "hl.config({ general = { layout = \"dwindle\" } })"]);
+                if let Some(clients) = hyprctl_json("clients") {
+                    if let Some(arr) = clients.as_array() {
+                        for c in arr {
+                            if c["floating"].as_bool() == Some(true) {
+                                if let Some(addr) = c["address"].as_str() {
+                                    run(&["dispatch", &format!(
+                                        "hl.dsp.window.float({{ action = \"off\", window = \"address:{addr}\" }})"
+                                    )]);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            WorkspaceLayout::Floating => {
+                if let Some(clients) = hyprctl_json("clients") {
+                    let active_ws = hyprctl_json("activeworkspace")
+                        .and_then(|w| w["id"].as_i64());
+                    if let Some(arr) = clients.as_array() {
+                        for c in arr {
+                            let same_ws = c["workspace"]["id"].as_i64() == active_ws;
+                            if same_ws && c["floating"].as_bool() != Some(true) {
+                                if let Some(addr) = c["address"].as_str() {
+                                    run(&["dispatch", &format!(
+                                        "hl.dsp.window.float({{ action = \"on\", window = \"address:{addr}\" }})"
+                                    )]);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
 /// Mengirim perintah pindah workspace langsung ke socket Umbriel (mendukung multi-monitor)
 pub fn switch_workspace(id: i32, output: Option<String>) {
+    if is_hyprland() {
+        hypr_dispatch(&format!("hl.dsp.focus({{ workspace = {id} }})"));
+        return;
+    }
     let mut req = json!({
         "cmd": "action",
         "action": "workspace-switch",
@@ -193,6 +291,10 @@ pub fn switch_workspace(id: i32, output: Option<String>) {
 
 /// Mengubah mode layout workspace aktif (`Floating`/`stacking`, `Drift`/`scrolling`, `Tiling`/`dwindle`)
 pub fn set_workspace_layout(layout: WorkspaceLayout) {
+    if is_hyprland() {
+        hypr_set_layout(layout);
+        return;
+    }
     let req = json!({
         "cmd": "action",
         "action": "workspace-set-layout",
@@ -203,6 +305,12 @@ pub fn set_workspace_layout(layout: WorkspaceLayout) {
 
 /// Fokuskan window (sekaligus mengembalikan dari kondisi minimized jika sedang di-minimize)
 pub fn focus_window(id: &str) {
+    if is_hyprland() {
+        hypr_dispatch(&format!(
+            "hl.dsp.focus({{ window = \"address:{id}\" }})"
+        ));
+        return;
+    }
     let req = json!({
         "cmd": "action",
         "action": "window-focus",
@@ -223,6 +331,12 @@ pub fn minimize_window(id: &str) {
 
 /// Tutup window secara normal lewat Umbriel (`window-close`)
 pub fn close_window(id: &str) {
+    if is_hyprland() {
+        hypr_dispatch(&format!(
+            "hl.dsp.window.close({{ window = \"address:{id}\" }})"
+        ));
+        return;
+    }
     let req = json!({
         "cmd": "action",
         "action": "window-close",
@@ -379,17 +493,15 @@ fn parse_windows(win_data: &Value, ws_data: &Value) -> Vec<WindowInfo> {
         let title_bar = w["title_bar"].as_bool() == Some(true);
         let x = w["x"].as_i64().unwrap_or(0) as i32;
         let y = w["y"].as_i64().unwrap_or(0) as i32;
-        let width = w["width"].as_i64().unwrap_or(0) as i32;
-        let height = w["height"].as_i64().unwrap_or(0) as i32;
+        // Umbriel mengirim geometri sebagai `w`/`h`, bukan `width`/`height`.
+        let width = w["width"].as_i64().or_else(|| w["w"].as_i64()).unwrap_or(0) as i32;
+        let height = w["height"].as_i64().or_else(|| w["h"].as_i64()).unwrap_or(0) as i32;
         let visible = w["visible"].as_bool().unwrap_or(!minimized);
+        let _ = any_active;
         let active = !minimized
-            && (if any_active {
-                w["active"].as_bool() == Some(true)
-            } else {
-                w["focused"].as_bool() == Some(true)
-                    && here_ws.is_some()
-                    && w["workspace"].as_str() == here_ws
-            });
+            && visible
+            && (w["active"].as_bool() == Some(true) || w["focused"].as_bool() == Some(true))
+            && (here_ws.is_none() || w["workspace"].as_str() == here_ws);
 
         out.push(WindowInfo {
             id: id.to_string(),
@@ -498,4 +610,124 @@ mod tests {
         w.fullscreen = true; // fullscreen dibiarkan menutupi layar
         assert_eq!(floating_top_correction(&w, 37), 0);
     }
+}
+
+
+fn hyprctl_json(arg: &str) -> Option<Value> {
+    let out = std::process::Command::new("hyprctl")
+        .args(["-j", arg])
+        .output()
+        .ok()?;
+    serde_json::from_slice(&out.stdout).ok()
+}
+
+fn hyprland_snapshot() -> Option<(Vec<Workspace>, Vec<WindowInfo>)> {
+    let clients = hyprctl_json("clients")?;
+    let workspaces = hyprctl_json("workspaces")?;
+    let active = hyprctl_json("activewindow");
+    let active_addr = active
+        .as_ref()
+        .and_then(|a| a["address"].as_str().map(str::to_string));
+    let active_ws = active
+        .as_ref()
+        .and_then(|a| a["workspace"]["id"].as_i64())
+        .unwrap_or(1) as i32;
+
+    let mut ws: Vec<Workspace> = workspaces
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|w| {
+                    let id = w["id"].as_i64()? as i32;
+                    if id < 1 {
+                        return None;
+                    }
+                    Some(Workspace {
+                        id,
+                        output: w["monitor"].as_str().map(str::to_string),
+                        name: w["name"].as_str().map(str::to_string),
+                        focused: id == active_ws,
+                        occupied: w["windows"].as_i64().unwrap_or(0) > 0,
+                        urgent: false,
+                        layout: hypr_current_layout(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if ws.is_empty() {
+        ws.push(Workspace {
+            id: 1,
+            output: None,
+            name: Some("1".into()),
+            focused: true,
+            occupied: false,
+            urgent: false,
+            layout: WorkspaceLayout::Tiling,
+        });
+    }
+    ws.sort_by_key(|w| w.id);
+
+    let wins: Vec<WindowInfo> = clients
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .map(|c| {
+                    let addr = c["address"].as_str().unwrap_or_default().to_string();
+                    WindowInfo {
+                        active: active_addr.as_deref() == Some(addr.as_str()),
+                        id: addr,
+                        app_id: c["class"].as_str().unwrap_or_default().to_string(),
+                        title: c["title"].as_str().unwrap_or_default().to_string(),
+                        pid: c["pid"].as_u64().unwrap_or(0) as u32,
+                        minimized: c["hidden"].as_bool().unwrap_or(false),
+                        maximized: c["fullscreen"].as_i64().unwrap_or(0) == 1,
+                        fullscreen: c["fullscreen"].as_i64().unwrap_or(0) >= 2,
+                        floating: c["floating"].as_bool().unwrap_or(false),
+                        title_bar: false,
+                        x: c["at"][0].as_i64().unwrap_or(0) as i32,
+                        y: c["at"][1].as_i64().unwrap_or(0) as i32,
+                        width: c["size"][0].as_i64().unwrap_or(0) as i32,
+                        height: c["size"][1].as_i64().unwrap_or(0) as i32,
+                        visible: c["mapped"].as_bool().unwrap_or(true)
+                            && !c["hidden"].as_bool().unwrap_or(false),
+                        urgent: false,
+                        workspace: c["workspace"]["id"]
+                            .as_i64()
+                            .map(|id| id.to_string()),
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Some((ws, wins))
+}
+
+
+fn hypr_current_layout() -> WorkspaceLayout {
+    // Semua window workspace aktif floating -> Float
+    if let Some(clients) = hyprctl_json("clients") {
+        let active_ws = hyprctl_json("activeworkspace").and_then(|w| w["id"].as_i64());
+        if let Some(arr) = clients.as_array() {
+            let here: Vec<_> = arr
+                .iter()
+                .filter(|c| c["workspace"]["id"].as_i64() == active_ws)
+                .collect();
+            if !here.is_empty()
+                && here.iter().all(|c| c["floating"].as_bool() == Some(true))
+            {
+                return WorkspaceLayout::Floating;
+            }
+        }
+    }
+    let out = std::process::Command::new("hyprctl")
+        .args(["getoption", "general:layout"])
+        .output();
+    if let Ok(out) = out {
+        let text = String::from_utf8_lossy(&out.stdout);
+        if text.contains("master") {
+            return WorkspaceLayout::Drift;
+        }
+    }
+    WorkspaceLayout::Tiling
 }

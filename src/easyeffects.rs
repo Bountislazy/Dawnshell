@@ -8,7 +8,11 @@ pub const EQ_FREQS: [f64; 10] = [
     31.25, 62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
 ];
 
-pub const EQ_PRESETS: [(&str, [f64; 10]); 8] = [
+pub const EQ_PRESETS: [(&str, [f64; 10]); 10] = [
+    // Daily: kurva loudness + gain ekstra, kompensasi speaker laptop yang pelan di Linux
+    ("Daily", [4.0, 5.0, 3.0, 1.0, 0.0, 1.0, 2.0, 3.0, 3.0, 2.0]),
+    // KZ Dawn: koreksi warm V-shape, mid-bass dikurangi agar tidak bleed, treble dijinakkan
+    ("KZ Dawn", [1.0, -1.0, -3.0, -2.0, -1.0, 0.0, 0.0, -1.0, -2.0, -1.0]),
     ("Flat", [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
     ("Bass", [5.0, 7.0, 5.0, 2.0, 1.0, 0.0, 0.0, 0.0, 1.0, 2.0]),
     ("Treble", [-2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 6.0]),
@@ -30,8 +34,8 @@ pub struct EqState {
 impl Default for EqState {
     fn default() -> Self {
         Self {
-            bands: [0.0; 10],
-            preset: "Flat".to_string(),
+            bands: [4.0, 5.0, 3.0, 1.0, 0.0, 1.0, 2.0, 3.0, 3.0, 2.0],
+            preset: "Daily".to_string(),
             bypass: false,
         }
     }
@@ -88,7 +92,12 @@ pub fn ensure_presets_installed() {
         for (name, bands) in EQ_PRESETS {
             let file = dir.join(format!("DawnShell-{name}.json"));
             if !file.exists() {
-                let json = build_easyeffects_preset_json(&bands);
+                let mut json = build_easyeffects_preset_json(&bands);
+                if name == "KZ Dawn" {
+                    json = json.replace("\"output-gain\": 0.0", "\"output-gain\": -2.0");
+                } else if name == "Daily" {
+                    json = json.replace("\"output-gain\": 0.0", "\"output-gain\": 4.5");
+                }
                 let _ = fs::write(file, json);
             }
         }

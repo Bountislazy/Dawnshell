@@ -1,22 +1,59 @@
 use crate::theme::{self, Palette};
 use gtk::gdk_pixbuf::Pixbuf;
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Generasi permintaan tema wallpaper; hanya hasil generasi terbaru
+///    yang boleh menyentuh state/CSS aktif (anti-race klik cepat).
+static GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// Menghasilkan palet warna dinamis dari wallpaper menggunakan pendekatan hybrid:
-/// 1. Prioritas: CLI `matugen image <path> --json hex` (jika terinstal di sistem).
-/// 2. Fallback: Ekstraksi warna dominan native Rust via `Pixbuf` (0 dependensi eksternal).
+///    1. Prioritas: CLI `matugen image <path> --json hex` (jika terinstal di sistem).
+///    2. Fallback: Ekstraksi warna dominan native Rust via `Pixbuf` (0 dependensi eksternal).
+// Minta palet dari wallpaper di background thread. CLI matugen dan
+// decode Pixbuf tidak pernah berjalan di UI thread. Setiap panggilan
+// menaikkan generasi, termasuk saat wallpaper dikosongkan/video,
+// sehingga hasil job lama otomatis dibuang.
 pub fn apply_from_wallpaper(path: Option<&Path>) {
-    let Some(p) = path else {
+    let job_gen = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    let Some(p) = path.filter(|p| p.is_file() && !crate::desktop::is_video_path(p)) else {
         return;
     };
-    if !p.is_file() || crate::desktop::is_video_path(p) {
-        return;
-    }
-    if let Some((pal, is_dark)) = generate_from_wallpaper(p) {
-        theme::set_dynamic_palette(pal, is_dark);
-    }
+    let path_buf: PathBuf = p.to_path_buf();
+    let (tx, rx) = std::sync::mpsc::channel::<Option<(Palette, bool)>>();
+    std::thread::spawn(move || {
+        let _ = tx.send(generate_from_wallpaper(&path_buf));
+    });
+    gtk::glib::idle_add_local_once(move || {
+        // Tunggu hasil tanpa memblokir UI: poll ringan via timeout.
+        fn poll(
+            rx: std::sync::mpsc::Receiver<Option<(Palette, bool)>>,
+            job_gen: u64,
+        ) {
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(16), move || {
+                match rx.try_recv() {
+                    Ok(result) => {
+                        if job_gen != GENERATION.load(Ordering::SeqCst) {
+                            return; // sudah ada wallpaper lebih baru
+                        }
+                        if let Some((pal, is_dark)) = result {
+                            theme::set_dynamic_palette(pal, is_dark);
+                            if theme::current_id() == theme::ThemeId::Wallpaper {
+                                theme::apply(theme::ThemeId::Wallpaper);
+                            }
+                        }
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => poll(rx, job_gen),
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        eprintln!("[dawnshell] matugen worker terputus");
+                    }
+                }
+            });
+        }
+        poll(rx, job_gen);
+    });
 }
 
 pub fn generate_from_wallpaper(path: &Path) -> Option<(Palette, bool)> {
@@ -31,11 +68,18 @@ pub fn generate_from_wallpaper(path: &Path) -> Option<(Palette, bool)> {
 
 fn try_matugen_cli(path: &Path, is_dark: bool) -> Option<Palette> {
     let mode = if is_dark { "dark" } else { "light" };
-    let out = Command::new("matugen")
+    let out = match Command::new("matugen")
         .args(["image", &path.to_string_lossy(), "-m", mode, "--json", "hex"])
         .output()
-        .ok()?;
+    {
+        Ok(out) => out,
+        Err(e) => {
+            eprintln!("[dawnshell] matugen tidak dijalankan: {e}");
+            return None;
+        }
+    };
     if !out.status.success() {
+        eprintln!("[dawnshell] matugen gagal: {}", out.status);
         return None;
     }
     let text = String::from_utf8_lossy(&out.stdout);

@@ -3,7 +3,16 @@ use crate::motion;
 use gtk::gdk_pixbuf::{Pixbuf, PixbufLoader};
 use gtk::prelude::*;
 use gtk::{glib, Button, Image};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::process::Command;
+
+thread_local! {
+    /// Cache raster SVG ikon network per (template, warna): status network
+    /// yang berubah tidak perlu me-parse ulang ikon yang sama.
+    static NET_SVG_CACHE: RefCell<HashMap<(String, String), Pixbuf>> =
+        RefCell::new(HashMap::new());
+}
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
@@ -112,8 +121,26 @@ fn current_css_color_hex(button: &Button) -> String {
 
 fn apply_svg(image: &Image, button: &Button, template: &str) {
     let color = current_css_color_hex(button);
-    let svg = template.replace("{COLOR}", &color);
-    if let Some(pixbuf) = render_svg_pixbuf(&svg) {
+    let key = (template.to_string(), color.clone());
+    let cached = NET_SVG_CACHE.with(|c| c.borrow().get(&key).cloned());
+    let pix = match cached {
+        Some(pixbuf) => Some(pixbuf),
+        None => {
+            let svg = template.replace("{COLOR}", &color);
+            let rendered = render_svg_pixbuf(&svg);
+            if let Some(pixbuf) = &rendered {
+                NET_SVG_CACHE.with(|c| {
+                    let mut cache = c.borrow_mut();
+                    if cache.len() >= 64 {
+                        cache.clear();
+                    }
+                    cache.insert(key, pixbuf.clone());
+                });
+            }
+            rendered
+        }
+    };
+    if let Some(pixbuf) = pix {
         image.set_from_pixbuf(Some(&pixbuf));
     }
 }

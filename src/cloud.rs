@@ -144,7 +144,60 @@ pub fn list_remotes() -> Vec<String> {
 }
 
 pub fn is_connected(remote_name: &str) -> bool {
-    list_remotes().iter().any(|r| r == remote_name)
+    if !list_remotes().iter().any(|r| r == remote_name) {
+        return false;
+    }
+    // Remote ada belum tentu token OAuth ada: cek rclone.conf
+    let conf = std::env::var("HOME")
+        .map(|h| PathBuf::from(h).join(".config/rclone/rclone.conf"))
+        .unwrap_or_default();
+    let Ok(text) = std::fs::read_to_string(conf) else {
+        return false;
+    };
+    let mut in_section = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_section = line == format!("[{remote_name}]");
+        } else if in_section {
+            if let Some(tok) = line.strip_prefix("token") {
+                let tok = tok.trim().trim_start_matches('=').trim();
+                return tok.len() > 10;
+            }
+        }
+    }
+    false
+}
+
+/// Hubungkan ulang OAuth remote yang tokennya kosong/kedaluwarsa.
+pub fn launch_reconnect(remote_name: &str) -> Result<(), String> {
+    if !is_rclone_installed() {
+        return Err("rclone belum terpasang".to_string());
+    }
+    let script = format!(
+        "echo '=== Menghubungkan ulang Google Drive ({remote_name}) ==='; \
+         rclone config reconnect '{remote_name}:'; \
+         echo ''; echo 'Selesai! Tutup jendela ini lalu kembali ke DawnShell.'; \
+         read -r -p 'Tekan Enter untuk menutup...'"
+    );
+    for (term, args) in [
+        ("kitty", vec!["-e", "sh", "-c", &script]),
+        ("alacritty", vec!["-e", "sh", "-c", &script]),
+        ("foot", vec!["sh", "-c", &script]),
+        ("wezterm", vec!["start", "--", "sh", "-c", &script]),
+    ] {
+        if Command::new(term)
+            .args(&args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .is_ok()
+        {
+            return Ok(());
+        }
+    }
+    Err("Tidak menemukan terminal".to_string())
 }
 
 /// Buka login OAuth resmi Google Drive via `rclone config create` di jendela terminal
