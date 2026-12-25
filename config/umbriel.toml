@@ -309,7 +309,7 @@ title_bar_maximize = "#d08770ff"
 [general]
 focus_on_activate = true
 honor_restored_maximize = true
-autostart = ["__HOME__/dawnshell/.local/bin/dawnshell"]
+autostart = ["__HOME__/.local/bin/dawnshell"]
 
 [input.keyboard]
 repeat_delay = 300

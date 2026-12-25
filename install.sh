@@ -159,6 +159,8 @@ exec "$HOME/.local/bin/dawnshell" "$@"
 EOF
 chmod 755 "$BIN_DIR/dawnshell-ctl"
 ok "Installed $BIN_DIR/dawnshell and $BIN_DIR/dawnshell-ctl"
+# Matikan shell lama agar binary baru yang jalan (bukan versi lama di memori)
+pkill -x dawnshell 2>/dev/null || true
 
 # 6. Configure Umbriel keybinds for DawnShell (idempotent)
 info "Configuring Umbriel keybinds in $UMBRIEL_CFG..."
@@ -205,7 +207,11 @@ PYEOF2
         ok "Config penuh terpasang (keybind bawaan DawnShell)."
     fi
     mkdir -p "$HOME/.config/dawnshell"
-    [ -f "$HOME/.config/dawnshell/settings.json" ] || cp "$REPO_DIR/config/settings.json" "$HOME/.config/dawnshell/settings.json"
+    if [ "$CFG_CHOICE" = "keep" ] && [ -f "$HOME/.config/dawnshell/settings.json" ]; then
+        : # pertahankan setting lama
+    else
+        cp "$REPO_DIR/config/settings.json" "$HOME/.config/dawnshell/settings.json"
+    fi
     ok "Installed full Umbriel config + DawnShell settings from repo template."
 elif [ ! -f "$UMBRIEL_CFG" ]; then
     cat > "$UMBRIEL_CFG" <<EOF
@@ -294,6 +300,7 @@ if [ -d "$REPO_DIR/config/icons" ]; then
     for d in gtk-3.0 gtk-4.0; do
         printf "[Settings]\ngtk-icon-theme-name=yet-another-monochrome-icon-set\ngtk-application-prefer-dark-theme=1\n" > "$HOME/.config/$d/settings.ini"
     done
+    gtk-update-icon-cache -f "$HOME/.local/share/icons/yet-another-monochrome-icon-set" >/dev/null 2>&1 || true
     ok "Installed icon theme + GTK settings."
 fi
 
