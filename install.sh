@@ -35,7 +35,7 @@ if [ -z "$SELECTED_TERM" ]; then
         echo "  3) foot"
         echo "  4) wezterm"
         echo "  5) Lewati (jangan instal terminal)"
-        read -rp "Pilihan [1-5, default 1]: " term_ans
+        read -rp "Pilihan [1-5, default 1]: " term_ans < /dev/tty || term_ans=1
         case "${term_ans:-1}" in
             1|kitty)     SELECTED_TERM="kitty" ;;
             2|alacritty) SELECTED_TERM="alacritty" ;;
@@ -173,12 +173,12 @@ if [ -f "$REPO_DIR/config/umbriel.toml" ]; then
     # Pilihan config: upgrade penuh (keybind bawaan DawnShell) atau
     # pertahankan keybind yang sudah ada di komputer ini.
     CFG_CHOICE="${CONFIG_CHOICE:-}"
-    if [ -z "$CFG_CHOICE" ] && [ -t 0 ]; then
+    if [ -z "$CFG_CHOICE" ]; then
         echo ""
         info "Pilih konfigurasi Umbriel:"
         echo "  1) Upgrade penuh — dekorasi + keybind bawaan DawnShell (config lama di-backup)"
         echo "  2) Update saja — dekorasi/setting baru, keybind lamamu dipertahankan"
-        read -rp "Pilihan [1-2, default 1]: " cfg_ans
+        read -rp "Pilihan [1-2, default 1]: " cfg_ans < /dev/tty || cfg_ans=1
         case "${cfg_ans:-1}" in
             2|keep) CFG_CHOICE="keep" ;;
             *)      CFG_CHOICE="full" ;;
