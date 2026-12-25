@@ -175,15 +175,24 @@ if [ -f "$REPO_DIR/config/umbriel.toml" ]; then
     # Pilihan config: upgrade penuh (keybind bawaan DawnShell) atau
     # pertahankan keybind yang sudah ada di komputer ini.
     CFG_CHOICE="${CONFIG_CHOICE:-}"
+    # Instal pertama kali: langsung setup minimal, tanpa ditanya
+    if [ -z "$CFG_CHOICE" ] && [ ! -f "$UMBRIEL_CFG" ]; then
+        CFG_CHOICE="minimal"
+        info "Instal pertama terdeteksi — menjalankan setup minimal."
+    fi
     if [ -z "$CFG_CHOICE" ]; then
         echo ""
         info "Pilih konfigurasi Umbriel:"
         echo "  1) Upgrade penuh — dekorasi + keybind bawaan DawnShell (config lama di-backup)"
         echo "  2) Update saja — dekorasi/setting baru, keybind lamamu dipertahankan"
-        read -rp "Pilihan [1-2, default 1]: " cfg_ans < /dev/tty || cfg_ans=1
-        case "${cfg_ans:-1}" in
-            2|keep) CFG_CHOICE="keep" ;;
-            *)      CFG_CHOICE="full" ;;
+        echo "  3) Minimal — setting ringan untuk PC lemah (blur kecil, tanpa wallpaper live)"
+        # Instal pertama (belum ada config): default minimal
+        CFG_DEF=1; [ -f "$UMBRIEL_CFG" ] || CFG_DEF=3
+        read -rp "Pilihan [1-3, default $CFG_DEF]: " cfg_ans < /dev/tty || cfg_ans=$CFG_DEF
+        case "${cfg_ans:-$CFG_DEF}" in
+            2|keep)    CFG_CHOICE="keep" ;;
+            3|minimal) CFG_CHOICE="minimal" ;;
+            *)         CFG_CHOICE="full" ;;
         esac
     fi
     [ -f "$UMBRIEL_CFG" ] && cp "$UMBRIEL_CFG" "${UMBRIEL_CFG}.bak-$(date +%s)"
@@ -211,6 +220,17 @@ PYEOF2
         : # pertahankan setting lama
     else
         cp "$REPO_DIR/config/settings.json" "$HOME/.config/dawnshell/settings.json"
+    fi
+    if [ "$CFG_CHOICE" = "minimal" ]; then
+        sed -i "s/^radius = 14/radius = 6/; s/^passes = 3/passes = 2/; s/^scale = 1.25/scale = 1.0/" "$UMBRIEL_CFG"
+        python3 - "$HOME/.config/dawnshell/settings.json" <<'PYEOF3'
+import json,pathlib,sys
+p=pathlib.Path(sys.argv[1]); d=json.loads(p.read_text())
+d["live_wallpaper_pause_covered"]=True
+d.pop("wallpaper",None)
+p.write_text(json.dumps(d,indent=2)+"\n")
+PYEOF3
+        ok "Profil minimal diterapkan (blur kecil, scale 1.0, tanpa wallpaper live)."
     fi
     ok "Installed full Umbriel config + DawnShell settings from repo template."
 elif [ ! -f "$UMBRIEL_CFG" ]; then
