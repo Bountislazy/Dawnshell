@@ -1,0 +1,325 @@
+# Konfigurasi Umbriel diselaraskan dengan tema DawnShell (Nord)
+# Perubahan tersimpan otomatis diterapkan (validasi: `umbriel config validate`).
+
+# ==============================================================================
+# Tampilan & Titlebar
+# ==============================================================================
+[appearance]
+corner_radius = 15
+border_width = 1
+
+[appearance.blur]
+enabled = true
+radius = 14
+passes = 3
+optimized = true
+
+[appearance.shadow]
+enabled = true
+offset_x = 0
+offset_y = 8
+softness = 26
+
+[animation]
+duration_ms = 100
+enabled = true
+curve = "linear"
+
+[animation.dim_unfocused]
+enabled = true
+dim = 0.14
+duration_ms = 220
+
+[animation.border]
+curve = "bounce"
+
+[animation.windows_in]
+curve = "ease"
+
+[appearance.title_bar]
+mode = "on"
+height = 28
+font = "sans bold 10"
+title_align = "center"
+button_position = "right"
+buttons = ["minimize", "maximize", "close"]
+button_size = 15
+button_gap = 5
+button_padding = 12
+button_corner_radius = 100
+button_glyph = "hover"
+button_glyph_size = 10
+button_glyph_stroke = 1.4
+button_background = true
+
+# ==============================================================================
+# Palet Warna (selaras dengan tema Nord DawnShell)
+# ==============================================================================
+[appearance.tab_bar]
+height = 28
+font = "sans bold 10"
+corner_radius = 10
+padding = 10
+gap = 6
+tab_gap = 4
+title_align = "center"
+hide_when_single = true
+style = "indicator"
+
+[colors]
+accent_primary = "#8ea3ccff"
+accent_secondary = "#a3be8cff"
+background = "#1e2024ff"
+text_primary = "#e5e9f0ff"
+text_muted = "#8f9bb0ff"
+shadow = "#000000aa"
+error = "#bf616aff"
+warning = "#ebcb8bff"
+
+[colors.border]
+focused = "#8ea3cccc"
+unfocused = "#383b43ff"
+outer = "#1e2024ff"
+
+[colors.title_bar]
+background = "#272a2fff"
+background_unfocused = "#1e2024ff"
+text = "#e5e9f0ff"
+text_unfocused = "#8f9bb0ff"
+close = "#bf616aff"
+close_glyph = "#1e2024ff"
+close_glyph_hover = "#1e2024ff"
+maximize = "#a3be8cff"
+maximize_glyph = "#1e2024ff"
+maximize_glyph_hover = "#1e2024ff"
+minimize = "#ebcb8bff"
+minimize_glyph = "#1e2024ff"
+minimize_glyph_hover = "#1e2024ff"
+
+[colors.tab_bar]
+background = "#1e2024ff"
+active = "#8ea3ccff"
+active_text = "#161920ff"
+active_unfocused = "#32363eff"
+active_unfocused_text = "#e5e9f0ff"
+text = "#8f9bb0ff"
+urgent = "#bf616aff"
+urgent_text = "#1e2024ff"
+
+# ==============================================================================
+# Keybinds (standar Umbriel + Mod Launcher + Mod+W Wallpaper Picker DawnShell)
+# ==============================================================================
+[keybinds]
+"Mod" = { action = "spawn __HOME__/.local/bin/dawnshell-ctl launcher", repeat = false }
+"Mod+Return" = { action = "spawn kitty", repeat = false }
+"Mod+W" = { action = "spawn __HOME__/.local/bin/dawnshell-ctl wallpaper", repeat = false }
+"Print" = { action = "spawn __HOME__/.local/bin/dawnshell-ctl capture", repeat = false }
+"Mod+Shift+S" = { action = "spawn __HOME__/.local/bin/dawnshell-ctl capture", repeat = false }
+
+# Tombol Fn (Volume, Brightness, Keyboard Light, Airplane Mode -> OSD DawnShell)
+"XF86AudioRaiseVolume" = { action = "spawn __HOME__/.local/bin/dawnshell-ctl osd vol up", repeat = true, allow_when_locked = true }
+"XF86AudioLowerVolume" = { action = "spawn __HOME__/.local/bin/dawnshell-ctl osd vol down", repeat = true, allow_when_locked = true }
+"XF86AudioMute" = { action = "spawn __HOME__/.local/bin/dawnshell-ctl osd vol mute", repeat = false, allow_when_locked = true }
+"XF86MonBrightnessUp" = { action = "spawn __HOME__/.local/bin/dawnshell-ctl osd brightness up", repeat = true, allow_when_locked = true }
+"XF86MonBrightnessDown" = { action = "spawn __HOME__/.local/bin/dawnshell-ctl osd brightness down", repeat = true, allow_when_locked = true }
+"XF86KbdBrightnessUp" = { action = "spawn __HOME__/.local/bin/dawnshell-ctl osd kbd up", repeat = true, allow_when_locked = true }
+"XF86KbdBrightnessDown" = { action = "spawn __HOME__/.local/bin/dawnshell-ctl osd kbd down", repeat = true, allow_when_locked = true }
+"XF86RFKill" = { action = "spawn __HOME__/.local/bin/dawnshell-ctl osd airplane toggle", repeat = false, allow_when_locked = true }
+"Mod+Q" = { action = "window-close", repeat = false }
+"Mod+Escape" = "session-quit"
+"Mod+Shift+Escape" = { action = "shortcuts-inhibit-toggle", allow_when_inhibited = true, repeat = false }
+
+# Fokus & perpindahan jendela
+"Mod+Left" = "window-focus-left"
+"Mod+Down" = "window-focus-down"
+"Mod+Up" = "window-focus-up"
+"Mod+Right" = "window-focus-right"
+"Mod+H" = "window-focus-left"
+"Mod+J" = "window-focus-down"
+"Mod+K" = "window-focus-up"
+"Mod+L" = "window-focus-right"
+"Mod+F1" = "window-focus-next"
+"Mod+Shift+Left" = "column-move-left"
+"Mod+Shift+Down" = "window-move-down"
+"Mod+Shift+Up" = "window-move-up"
+"Mod+Shift+Right" = "column-move-right"
+
+# Status jendela & layout
+"Mod+T" = { action = "window-toggle-floating", repeat = false }
+"Mod+Shift+T" = { action = "window-focus-switch-floating", repeat = false }
+"Mod+P" = { action = "window-toggle-pinned", repeat = false }
+"Mod+M" = { action = "window-toggle-maximize-to-edges", repeat = false }
+"Mod+F" = { action = "window-toggle-fullscreen", repeat = false }
+"Mod+Ctrl+F" = { action = "window-toggle-maximize", repeat = false }
+"Mod+Alt+F" = { action = "window-toggle-windowed-fullscreen", repeat = false }
+"Mod+R" = "window-cycle-primary-extent"
+"Mod+Shift+R" = "window-cycle-primary-extent-back"
+"Mod+Minus" = "window-modify-primary-extent -0.02"
+"Mod+Equal" = "window-modify-primary-extent +0.02"
+"Mod+Ctrl+Minus" = "window-modify-secondary-extent -0.02"
+"Mod+Ctrl+Equal" = "window-modify-secondary-extent +0.02"
+"Mod+Comma" = "window-consume-left"
+"Mod+Period" = "window-consume-right"
+"Mod+Ctrl+Comma" = "window-consume-from-left"
+"Mod+Ctrl+Period" = "window-consume-from-right"
+"Mod+Alt+W" = { action = "column-toggle-tabbed", repeat = false }
+"Mod+Alt+Right" = "column-focus-tab-next"
+"Mod+Alt+Left" = "column-focus-tab-previous"
+"Mod+WheelUp" = "window-focus-left"
+"Mod+WheelDown" = "window-focus-right"
+"Mod+Ctrl+WheelUp" = "zoom-in"
+"Mod+Ctrl+WheelDown" = "zoom-out"
+"Mod+O" = { action = "overview-toggle", repeat = false }
+"Alt+Tab" = { action = "spawn __HOME__/.local/bin/dawnshell-ctl overview", repeat = false }
+"Mod+V" = { action = "spawn __HOME__/.local/bin/dawnshell-ctl clipboard", repeat = false }
+"Mod+Slash" = { action = "spawn __HOME__/.local/bin/dawnshell-ctl cheatsheet", repeat = false }
+
+# Workspaces
+"Mod+1" = "workspace-switch --index 1"
+"Mod+2" = "workspace-switch --index 2"
+"Mod+3" = "workspace-switch --index 3"
+"Mod+4" = "workspace-switch --index 4"
+"Mod+5" = "workspace-switch --index 5"
+"Mod+6" = "workspace-switch --index 6"
+"Mod+7" = "workspace-switch --index 7"
+"Mod+8" = "workspace-switch --index 8"
+"Mod+9" = "workspace-switch --index 9"
+"Mod+Shift+1" = "window-move-to-workspace --index 1"
+"Mod+Shift+2" = "window-move-to-workspace --index 2"
+"Mod+Shift+3" = "window-move-to-workspace --index 3"
+"Mod+Shift+4" = "window-move-to-workspace --index 4"
+"Mod+Shift+5" = "window-move-to-workspace --index 5"
+"Mod+Shift+6" = "window-move-to-workspace --index 6"
+"Mod+Shift+7" = "window-move-to-workspace --index 7"
+"Mod+Shift+8" = "window-move-to-workspace --index 8"
+"Mod+Shift+9" = "window-move-to-workspace --index 9"
+
+# Scratchpad
+"Mod+Shift+Space" = { action = "window-move-to-scratchpad", repeat = false }
+"Mod+Space" = "scratchpad-toggle"
+"Mod+Ctrl+Space" = { action = "window-restore-from-scratchpad", repeat = false }
+"Mod+Tab" = { action = "overview-toggle", repeat = false }
+
+# ==============================================================================
+# Layout Default
+# ==============================================================================
+[layout]
+mode = "stacking"
+gap = 12
+extent_presets = [0.333, 0.5, 0.667]
+
+[layout.scrolling]
+default_extent_fraction = 0.5
+
+[layout.stacking]
+drop_zones = true
+
+# ==============================================================================
+# Aturan Window untuk Titlebar
+# ==============================================================================
+
+# Percantik: blur semua window + redupkan yang tidak fokus
+[[window_rule]]
+blur = true
+blur_popups = true
+blur_ignore_alpha = 0.01
+
+[[window_rule]]
+match.layout = "stacking"
+title_bar = "forced"
+
+# Khusus ONLYOFFICE: matikan titlebar, blur, shadow, & corner_radius Umbriel
+# agar margin transparan CSD Xwayland milik ONLYOFFICE tidak membentuk bingkai buram
+[[window_rule]]
+match.app_id = "^ONLYOFFICE$"
+title_bar = "off"
+blur = false
+shadow = false
+corner_radius = 0
+border_width = 0
+
+[[window_rule]]
+match.is_maximized_to_edges = true
+title_bar = "off"
+
+[[window_rule]]
+match.title = "^(Picture-in-Picture|Picture in picture)$"
+default_floating = true
+default_maximize = false
+default_position = { x = 20, y = 20, anchor = "bottom_right" }
+
+# ==============================================================================
+# Aturan Layer (blur real-time penuh untuk jendela aplikasi, bar, dan dock di belakang modal)
+# `blur_optimized = false` wajib agar aplikasi & dock di belakang modal ikut ter-blur.
+# ==============================================================================
+[[layer_rule]]
+match.namespace = "^dawnshell-launcher$"
+blur = true
+blur_ignore_alpha = 0.0
+blur_optimized = false
+dim_behind = 0.25
+
+[[layer_rule]]
+match.namespace = "^dawnshell-control$"
+blur = true
+blur_ignore_alpha = 0.0
+blur_optimized = false
+dim_behind = 0.20
+
+[[layer_rule]]
+match.namespace = "^dawnshell-wallpaper$"
+blur = true
+blur_ignore_alpha = 0.0
+blur_optimized = false
+dim_behind = 0.20
+
+[[layer_rule]]
+match.namespace = "^dawnshell-review$"
+blur = true
+blur_ignore_alpha = 0.0
+blur_optimized = false
+dim_behind = 0.22
+
+[output.eDP-1]
+scale = 1.25
+mode = "1920x1200@60"
+bit_depth = 10
+cyclic_workspaces = true
+hdr = "fullscreen"
+sdr_gamut = "srgb"
+workspace_axis = "horizontal"
+workspaces = "global"
+
+[input.touchpad]
+natural_scroll = true
+
+# Gesture touchpad 3 jari: swipe vertikal mengganti workspace
+# (atas/bawah mengikuti arah jari, sesuai Umbriel), horizontal juga workspace.
+[input.touchpad.gestures.three_finger]
+down = "workspaces"
+up = "workspaces"
+left = "workspaces"
+right = "workspaces"
+
+# Bedakan tombol maximize saat window sedang maximize (warna oranye)
+[[window_rule]]
+match.is_maximized = true
+title_bar_maximize = "#d08770ff"
+
+[general]
+focus_on_activate = true
+honor_restored_maximize = true
+autostart = ["__HOME__/dawnshell/.local/bin/dawnshell"]
+
+[input.keyboard]
+repeat_delay = 300
+repeat_rate = 35
+
+[hot_corners.top_left]
+enabled = true
+delay_ms = 120
+action = "overview-toggle"
+
+[overview]
+right_button_pan = true
+
