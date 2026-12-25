@@ -59,7 +59,7 @@ if [ "$PKG_MGR" = "pacman" ]; then
         gtk4 gtk4-layer-shell \
         ffmpeg grim slurp wl-clipboard brightnessctl \
         wireplumber networkmanager bluez-utils power-profiles-daemon \
-        wlsunset rclone xdg-desktop-portal-gtk || fail "Gagal memasang dependensi wajib. Periksa koneksi/repo lalu jalankan lagi."
+        wlsunset rclone xdg-desktop-portal-gtk adwaita-icon-theme hicolor-icon-theme || fail "Gagal memasang dependensi wajib. Periksa koneksi/repo lalu jalankan lagi."
 
     if [ "$SELECTED_TERM" != "skip" ]; then
         info "Installing terminal '$SELECTED_TERM' via pacman..."
