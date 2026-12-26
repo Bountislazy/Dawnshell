@@ -162,9 +162,7 @@
     transform: scale(1.5) translateY(-5px);
 }
 .dock-item:hover + .dock-item .dock-icon,
-.dock-item:hover + .dock-item .dock-glyph,
-.dock-item:has(+ .dock-item:hover) .dock-icon,
-.dock-item:has(+ .dock-item:hover) .dock-glyph {
+.dock-item:hover + .dock-item .dock-glyph {
     transform: scale(1.22) translateY(-2px);
 }
 .dock-item:active .dock-icon, .dock-item:active .dock-glyph {

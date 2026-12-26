@@ -69,7 +69,7 @@ window.rec-osd-window {
 
 .rec-osd-time {
     color: var(--text);
-    font-family: monospace;
+    font-family: "Spline Sans Mono", monospace;
     font-size: 12px;
     font-weight: 700;
 }

@@ -32,11 +32,12 @@ pub enum ThemeId {
     SolarizedDark,
     CreamLatte,
     MintBreeze,
+    SlateAmber,
     Wallpaper,
 }
 
 impl ThemeId {
-    pub const ALL: [ThemeId; 21] = [
+    pub const ALL: [ThemeId; 22] = [
         ThemeId::Nord,
         ThemeId::NordLight,
         ThemeId::Tokyo,
@@ -57,6 +58,7 @@ impl ThemeId {
         ThemeId::SolarizedDark,
         ThemeId::CreamLatte,
         ThemeId::MintBreeze,
+        ThemeId::SlateAmber,
         ThemeId::Wallpaper,
     ];
 
@@ -82,6 +84,7 @@ impl ThemeId {
             Self::SolarizedDark => "Solarized Dark",
             Self::CreamLatte => "Cream Latte",
             Self::MintBreeze => "Mint Breeze",
+            Self::SlateAmber => "Slate Amber",
             Self::Wallpaper => "Matugen / Wallpaper",
         }
     }
@@ -118,6 +121,7 @@ impl ThemeId {
             Self::SolarizedDark => 17,
             Self::CreamLatte => 18,
             Self::MintBreeze => 19,
+            Self::SlateAmber => 21,
             Self::Wallpaper => 20,
         }
     }
@@ -143,6 +147,7 @@ impl ThemeId {
             17 => Self::SolarizedDark,
             18 => Self::CreamLatte,
             19 => Self::MintBreeze,
+            21 => Self::SlateAmber,
             20 => Self::Wallpaper,
             _ => Self::Nord,
         }
@@ -213,6 +218,33 @@ impl Palette {
                 tile_border: "rgba(163, 190, 140, 0.34)",
                 float_bg: "rgba(235, 203, 139, 0.14)",
                 float_border: "rgba(235, 203, 139, 0.34)",
+            },
+            ThemeId::SlateAmber => Self {
+                bg: "#0f172a",
+                surface: "#1e293b",
+                surface_hover: "#334155",
+                surface_active: "#2b3a52",
+                border: "#334155",
+                text: "#d8dee9",
+                subtext: "#c8d0de",
+                muted: "#8a99ad",
+                dim: "#606c80",
+                accent: "#f59e0b",
+                accent_hover: "#fbbf24",
+                on_accent: "#0f172a",
+                frost: "#f59e0b",
+                blue: "#81a1c1",
+                green: "#a3be8c",
+                yellow: "#ebcb8b",
+                mauve: "#b48ead",
+                red: "#bf616a",
+                teal: "#fbbf24",
+                drift_bg: "rgba(245, 158, 11, 0.14)",
+                drift_border: "rgba(245, 158, 11, 0.34)",
+                tile_bg: "rgba(163, 190, 140, 0.14)",
+                tile_border: "rgba(163, 190, 140, 0.34)",
+                float_bg: "rgba(245, 158, 11, 0.14)",
+                float_border: "rgba(245, 158, 11, 0.34)",
             },
             // Nord Light (Snow Storm lembut tanpa putih menyilaukan + Polar Night ink)
             ThemeId::NordLight => Self {
@@ -830,7 +862,6 @@ pub fn set_dynamic_palette(pal: Palette, is_dark: bool) {
     if let Ok(mut slot) = DYNAMIC_PALETTE.lock() {
         *slot = Some(pal);
     }
-    sync_umbriel_colors(&pal);
 }
 
 
@@ -1073,8 +1104,6 @@ const MODULAR_CSS: &str = concat!(
     "\n",
     include_str!("widgets/recording_osd.css"),
     "\n",
-    include_str!("widgets/sysmon.css"),
-    "\n",
     include_str!("widgets/settings/settings.css"),
     "\n",
     include_str!("motion/motion.css"),
@@ -1209,7 +1238,6 @@ mod tests {
             ".cc-card",
             ".capture-window",
             ".osd-card",
-            ".sysmon-btn",
             ".sp-settings-card",
             ".reduced-motion",
         ] {

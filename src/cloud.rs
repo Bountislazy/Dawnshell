@@ -170,6 +170,7 @@ pub fn is_connected(remote_name: &str) -> bool {
 }
 
 /// Hubungkan ulang OAuth remote yang tokennya kosong/kedaluwarsa.
+#[allow(dead_code)]
 pub fn launch_reconnect(remote_name: &str) -> Result<(), String> {
     if !is_rclone_installed() {
         return Err("rclone belum terpasang".to_string());

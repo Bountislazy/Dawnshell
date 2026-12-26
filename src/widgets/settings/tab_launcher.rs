@@ -54,7 +54,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             tab_title: TITLE,
             section: "Grid & Tampilan",
             icon: "weather-fog-symbolic",
-            title: "Blur Backdrop Wallpaper (Niri Overview)",
+            title: "Blur Backdrop Wallpaper",
             desc: "Lapisi latar belakang launcher dengan tekstur wallpaper yang di-blur halus.",
             keywords: "launcher blur backdrop overview wallpaper background",
         },

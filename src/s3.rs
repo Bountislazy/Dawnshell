@@ -1,6 +1,7 @@
 //! Backup S3-compatible (Cloudflare R2, Backblaze B2, Wasabi, MinIO).
 //! Pengguna login ke platformnya, membuat API key (access key + secret),
 //! menyimpannya di shell, lalu sinkronisasi memakai SigV4 via curl.
+#![allow(dead_code)]
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};

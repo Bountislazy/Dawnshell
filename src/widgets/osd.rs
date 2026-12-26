@@ -1,23 +1,48 @@
 use crate::motion;
 use crate::settings::{BarEdge, BarStyle, Settings};
 use crate::theme;
+use gtk::cairo;
 use gtk::prelude::*;
 use gtk::{
-    gdk, gdk_pixbuf, gio, glib, Align, Application, ApplicationWindow, Box, GestureClick, Image,
-    Label, Orientation, ProgressBar,
+    gdk, gdk_pixbuf, gio, glib, Align, Application, ApplicationWindow, Box, DrawingArea,
+    GestureClick, Image, Label, Orientation, Overlay, ProgressBar,
 };
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
+use std::f64::consts::{FRAC_PI_2, PI};
 use std::fs;
 use std::io::Cursor;
 use std::path::PathBuf;
 use std::process::Command;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-const ICON_PX: i32 = 28;
+const ICON_PX: i32 = 20;
 const LEVEL_HIDE_MS: u64 = 1350;
 const NOTIFY_HIDE_MS: u64 = 1700;
+const LEVEL_TWEEN_MS: u32 = 180;
+
+struct LevelTween {
+    from: f64,
+    to: f64,
+    cur: f64,
+    started: Instant,
+    running: bool,
+    vertical: bool,
+}
+
+impl Default for LevelTween {
+    fn default() -> Self {
+        Self {
+            from: 0.0,
+            to: 0.0,
+            cur: 0.0,
+            started: Instant::now(),
+            running: false,
+            vertical: true,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OsdEvent {
@@ -31,17 +56,32 @@ pub enum OsdEvent {
 #[derive(Clone)]
 pub struct OsdHandle {
     window: ApplicationWindow,
+    outer: Box,
+    stack: gtk::Stack,
+    // Horizontal card (KeyboardLight, Airplane, Notification)
     card: Box,
     icon: Image,
     title_lbl: Label,
     value_lbl: Label,
     body_lbl: Label,
     progress: ProgressBar,
+    // Vertical left-edge card (Volume & Brightness: % -> bar -> icon)
+    v_shell: Overlay,
+    v_bg: DrawingArea,
+    v_card: Box,
+    v_value_lbl: Label,
+    v_bar_area: DrawingArea,
+    v_bar_frac: Rc<Cell<f64>>,
+    v_bar_muted: Rc<Cell<bool>>,
+    v_icon: Image,
+
     current_event: Rc<RefCell<Option<OsdEvent>>>,
     bar_style: Rc<Cell<BarStyle>>,
     bar_position: Rc<Cell<BarEdge>>,
+    last_vertical: Rc<Cell<Option<bool>>>,
     anim_gen: Rc<Cell<u64>>,
     hide_gen: Rc<Cell<u64>>,
+    level_tween: Rc<RefCell<LevelTween>>,
 }
 
 impl OsdHandle {
@@ -104,7 +144,7 @@ impl OsdHandle {
 
         let text_col = Box::builder()
             .orientation(Orientation::Vertical)
-            .spacing(8)
+            .spacing(6)
             .hexpand(true)
             .valign(Align::Center)
             .build();
@@ -113,15 +153,15 @@ impl OsdHandle {
         text_col.append(&progress);
 
         let icon_wrap = Box::builder()
-            .width_request(44)
-            .height_request(44)
+            .width_request(34)
+            .height_request(34)
             .halign(Align::Center)
             .valign(Align::Center)
             .css_classes(["osd-icon-wrap"])
             .build();
         let icon_center = gtk::CenterBox::builder()
-            .width_request(44)
-            .height_request(44)
+            .width_request(34)
+            .height_request(34)
             .hexpand(false)
             .vexpand(false)
             .build();
@@ -130,7 +170,7 @@ impl OsdHandle {
 
         let card = Box::builder()
             .orientation(Orientation::Horizontal)
-            .spacing(14)
+            .spacing(12)
             .valign(Align::Center)
             .halign(Align::Center)
             .css_classes(["osd-card"])
@@ -138,44 +178,157 @@ impl OsdHandle {
         card.append(&icon_wrap);
         card.append(&text_col);
 
+        // === Vertical left-edge attached card (Volume & Brightness): % -> bar -> icon ===
+        let v_value_lbl = Label::builder()
+            .label("0%")
+            .width_chars(4)
+            .halign(Align::Center)
+            .xalign(0.5)
+            .css_classes(["osd-v-value"])
+            .build();
+
+        let v_bar_frac = Rc::new(Cell::new(0.0_f64));
+        let v_bar_muted = Rc::new(Cell::new(false));
+        let v_bar_area = DrawingArea::builder()
+            .content_width(14)
+            .content_height(118)
+            .halign(Align::Center)
+            .valign(Align::Center)
+            .build();
+        {
+            let frac_draw = v_bar_frac.clone();
+            let muted_draw = v_bar_muted.clone();
+            v_bar_area.set_draw_func(move |_, cr, w, h| {
+                draw_vertical_bar(cr, w as f64, h as f64, frac_draw.get(), muted_draw.get());
+            });
+        }
+
+        let v_icon = Image::builder()
+            .pixel_size(18)
+            .halign(Align::Center)
+            .valign(Align::Center)
+            .css_classes(["osd-icon"])
+            .build();
+
+        let v_icon_wrap = Box::builder()
+            .width_request(34)
+            .height_request(34)
+            .halign(Align::Center)
+            .valign(Align::Center)
+            .css_classes(["osd-v-icon-wrap"])
+            .build();
+        let v_icon_center = gtk::CenterBox::builder()
+            .width_request(34)
+            .height_request(34)
+            .hexpand(false)
+            .vexpand(false)
+            .build();
+        v_icon_center.set_center_widget(Some(&v_icon));
+        v_icon_wrap.append(&v_icon_center);
+
+        let v_card = Box::builder()
+            .orientation(Orientation::Vertical)
+            .spacing(10)
+            .width_request(56)
+            .halign(Align::Start)
+            .valign(Align::Center)
+            .margin_top(16)
+            .margin_bottom(16)
+            .margin_start(0)
+            .margin_end(22)
+            .css_classes(["osd-vertical-inner"])
+            .build();
+        v_card.append(&v_value_lbl);
+        v_card.append(&v_bar_area);
+        v_card.append(&v_icon_wrap);
+
+        // Latar vector Cairo menempel rata di tepi kiri layar dengan telinga concave atas & bawah
+        // sehingga 0% shadow kotak terpotong dan menyatu alami ke tepi monitor.
+        let v_bg = DrawingArea::builder()
+            .can_target(false)
+            .hexpand(true)
+            .vexpand(true)
+            .build();
+        v_bg.set_draw_func(move |_, cr, w, h| {
+            draw_left_attached_osd_bg(cr, w as f64, h as f64);
+        });
+
+        let v_shell = Overlay::builder()
+            .halign(Align::Start)
+            .valign(Align::Center)
+            .css_classes(["osd-v-shell", "from-left"])
+            .build();
+        v_shell.set_child(Some(&v_bg));
+        v_shell.add_overlay(&v_card);
+        v_shell.set_measure_overlay(&v_card, true);
+
+        let stack = gtk::Stack::new();
+        stack.set_hhomogeneous(false);
+        stack.set_vhomogeneous(false);
+        stack.add_named(&card, Some("h"));
+        stack.add_named(&v_shell, Some("v"));
+        stack.set_visible_child_name("h");
+
         let outer = Box::builder()
             .orientation(Orientation::Vertical)
-            .css_classes(["osd-outer"])
+            .halign(Align::Center)
+            .valign(Align::Center)
+            .css_classes(["osd-outer", "osd-mode-horizontal"])
             .build();
-        outer.append(&card);
+        outer.append(&stack);
 
         window.set_child(Some(&outer));
 
         let current_event: Rc<RefCell<Option<OsdEvent>>> = Rc::new(RefCell::new(None));
         let bar_style = Rc::new(Cell::new(initial.bar_style));
         let bar_position = Rc::new(Cell::new(initial.bar_position));
+        let last_vertical = Rc::new(Cell::new(None));
         let anim_gen = Rc::new(Cell::new(0u64));
         let hide_gen = Rc::new(Cell::new(0u64));
 
         let handle = Self {
             window,
+            outer,
+            stack,
             card,
             icon,
             title_lbl,
             value_lbl,
             body_lbl,
             progress,
+            v_shell,
+            v_bg,
+            v_card,
+            v_value_lbl,
+            v_bar_area,
+            v_bar_frac,
+            v_bar_muted,
+            v_icon,
             current_event,
             bar_style,
             bar_position,
+            last_vertical,
             anim_gen,
             hide_gen,
+            level_tween: Rc::new(RefCell::new(LevelTween::default())),
         };
 
         // Klik pada kartu OSD langsung menutupnya
-        let click = GestureClick::builder().button(1).build();
+        let click_h = GestureClick::builder().button(1).build();
         let h_click = handle.clone();
-        click.connect_pressed(move |_, _, _, _| h_click.hide());
-        handle.card.add_controller(click);
+        click_h.connect_pressed(move |_, _, _, _| h_click.hide());
+        handle.card.add_controller(click_h);
 
-        // Render ulang SVG otomatis saat palet tema berubah
+        let click_v = GestureClick::builder().button(1).build();
+        let v_click = handle.clone();
+        click_v.connect_pressed(move |_, _, _, _| v_click.hide());
+        handle.v_card.add_controller(click_v);
+
+        // Render ulang SVG & canvas Cairo otomatis saat palet tema berubah
         let h_theme = handle.clone();
         theme::on_change(move || {
+            h_theme.v_bg.queue_draw();
+            h_theme.v_bar_area.queue_draw();
             let ev = h_theme.current_event.borrow().clone();
             if let Some(ev) = ev {
                 h_theme.render_event(&ev);
@@ -199,39 +352,65 @@ impl OsdHandle {
         let is_ios = s.bar_style.is_detached();
         motion::set_class(&self.card, "osd-transparent", is_ios);
         motion::set_class(&self.card, "osd-frame", !is_ios);
-
-        // Mode iOS (Transparent): pill mengambang ala Dynamic Island di dekat bar.
-        // Mode Frame: kartu Monolith ringkas di sisi berlawanan dari bar.
-        let anchor_top = match (is_ios, s.bar_position) {
-            (true, BarEdge::Top) => true,
-            (true, BarEdge::Bottom) => false,
-            (false, BarEdge::Top) => false,
-            (false, BarEdge::Bottom) => true,
-        };
-
-        if anchor_top {
-            self.window.set_anchor(Edge::Bottom, false);
-            self.window.set_anchor(Edge::Top, true);
-            self.window.set_margin(Edge::Bottom, 0);
-            self.window.set_margin(Edge::Top, if is_ios { 42 } else { 54 });
-            motion::set_class(&self.card, "from-top", true);
-            motion::set_class(&self.card, "from-bottom", false);
-        } else {
-            self.window.set_anchor(Edge::Top, false);
-            self.window.set_anchor(Edge::Bottom, true);
-            self.window.set_margin(Edge::Top, 0);
-            self.window.set_margin(Edge::Bottom, if is_ios { 42 } else { 58 });
-            motion::set_class(&self.card, "from-top", false);
-            motion::set_class(&self.card, "from-bottom", true);
-        }
-
-        self.card.queue_resize();
-        self.card.queue_draw();
-        self.window.queue_resize();
+        motion::set_class(&self.v_card, "osd-transparent", is_ios);
+        motion::set_class(&self.v_card, "osd-frame", !is_ios);
 
         let ev = self.current_event.borrow().clone();
+        let is_vertical = matches!(
+            ev.as_ref(),
+            Some(OsdEvent::Volume { .. } | OsdEvent::Brightness { .. })
+        );
+        self.apply_anchor(is_vertical);
+
+        self.card.queue_resize();
+        self.v_card.queue_resize();
+        self.window.queue_resize();
+
         if let Some(ev) = ev {
             self.render_event(&ev);
+        }
+    }
+
+    fn apply_anchor(&self, vertical: bool) {
+        motion::set_class(&self.outer, "osd-mode-vertical", vertical);
+        motion::set_class(&self.outer, "osd-mode-horizontal", !vertical);
+        if vertical {
+            // Volume & Brightness: menempel 100% rata di sisi kiri layar (tengah vertikal)
+            self.window.set_anchor(Edge::Left, true);
+            self.window.set_anchor(Edge::Right, false);
+            self.window.set_anchor(Edge::Top, false);
+            self.window.set_anchor(Edge::Bottom, false);
+            self.window.set_margin(Edge::Left, 0);
+            self.window.set_margin(Edge::Right, 0);
+            self.window.set_margin(Edge::Top, 0);
+            self.window.set_margin(Edge::Bottom, 0);
+            self.outer.set_halign(Align::Start);
+            self.stack.set_visible_child_name("v");
+            motion::set_class(&self.v_shell, "from-left", true);
+            self.v_bg.queue_draw();
+        } else {
+            let anchor_top = self.bar_position.get() == BarEdge::Top;
+            self.window.set_anchor(Edge::Left, false);
+            self.window.set_anchor(Edge::Right, false);
+            self.window.set_margin(Edge::Left, 0);
+            self.window.set_margin(Edge::Right, 0);
+            self.outer.set_halign(Align::Center);
+            if anchor_top {
+                self.window.set_anchor(Edge::Bottom, false);
+                self.window.set_anchor(Edge::Top, true);
+                self.window.set_margin(Edge::Bottom, 0);
+                self.window.set_margin(Edge::Top, 4);
+                motion::set_class(&self.card, "from-top", true);
+                motion::set_class(&self.card, "from-bottom", false);
+            } else {
+                self.window.set_anchor(Edge::Top, false);
+                self.window.set_anchor(Edge::Bottom, true);
+                self.window.set_margin(Edge::Top, 0);
+                self.window.set_margin(Edge::Bottom, 4);
+                motion::set_class(&self.card, "from-top", false);
+                motion::set_class(&self.card, "from-bottom", true);
+            }
+            self.stack.set_visible_child_name("h");
         }
     }
 
@@ -240,26 +419,64 @@ impl OsdHandle {
             OsdEvent::Notification { .. } => NOTIFY_HIDE_MS,
             _ => LEVEL_HIDE_MS,
         };
+        let is_vertical = matches!(event, OsdEvent::Volume { .. } | OsdEvent::Brightness { .. });
+        let axis_changed = self.last_vertical.replace(Some(is_vertical)) != Some(is_vertical);
+        if axis_changed && self.window.is_visible() {
+            // Lepas surface sejenak saat berganti anchor (Horizontal <-> Vertical) agar
+            // Wayland tidak pernah menampilkan 1 frame ukuran lama di tepi baru.
+            self.window.set_visible(false);
+        }
+
+        self.apply_anchor(is_vertical);
         self.render_event(&event);
         *self.current_event.borrow_mut() = Some(event);
 
         let was_visible = self.window.is_visible();
+        if is_vertical {
+            motion::set_class(&self.card, "open", false);
+        } else {
+            motion::set_class(&self.v_shell, "open", false);
+        }
+
         let gen = self.anim_gen.get().wrapping_add(1);
         self.anim_gen.set(gen);
 
         if motion::reduced_motion() {
-            motion::set_class(&self.card, "open", true);
+            if is_vertical {
+                motion::set_class(&self.v_shell, "open", true);
+            } else {
+                motion::set_class(&self.card, "open", true);
+            }
             self.window.present();
         } else if !was_visible {
-            motion::set_class(&self.card, "open", false);
+            if is_vertical {
+                motion::set_class(&self.v_shell, "open", false);
+            } else {
+                motion::set_class(&self.card, "open", false);
+            }
             self.window.present();
-            let card = self.card.clone();
+            let v_anim = self.v_shell.clone();
+            let h_anim = self.card.clone();
             let gen_ref = self.anim_gen.clone();
-            glib::timeout_add_local_once(Duration::from_millis(16), move || {
-                if gen_ref.get() == gen {
-                    motion::set_class(&card, "open", true);
+            let ticks = Cell::new(0u8);
+            self.window.add_tick_callback(move |_, _| {
+                if gen_ref.get() != gen {
+                    return glib::ControlFlow::Break;
                 }
+                let n = ticks.get().saturating_add(1);
+                ticks.set(n);
+                if n >= 1 {
+                    if is_vertical {
+                        motion::set_class(&v_anim, "open", true);
+                    } else {
+                        motion::set_class(&h_anim, "open", true);
+                    }
+                    return glib::ControlFlow::Break;
+                }
+                glib::ControlFlow::Continue
             });
+        } else if is_vertical {
+            motion::set_class(&self.v_shell, "open", true);
         } else {
             motion::set_class(&self.card, "open", true);
         }
@@ -280,6 +497,7 @@ impl OsdHandle {
         let gen = self.anim_gen.get().wrapping_add(1);
         self.anim_gen.set(gen);
         motion::set_class(&self.card, "open", false);
+        motion::set_class(&self.v_shell, "open", false);
 
         let exit_ms = motion::dur(180);
         if exit_ms == 0 {
@@ -297,41 +515,41 @@ impl OsdHandle {
 
     fn render_event(&self, event: &OsdEvent) {
         let pal = theme::current_palette();
-        motion::set_class(&self.card, "is-muted", false);
-        motion::set_class(&self.card, "is-alert", false);
-        motion::set_class(&self.card, "is-active", false);
-        motion::set_class(&self.card, "is-notify", false);
+        for c in [&self.card, &self.v_card] {
+            motion::set_class(c, "is-muted", false);
+            motion::set_class(c, "is-alert", false);
+            motion::set_class(c, "is-active", false);
+            motion::set_class(c, "is-notify", false);
+        }
+        self.v_bar_muted.set(false);
 
         match event {
             OsdEvent::Volume { percent, muted } => {
                 let pct = (*percent).min(100);
-                self.title_lbl.set_label(if *muted { "Suara Dibisukan" } else { "Volume" });
-                self.value_lbl.set_label(&if *muted {
+                let val_txt = if *muted {
                     "Mute".to_string()
                 } else {
                     format!("{pct}%")
-                });
-                self.value_lbl.set_visible(true);
-                self.body_lbl.set_visible(false);
-                self.progress.set_visible(true);
-                self.set_progress(if *muted { 0 } else { pct });
-                motion::set_class(&self.card, "is-muted", *muted);
+                };
+                self.v_value_lbl.set_label(&val_txt);
+                self.v_bar_muted.set(*muted);
+                self.animate_level(if *muted { 0 } else { pct }, true);
+                motion::set_class(&self.v_card, "is-muted", *muted);
+                self.v_bar_area.queue_draw();
 
                 let color = if *muted { pal.red } else { pal.accent };
                 let svg = svg_volume(color, pct, *muted);
-                self.set_svg(&svg);
+                self.set_svg_v(&svg);
             }
             OsdEvent::Brightness { percent } => {
                 let pct = (*percent).min(100);
-                self.title_lbl.set_label("Kecerahan Layar");
-                self.value_lbl.set_label(&format!("{pct}%"));
-                self.value_lbl.set_visible(true);
-                self.body_lbl.set_visible(false);
-                self.progress.set_visible(true);
-                self.set_progress(pct);
+                self.v_value_lbl.set_label(&format!("{pct}%"));
+                self.v_bar_muted.set(false);
+                self.animate_level(pct, true);
+                self.v_bar_area.queue_draw();
 
                 let svg = svg_brightness(pal.accent, pct);
-                self.set_svg(&svg);
+                self.set_svg_v(&svg);
             }
             OsdEvent::KeyboardLight { percent } => {
                 let pct = (*percent).min(100);
@@ -384,8 +602,103 @@ impl OsdHandle {
     }
 
     fn set_progress(&self, percent: u8) {
-        let frac = (percent.min(100) as f64) / 100.0;
-        self.progress.set_fraction(frac);
+        self.animate_level(percent, false);
+    }
+
+    /// Interpolasi level bar secara cair pada Wayland VSync (M3 FastSpatial)
+    /// sehingga menahan Fn+Volume/Brightness terasa meluncur halus tanpa patah tiap 5%.
+    fn animate_level(&self, percent: u8, vertical: bool) {
+        let target = (percent.min(100) as f64) / 100.0;
+        let was_visible = self.window.is_visible();
+        let dur_ms = motion::dur(LEVEL_TWEEN_MS);
+
+        if dur_ms == 0 || !was_visible {
+            let mut tw = self.level_tween.borrow_mut();
+            tw.from = target;
+            tw.to = target;
+            tw.cur = target;
+            tw.vertical = vertical;
+            tw.running = false;
+            if vertical {
+                self.v_bar_frac.set(target);
+                self.v_bar_area.queue_draw();
+            } else {
+                self.progress.set_fraction(target);
+            }
+            return;
+        }
+
+        let need_tick = {
+            let mut tw = self.level_tween.borrow_mut();
+            let switched_axis = tw.vertical != vertical;
+            let start_val = if switched_axis {
+                if vertical {
+                    self.v_bar_frac.get()
+                } else {
+                    self.progress.fraction()
+                }
+            } else {
+                tw.cur
+            };
+            if (start_val - target).abs() < 0.002 {
+                tw.cur = target;
+                tw.to = target;
+                tw.running = false;
+                if vertical {
+                    self.v_bar_frac.set(target);
+                    self.v_bar_area.queue_draw();
+                } else {
+                    self.progress.set_fraction(target);
+                }
+                return;
+            }
+            tw.from = start_val;
+            tw.to = target;
+            tw.cur = start_val;
+            tw.vertical = vertical;
+            tw.started = Instant::now();
+            let start_loop = !tw.running;
+            tw.running = true;
+            start_loop
+        };
+
+        if need_tick {
+            let tw_ref = self.level_tween.clone();
+            let v_frac = self.v_bar_frac.clone();
+            let v_area = self.v_bar_area.clone();
+            let h_bar = self.progress.clone();
+            self.window.add_tick_callback(move |_, _| {
+                let (frac, is_vert, keep) = {
+                    let mut tw = tw_ref.borrow_mut();
+                    if !tw.running {
+                        return glib::ControlFlow::Break;
+                    }
+                    let d = motion::dur(LEVEL_TWEEN_MS).max(1) as f64;
+                    let t = (tw.started.elapsed().as_secs_f64() * 1000.0 / d).clamp(0.0, 1.0) as f32;
+                    let p = motion::cubic_bezier(motion::CURVE_M3_FAST_SPATIAL, t) as f64;
+                    let v = (tw.from + (tw.to - tw.from) * p).clamp(0.0, 1.0);
+                    tw.cur = v;
+                    if t >= 1.0 {
+                        tw.cur = tw.to;
+                        tw.running = false;
+                        (tw.to, tw.vertical, false)
+                    } else {
+                        (v, tw.vertical, true)
+                    }
+                };
+                if is_vert {
+                    v_frac.set(frac);
+                    v_area.queue_draw();
+                } else {
+                    h_bar.set_fraction(frac);
+                }
+                if keep {
+                    glib::ControlFlow::Continue
+                } else {
+                    glib::ControlFlow::Break
+                }
+            });
+        }
     }
 
     fn set_svg(&self, svg: &str) {
@@ -393,6 +706,111 @@ impl OsdHandle {
             self.icon.set_paintable(Some(&texture));
         }
     }
+
+    fn set_svg_v(&self, svg: &str) {
+        if let Some(texture) = render_svg_texture(svg, ICON_PX * 2) {
+            self.v_icon.set_paintable(Some(&texture));
+        }
+    }
+}
+
+/// Gambar kartu OSD vertikal menempel rata ke tepi kiri layar (`x = 0`)
+/// dengan telinga concave atas & bawah serta bayangan halus tanpa kotak terpotong.
+fn draw_left_attached_osd_bg(cr: &cairo::Context, w: f64, h: f64) {
+    let ear = 16.0_f64;
+    let right_pad = 22.0_f64;
+    let body_w = (w - right_pad).max(32.0);
+    let body_top = ear;
+    let body_bot = (h - ear).max(body_top + 32.0);
+    let r = 16.0_f64.min((body_bot - body_top) * 0.4).min(body_w * 0.45);
+
+    let _ = cr.save();
+    cr.set_operator(cairo::Operator::Clear);
+    let _ = cr.paint();
+    let _ = cr.restore();
+
+    let _ = cr.save();
+    cr.set_operator(cairo::Operator::Over);
+    cr.new_path();
+    cr.move_to(0.0, 0.0);
+    // Telinga concave atas-kiri (meleleh ke tepi kiri layar)
+    cr.arc_negative(ear, 0.0, ear, PI, FRAC_PI_2);
+    // Garis atas ke sudut kanan-atas membulat
+    cr.line_to(body_w - r, body_top);
+    cr.arc(body_w - r, body_top + r, r, -FRAC_PI_2, 0.0);
+    // Garis kanan ke sudut kanan-bawah membulat
+    cr.line_to(body_w, body_bot - r);
+    cr.arc(body_w - r, body_bot - r, r, 0.0, FRAC_PI_2);
+    // Garis bawah ke telinga concave bawah-kiri
+    cr.line_to(ear, body_bot);
+    cr.arc_negative(ear, h, ear, -FRAC_PI_2, PI);
+    cr.close_path();
+
+    // Bayangan kontur halus (tidak terpotong karena ada ruang 22px di kanan)
+    for (lw, a) in [(12.0, 0.05), (6.0, 0.08), (2.5, 0.11)] {
+        cr.set_source_rgba(0.0, 0.0, 0.0, a);
+        cr.set_line_width(lw);
+        let _ = cr.stroke_preserve();
+    }
+
+    let (br, bg, bb) = theme::current_palette().bg_rgb();
+    cr.set_source_rgb(br, bg, bb);
+    let _ = cr.fill();
+    let _ = cr.restore();
+}
+
+/// Gambar batang progres vertikal anti-aliased (pill track + liquid fill dari bawah ke atas).
+fn draw_vertical_bar(cr: &cairo::Context, w: f64, h: f64, frac: f64, muted: bool) {
+    if w < 4.0 || h < 12.0 {
+        return;
+    }
+    let bar_w = 8.0_f64.min(w - 2.0);
+    let x = (w - bar_w) * 0.5;
+    let y = 2.0;
+    let track_h = (h - 4.0).max(8.0);
+    let r = bar_w * 0.5;
+
+    let pal = theme::current_palette();
+    let (sr, sg, sb) = hex_to_rgb(pal.surface);
+    let (fr, fg, fb) = hex_to_rgb(if muted { pal.red } else { pal.accent });
+
+    // Trough kapsul bulat sempurna
+    draw_pill_path(cr, x, y, bar_w, track_h, r);
+    cr.set_source_rgb(sr, sg, sb);
+    let _ = cr.fill();
+
+    // Active fill dari bawah ke atas (di-clip ke dalam trough agar ujung selalu mulus)
+    let fill_h = (track_h * frac.clamp(0.0, 1.0)).max(0.0);
+    if fill_h > 0.5 {
+        let _ = cr.save();
+        draw_pill_path(cr, x, y, bar_w, track_h, r);
+        cr.clip();
+        let eff_h = fill_h.max(bar_w);
+        let fy = (y + track_h - eff_h).max(y);
+        draw_pill_path(cr, x, fy, bar_w, eff_h, r);
+        cr.set_source_rgb(fr, fg, fb);
+        let _ = cr.fill();
+        let _ = cr.restore();
+    }
+}
+
+fn draw_pill_path(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
+    let r = r.min(w * 0.5).min(h * 0.5);
+    cr.new_path();
+    cr.arc(x + w - r, y + r, r, -FRAC_PI_2, 0.0);
+    cr.arc(x + w - r, y + h - r, r, 0.0, FRAC_PI_2);
+    cr.arc(x + r, y + h - r, r, FRAC_PI_2, PI);
+    cr.arc(x + r, y + r, r, PI, 1.5 * PI);
+    cr.close_path();
+}
+
+fn hex_to_rgb(hex: &str) -> (f64, f64, f64) {
+    let s = hex.trim_start_matches('#');
+    if s.len() < 6 {
+        return (0.53, 0.75, 0.82);
+    }
+    let b = |i| u8::from_str_radix(&s[i..i + 2], 16).unwrap_or(160) as f64 / 255.0;
+    (b(0), b(2), b(4))
 }
 
 fn render_svg_texture(svg: &str, size_px: i32) -> Option<gdk::Texture> {

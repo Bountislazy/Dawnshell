@@ -166,23 +166,10 @@ impl SettingsWindow {
             glib::idle_add_local_once(move || {
                 if gen_ref.get() == gen {
                     scrim.add_css_class("open");
+                    ctx.sync_all();
                     if attach && !motion::reduced_motion() {
                         rev.remove_css_class("sp-slide-start");
                         rev.add_css_class("sp-slide-in");
-                        // sync_all berat: tunda sampai slide selesai
-                        // agar animasi tidak patah di tengah.
-                        let ctx2 = ctx.clone();
-                        let gen2 = gen_ref.clone();
-                        glib::timeout_add_local_once(
-                            Duration::from_millis(780),
-                            move || {
-                                if gen2.get() == gen {
-                                    ctx2.sync_all();
-                                }
-                            },
-                        );
-                    } else {
-                        ctx.sync_all();
                     }
                 }
             });
@@ -202,7 +189,7 @@ impl SettingsWindow {
                 ui.revealer.add_css_class("sp-slide-out");
             }
 
-            let dur = motion::dur(if attach { 540 } else { 260 });
+            let dur = motion::dur(if attach { 250 } else { 220 });
             if dur == 0 || !ui.window.is_visible() {
                 ui.window.set_visible(false);
                 self.dock.set_suppressed(false);
@@ -454,7 +441,7 @@ impl SettingsWindow {
             GroupDef {
                 title: "Shell",
                 icon: "view-dual-symbolic",
-                expanded: false,
+                expanded: true,
                 tabs: vec![
                     TabDef {
                         id: tab_bar::ID,

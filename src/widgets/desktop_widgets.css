@@ -1,4 +1,4 @@
-/* Desktop Widgets & Redactor native Rust bergaya Serpantinum (`Widget.qml` + `WidgetRedactor.qml`) */
+/* Desktop Widgets & Redactor native Rust flat-tonal (selaras tema aktif DawnShell) */
 
 window.dw-window {
     background-color: transparent;
@@ -10,29 +10,49 @@ window.dw-window {
 }
 
 .dw-canvas.editing {
-    background-color: rgba(8, 11, 18, 0.32);
+    background-color: rgba(8, 11, 18, 0.36);
 }
 
-/* Container tiap widget */
+/* Container tiap widget (transparan tanpa bayangan agar tidak dobel dengan bentuk kartu/jam) */
 .dw-item {
+    background-color: transparent;
     border: none;
     border-radius: 18px;
-    padding: 4px;
+    padding: 0;
+    box-shadow: none;
+    transform-origin: center center;
     transition:
-        border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
-        background-color 220ms cubic-bezier(0.16, 1, 0.3, 1);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+        background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .dw-canvas.editing .dw-item:hover {
-    border-color: rgba(255, 255, 255, 0.32);
     background-color: rgba(255, 255, 255, 0.04);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
 }
 
 .dw-canvas.editing .dw-item.selected {
-    border-color: var(--accent);
     background-color: rgba(255, 255, 255, 0.06);
-    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+scrolledwindow.dw-clip-scroll,
+scrolledwindow.dw-clip-scroll > viewport {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+.dw-size-pill {
+    background-color: var(--surface);
+    color: var(--accent);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 11px;
+    font-weight: 700;
 }
 
 /* Skala widget responsif lewat CSS transform (GPU-accelerated, tajam & bebas flicker) */
@@ -43,13 +63,73 @@ window.dw-window {
 .dw-scale-4 { transform: scale(1.30); transform-origin: top left; }
 .dw-scale-5 { transform: scale(1.45); transform-origin: top left; }
 
-/* Kartu frosted glass umum (1-aksen tenang selaras Settings) */
+/* Rotasi widget (terpisah di .dw-item agar area/outline seleksi ikut berputar presisi) */
+.dw-rot-0   { transform: rotate(0deg); }
+.dw-rot-15  { transform: rotate(15deg); }
+.dw-rot-30  { transform: rotate(30deg); }
+.dw-rot-45  { transform: rotate(45deg); }
+.dw-rot-60  { transform: rotate(60deg); }
+.dw-rot-75  { transform: rotate(75deg); }
+.dw-rot-90  { transform: rotate(90deg); }
+.dw-rot-105 { transform: rotate(105deg); }
+.dw-rot-120 { transform: rotate(120deg); }
+.dw-rot-135 { transform: rotate(135deg); }
+.dw-rot-150 { transform: rotate(150deg); }
+.dw-rot-165 { transform: rotate(165deg); }
+.dw-rot-180 { transform: rotate(180deg); }
+.dw-rot-195 { transform: rotate(195deg); }
+.dw-rot-210 { transform: rotate(210deg); }
+.dw-rot-225 { transform: rotate(225deg); }
+.dw-rot-240 { transform: rotate(240deg); }
+.dw-rot-255 { transform: rotate(255deg); }
+.dw-rot-270 { transform: rotate(270deg); }
+.dw-rot-285 { transform: rotate(285deg); }
+.dw-rot-300 { transform: rotate(300deg); }
+.dw-rot-315 { transform: rotate(315deg); }
+.dw-rot-330 { transform: rotate(330deg); }
+.dw-rot-345 { transform: rotate(345deg); }
+
+/* Kartu flat tonal seragam mengikuti palet tema aktif + hairline sheen tipis */
 .dw-card {
-    background-color: rgba(20, 24, 34, 0.78);
-    border: none;
-    border-radius: 16px;
-    padding: 14px 18px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+    background-color: var(--bg);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 18px;
+    padding: 14px 16px;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.06),
+        0 10px 28px rgba(0, 0, 0, 0.26);
+}
+
+.dw-card.accent-frame {
+    border: 1px solid var(--accent);
+}
+
+.dw-compact-pill {
+    border-radius: 999px;
+    padding: 8px 16px;
+}
+
+.dw-divider {
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+.dw-eyebrow {
+    color: var(--muted);
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+}
+
+.dw-eyebrow.accent {
+    color: var(--accent);
+}
+
+.dw-card-heading {
+    color: var(--text);
+    font-family: "Red Hat Display", "Ubuntu", sans-serif;
+    font-size: 14px;
+    font-weight: 800;
 }
 
 .dw-title {
@@ -61,6 +141,7 @@ window.dw-window {
 
 .dw-value {
     color: var(--text);
+    font-family: "Red Hat Display", "Ubuntu", sans-serif;
     font-size: 20px;
     font-weight: 800;
 }
@@ -68,52 +149,438 @@ window.dw-window {
 .dw-sub {
     color: var(--subtext);
     font-size: 11.5px;
+    font-weight: 500;
+}
+
+.dw-mono-sub {
+    color: var(--subtext);
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 10.5px;
     font-weight: 600;
 }
 
-/* Clock faces */
+.dw-accent-mono {
+    color: var(--accent);
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.dw-cyan-mono {
+    color: var(--green);
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+}
+
+.dw-accent-dot {
+    background-color: var(--accent);
+    border-radius: 999px;
+}
+
+.dw-accent-icon {
+    color: var(--accent);
+}
+
+.dw-cyan-icon {
+    color: var(--green);
+}
+
+.dw-icon-circle {
+    background-color: var(--surface);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 999px;
+}
+
+/* ===== System Hub (3 Inner Metric Tiles) ===== */
+.dw-metric-tile {
+    background-color: var(--surface);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 12px;
+    padding: 8px 10px;
+}
+
+.dw-metric-label {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.dw-metric-val {
+    color: var(--text);
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+progressbar.dw-mini-bar > trough {
+    background-image: none;
+    background-color: var(--bg);
+    border: none;
+    border-radius: 999px;
+    min-height: 4px;
+}
+
+progressbar.dw-mini-bar > trough > progress {
+    background-image: none;
+    background-color: var(--accent);
+    border: none;
+    border-radius: 999px;
+    min-height: 4px;
+}
+
+progressbar.dw-mini-bar.tone-cyan > trough > progress {
+    background-color: var(--green);
+}
+
+progressbar.dw-mini-bar.tone-warm > trough > progress {
+    background-color: var(--yellow);
+}
+
+/* ===== Quick Tasks ===== */
+.dw-mini-icon-btn {
+    background-color: var(--surface);
+    color: var(--subtext);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 999px;
+    min-width: 22px;
+    min-height: 22px;
+    padding: 0;
+}
+
+.dw-mini-icon-btn:hover {
+    background-color: var(--surface-hover);
+    color: var(--accent);
+}
+
+.dw-task-row {
+    background-color: var(--surface);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 11px;
+    padding: 3px 6px 3px 4px;
+}
+
+.dw-task-row.done {
+    opacity: 0.78;
+}
+
+.dw-task-circle {
+    border: 1.5px solid var(--muted);
+    border-radius: 999px;
+    background-color: transparent;
+    color: transparent;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+.dw-task-row.done .dw-task-circle {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    color: var(--on-accent);
+}
+
+.dw-task-btn {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 4px 6px;
+}
+
+.dw-task-label {
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.dw-task-row.done .dw-task-label {
+    color: var(--muted);
+}
+
+.dw-task-del {
+    background: transparent;
+    color: var(--muted);
+    border: none;
+    box-shadow: none;
+    border-radius: 999px;
+    min-width: 20px;
+    min-height: 20px;
+    padding: 0;
+    opacity: 0.45;
+}
+
+.dw-task-del:hover {
+    color: var(--red);
+    opacity: 1.0;
+}
+
+entry.dw-inline-entry {
+    background-color: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--accent);
+    border-radius: 10px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+}
+
+/* ===== Focus Session ===== */
+.dw-focus-time {
+    color: var(--text);
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+}
+
+.dw-focus-dot {
+    background-color: var(--surface-active);
+    border-radius: 999px;
+}
+
+.dw-focus-dot.active {
+    background-color: var(--accent);
+}
+
+.dw-circle-btn {
+    background-color: var(--surface);
+    color: var(--subtext);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 999px;
+    padding: 0;
+    transition:
+        background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dw-circle-btn:hover {
+    background-color: var(--surface-hover);
+    color: var(--text);
+}
+
+.dw-circle-btn.accent-ring {
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+.dw-circle-btn.running {
+    background-color: var(--accent);
+    color: var(--on-accent);
+    border-color: var(--accent);
+}
+
+/* ===== Calendar Week + Agenda ===== */
+.dw-accent-pill {
+    background-color: var(--surface-active);
+    color: var(--accent);
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.dw-week-cell {
+    border-radius: 10px;
+    padding: 5px 2px;
+}
+
+.dw-week-dow {
+    color: var(--muted);
+    font-size: 9.5px;
+    font-weight: 700;
+}
+
+.dw-week-num {
+    color: var(--text);
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.dw-week-cell.today {
+    background-color: var(--accent);
+}
+
+.dw-week-cell.today .dw-week-dow,
+.dw-week-cell.today .dw-week-num {
+    color: var(--on-accent);
+    font-weight: 800;
+}
+
+.dw-agenda-title {
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+/* ===== Network Live Speed ===== */
+.dw-net-ssid {
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 800;
+}
+
+.dw-online-pill {
+    background-color: var(--surface-active);
+    color: var(--green);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.dw-online-pill.offline {
+    color: var(--red);
+}
+
+/* ===== Weather ===== */
+.dw-weather-temp {
+    color: var(--accent);
+    font-family: "Red Hat Display", "Spline Sans Mono", sans-serif;
+    font-size: 24px;
+    font-weight: 800;
+}
+
+.dw-weather-slot-temp {
+    color: var(--text);
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+/* ===== Now Playing + Wave ===== */
+.dw-play-fab {
+    background-color: var(--accent);
+    color: var(--on-accent);
+    border: none;
+    border-radius: 999px;
+    padding: 0;
+}
+
+.dw-play-fab:hover {
+    background-color: var(--accent-hover);
+}
+
+.dw-wave-panel {
+    background-color: var(--surface);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 12px;
+    padding: 8px 10px;
+}
+
+/* ===== Synced Lyrics ===== */
+.dw-lrc-badge {
+    background-color: var(--surface);
+    color: var(--accent);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 6px;
+    padding: 1px 7px;
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 9.5px;
+    font-weight: 800;
+}
+
+.dw-lyric-line {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 10px;
+    transition:
+        background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dw-lyric-line.active {
+    background-color: var(--surface-active);
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    font-weight: 800;
+}
+
+.dw-lyrics-bare {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 4px 8px;
+}
+
+.dw-lyric-bare-dim {
+    color: rgba(248, 250, 252, 0.56);
+    font-family: "Ubuntu", "Red Hat Display", sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.72);
+}
+
+.dw-lyric-bare-active {
+    color: var(--accent);
+    font-family: "Red Hat Display", "Ubuntu", sans-serif;
+    font-size: 18px;
+    font-weight: 800;
+    text-shadow: 0 3px 16px rgba(0, 0, 0, 0.80);
+}
+
+.dw-lyric-bare-hero {
+    color: var(--accent);
+    font-family: "Red Hat Display", "Ubuntu", sans-serif;
+    font-size: 21px;
+    font-weight: 800;
+    text-shadow: 0 3px 18px rgba(0, 0, 0, 0.82);
+}
+
+.dw-lyric-bare-sub {
+    color: rgba(248, 250, 252, 0.88);
+    font-family: "Ubuntu", sans-serif;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.78);
+}
+
+/* ===== Clock faces ===== */
 .dw-clock-time {
     color: rgba(248, 250, 252, 0.96);
-    font-size: 64px;
+    font-family: "Red Hat Display", "Ubuntu", sans-serif;
+    font-size: 74px;
     font-weight: 800;
     letter-spacing: -2px;
-    text-shadow: 0 6px 26px rgba(0, 0, 0, 0.46);
-}
-
-.dw-clock-date {
-    color: rgba(226, 232, 240, 0.90);
-    font-size: 15px;
-    font-weight: 600;
-    text-shadow: 0 3px 14px rgba(0, 0, 0, 0.42);
+    text-shadow: 0 6px 24px rgba(0, 0, 0, 0.44);
 }
 
 .dw-clock-stack-h {
     color: rgba(248, 250, 252, 0.96);
-    font-size: 56px;
+    font-family: "Red Hat Display", "Ubuntu", sans-serif;
+    font-size: 68px;
     font-weight: 800;
-    letter-spacing: -1px;
-    text-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+    line-height: 0.96;
+    letter-spacing: -2px;
+    text-shadow: 0 6px 22px rgba(0, 0, 0, 0.44);
 }
 
 .dw-clock-stack-m {
     color: var(--accent);
-    font-size: 56px;
+    font-family: "Red Hat Display", "Ubuntu", sans-serif;
+    font-size: 68px;
     font-weight: 800;
-    letter-spacing: -1px;
-    text-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+    line-height: 0.96;
+    letter-spacing: -2px;
+    text-shadow: 0 6px 22px rgba(0, 0, 0, 0.44);
 }
 
 .dw-clock-card-time {
     color: var(--text);
-    font-size: 38px;
+    font-family: "Red Hat Display", "Ubuntu", sans-serif;
+    font-size: 44px;
     font-weight: 800;
     letter-spacing: -1px;
 }
 
-/* Progress bar tipis untuk Battery & Usage */
+/* Progress bar tipis untuk Battery */
 progressbar.dw-bar > trough {
     background-image: none;
-    background-color: var(--bg);
+    background-color: var(--surface);
     border: none;
     border-radius: 999px;
     min-height: 6px;
@@ -131,7 +598,7 @@ progressbar.dw-bar.low > trough > progress {
     background-color: var(--red);
 }
 
-/* Calendar face */
+/* Calendar fallback faces */
 .dw-cal-day {
     color: var(--accent);
     font-size: 34px;
@@ -150,30 +617,33 @@ textview.dw-note-text text {
 
 /* Toolbar Redactor mengambang di atas */
 .dw-toolbar {
-    background-color: rgba(20, 24, 34, 0.92);
-    border: none;
-    border-radius: 16px;
+    background-color: var(--bg);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 18px;
     padding: 6px 10px;
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.46);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.07),
+        0 12px 32px rgba(0, 0, 0, 0.38);
 }
 
 .dw-tool-btn {
     background-color: var(--surface);
     color: var(--text);
-    border: none;
-    border-radius: 10px;
-    padding: 6px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 12px;
+    padding: 6px 11px;
     min-height: 30px;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 700;
     transition:
-        background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
-        color 140ms cubic-bezier(0.16, 1, 0.3, 1);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+        background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .dw-tool-btn:hover {
     background-color: var(--surface-hover);
+    color: var(--accent);
 }
 
 .dw-tool-btn.primary {
@@ -182,100 +652,87 @@ textview.dw-note-text text {
     border-color: var(--accent);
 }
 
+.dw-tool-btn.primary:hover {
+    background-color: var(--accent-hover);
+    color: var(--on-accent);
+}
+
 .dw-tool-btn.danger:hover {
     color: var(--red);
-    border-color: var(--red);
 }
 
 .dw-add-menu {
-    background-color: rgba(20, 24, 34, 0.94);
-    border: none;
-    border-radius: 16px;
-    padding: 8px;
-    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.50);
+    background-color: var(--bg);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 18px;
+    padding: 10px;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.07),
+        0 16px 40px rgba(0, 0, 0, 0.42);
 }
 
-/* ===== Widget Jam maksimal: halo bernapas, digit bergulir, denyut, sapuan detik ===== */
+/* Clock enter & pill */
 @keyframes dw-clock-enter {
-    from { opacity: 0; transform: translateY(18px) scale(0.96); }
+    from { opacity: 0; transform: translateY(12px) scale(0.97); }
     to { opacity: 1; transform: translateY(0) scale(1); }
 }
-@keyframes dw-clock-breathe {
-    0%, 100% { box-shadow: 0 0 0 rgba(0,0,0,0), inset 0 1px 0 rgba(255,255,255,0.10); }
-    50% { box-shadow: 0 18px 54px rgba(0,0,0,0.30), inset 0 1px 0 rgba(255,255,255,0.16); }
-}
-@keyframes dw-clock-pulse {
-    0%, 100% { opacity: 0.25; transform: scale(0.82); }
-    50% { opacity: 1; transform: scale(1.18); }
-}
-@keyframes dw-clock-shimmer {
-    from { background-position: 0% 50%; }
-    to { background-position: 200% 50%; }
-}
-.dw-clock-enter { animation: dw-clock-enter 720ms cubic-bezier(0.16, 1, 0.3, 1); }
+
+.dw-clock-enter { animation: dw-clock-enter 420ms cubic-bezier(0.16, 1, 0.3, 1); }
+
 .dw-clock-hero {
-    padding: 16px 20px 14px 20px;
-    border-radius: 26px;
-    background-image: linear-gradient(145deg, rgba(255,255,255,0.10), rgba(255,255,255,0.02) 55%, rgba(0,0,0,0.10));
-    animation: dw-clock-enter 720ms cubic-bezier(0.16, 1, 0.3, 1), dw-clock-breathe 5.2s ease-in-out infinite;
-    transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    padding: 8px 10px;
+    border-radius: 18px;
+    background-color: transparent;
+    box-shadow: none;
 }
-.dw-clock-hero:hover { transform: translateY(-3px) scale(1.015); }
-.dw-clock-stack-h, .dw-clock-stack-m {
-    font-size: 72px;
-    line-height: 0.98;
-    letter-spacing: -2px;
-}
-.dw-clock-stack-m {
-    color: var(--accent);
-    text-shadow: 0 0 26px var(--accent), 0 8px 26px rgba(0,0,0,0.45);
-}
-.dw-clock-time { font-size: 76px; letter-spacing: -2px; }
+
 .dw-clock-pulse {
     color: var(--accent);
-    font-size: 15px;
-    text-shadow: 0 0 14px var(--accent);
-    animation: dw-clock-pulse 1s ease-in-out infinite;
+    font-size: 14px;
 }
+
 .dw-clock-date-pill {
     color: var(--text);
-    background-color: rgba(255,255,255,0.10);
+    background-color: var(--bg);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 999px;
     padding: 4px 12px;
-    margin-top: 8px;
-    font-size: 11px;
+    margin-top: 6px;
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 10.5px;
     font-weight: 800;
-    letter-spacing: 1.6px;
-    text-shadow: none;
+    letter-spacing: 1.2px;
 }
+
 .dw-clock-sec-track {
-    min-height: 5px;
+    min-height: 4px;
     border-radius: 999px;
-    background-color: rgba(255,255,255,0.14);
-    margin-top: 10px;
+    background-color: rgba(255, 255, 255, 0.16);
+    margin-top: 8px;
 }
+
 .dw-clock-sec-fill {
-    min-height: 5px;
+    min-height: 4px;
     border-radius: 999px;
-    background-image: linear-gradient(90deg, var(--accent), var(--yellow), var(--accent));
-    background-size: 200% 100%;
-    animation: dw-clock-shimmer 2.4s linear infinite;
+    background-color: var(--accent);
     transition: min-width 950ms linear;
-    box-shadow: 0 0 12px var(--accent);
 }
+
 .dw-clock-card {
-    border-radius: 24px;
-    padding: 16px 20px;
-    background-image: linear-gradient(145deg, rgba(255,255,255,0.09), rgba(255,255,255,0.01) 60%);
-    animation: dw-clock-enter 720ms cubic-bezier(0.16, 1, 0.3, 1), dw-clock-breathe 5.2s ease-in-out infinite;
-    transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    border-radius: 18px;
+    padding: 14px 18px;
+    background-color: var(--bg);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.06),
+        0 10px 28px rgba(0, 0, 0, 0.26);
 }
-.dw-clock-card:hover { transform: translateY(-3px) scale(1.015); }
-.dw-clock-card-time { font-size: 46px; letter-spacing: -1px; }
+
 .dw-clock-analog-time {
-    color: rgba(248,250,252,0.96);
-    font-size: 34px;
+    color: rgba(248, 250, 252, 0.96);
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 32px;
     font-weight: 800;
     letter-spacing: 1px;
-    text-shadow: 0 6px 22px rgba(0,0,0,0.45);
+    text-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
 }

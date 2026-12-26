@@ -1162,7 +1162,6 @@ impl WallpaperPicker {
         );
     }
 }
-
 fn make_tab_btn(icon: &str, label: &str) -> Button {
     let inner = Box::new(Orientation::Horizontal, 6);
     inner.set_halign(Align::Center);

@@ -13,6 +13,7 @@ use std::time::Duration;
 pub struct CloudPopup {
     pub content: Box,
     status_lbl: Label,
+    #[allow(dead_code)]
     stack: Stack,
     pages: Rc<Vec<(&'static str, Box, Box)>>, // (id, form, sync)
 }

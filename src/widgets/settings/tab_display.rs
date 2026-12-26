@@ -1,10 +1,13 @@
 use super::row::{
     build_row, make_tab_page, section_heading, tab_header, RowSpec, SettingsBlob, SettingsCtx,
 };
+use crate::motion;
 use gtk::prelude::*;
-use gtk::{glib, Box, Button, Label, Orientation, ScrolledWindow, Switch};
+use gtk::{glib, Align, Box, Button, Label, Orientation, ScrolledWindow, Switch};
 use std::path::PathBuf;
 use std::process::Command;
+use std::rc::Rc;
+use std::thread;
 
 pub const ID: &str = "display";
 pub const TITLE: &str = "Display & Input";
@@ -23,29 +26,33 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     let (scroller, body) = make_tab_page();
     body.append(&tab_header(
         TITLE,
-        "Skala tampilan menyeluruh dan perilaku touchpad (Umbriel). Perubahan langsung diterapkan dan tersimpan permanen.",
+        "Skala tampilan monitor dan perilaku touchpad Umbriel. Perubahan diterapkan langsung dan tersimpan permanen.",
     ));
 
     // --- Display scale ---
     body.append(&section_heading("Display"));
     let mut display_blob = SettingsBlob::new();
     let output = primary_output();
-    let current_scale = current_scale(&output);
+    let initial_scale = current_scale(&output);
 
-    let chips = Box::new(Orientation::Horizontal, 6);
+    let chips = Box::builder()
+        .orientation(Orientation::Horizontal)
+        .spacing(2)
+        .valign(Align::Center)
+        .css_classes(["sp-chip-group"])
+        .build();
     let mut chip_buttons: Vec<(f64, Button)> = Vec::new();
     for (label, scale) in SCALES {
         let btn = Button::builder()
             .label(label)
-            .css_classes(["wifi-item"])
+            .can_focus(false)
+            .css_classes(["sp-chip"])
             .build();
-        if (scale - current_scale).abs() < 0.01 {
-            btn.add_css_class("active");
-        }
+        motion::set_class(&btn, "active", (scale - initial_scale).abs() < 0.01);
         chips.append(&btn);
         chip_buttons.push((scale, btn));
     }
-    let chips_ref = std::rc::Rc::new(chip_buttons);
+    let chips_ref = Rc::new(chip_buttons);
     for (scale, btn) in chips_ref.iter() {
         let scale = *scale;
         let output_c = output.clone();
@@ -53,14 +60,21 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         btn.connect_clicked(move |_| {
             apply_scale(&output_c, scale);
             for (s, b) in all.iter() {
-                if (*s - scale).abs() < 0.01 {
-                    b.add_css_class("active");
-                } else {
-                    b.remove_css_class("active");
-                }
+                motion::set_class(b, "active", (*s - scale).abs() < 0.01);
             }
         });
     }
+    {
+        let out_sync = output.clone();
+        let all_sync = chips_ref.clone();
+        ctx.on_sync(move |_| {
+            let cur = current_scale(&out_sync);
+            for (s, b) in all_sync.iter() {
+                motion::set_class(b, "active", (*s - cur).abs() < 0.01);
+            }
+        });
+    }
+
     let (r_scale, _) = build_row(
         ctx,
         &scroller,
@@ -70,27 +84,57 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             section: "Display",
             icon: "video-display-symbolic",
             title: "Skala Tampilan",
-            desc: "Memperbesar/memperkecil semua aspek: teks, ikon, jendela, dan UI shell. 100% adalah bawaan.",
+            desc: "Mengatur fractional scaling seluruh jendela & UI shell (disimpan ke config.toml Umbriel).",
             keywords: "display scale skala tampilan zoom dpi fractional text icon",
         },
         &chips,
     );
     display_blob.add_row(&r_scale);
+
+    let out_pill = Label::builder()
+        .label(format!("{output} • Aktif"))
+        .css_classes(["sp-status-pill", "ok"])
+        .build();
+    let (r_out, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Display",
+            icon: "computer-symbolic",
+            title: "Output Utama",
+            desc: "Konfigurasi ditulis otomatis ke ~/.config/umbriel/config.toml.",
+            keywords: "display output monitor edp hdmi umbriel config",
+        },
+        &out_pill,
+    );
+    display_blob.add_row(&r_out);
     body.append(&display_blob.container);
 
     // --- Touchpad ---
     body.append(&section_heading("Touchpad"));
     let mut input_blob = SettingsBlob::new();
-    let sw = Switch::builder()
-        .active(current_natural_scroll())
+
+    let sw_scroll = Switch::builder()
+        .active(read_umbriel_bool("input.touchpad.natural_scroll", true))
         .can_focus(false)
-        .valign(gtk::Align::Center)
+        .valign(Align::Center)
         .css_classes(["settings-switch"])
         .build();
-    sw.connect_state_set(|_, state| {
-        apply_natural_scroll(state);
+    sw_scroll.connect_state_set(|_, state| {
+        apply_umbriel_bool("input.touchpad", "natural_scroll", state);
         glib::Propagation::Proceed
     });
+    {
+        let sw = sw_scroll.clone();
+        ctx.on_sync(move |_| {
+            let want = read_umbriel_bool("input.touchpad.natural_scroll", true);
+            if sw.is_active() != want {
+                sw.set_active(want);
+            }
+        });
+    }
     let (r_scroll, _) = build_row(
         ctx,
         &scroller,
@@ -103,20 +147,45 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             desc: "Aktif: konten mengikuti arah jari (seperti layar sentuh). Nonaktif: arah scroll tradisional.",
             keywords: "touchpad natural scroll gulir arah jari",
         },
-        &sw,
+        &sw_scroll,
     );
     input_blob.add_row(&r_scroll);
-    body.append(&input_blob.container);
 
-    let note = Label::builder()
-        .label(format!(
-            "Output terdeteksi: {output}. Pengaturan ditulis ke ~/.config/umbriel/config.toml dan diterapkan Umbriel saat file tersimpan."
-        ))
-        .wrap(true)
-        .halign(gtk::Align::Start)
-        .css_classes(["popup-status"])
+    let sw_tap = Switch::builder()
+        .active(read_umbriel_bool("input.touchpad.tap", true))
+        .can_focus(false)
+        .valign(Align::Center)
+        .css_classes(["settings-switch"])
         .build();
-    body.append(&note);
+    sw_tap.connect_state_set(|_, state| {
+        apply_umbriel_bool("input.touchpad", "tap", state);
+        glib::Propagation::Proceed
+    });
+    {
+        let sw = sw_tap.clone();
+        ctx.on_sync(move |_| {
+            let want = read_umbriel_bool("input.touchpad.tap", true);
+            if sw.is_active() != want {
+                sw.set_active(want);
+            }
+        });
+    }
+    let (r_tap, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Touchpad",
+            icon: "input-mouse-symbolic",
+            title: "Ketuk untuk Klik (Tap-to-Click)",
+            desc: "Ketuk 1 jari untuk klik kiri dan 2 jari untuk klik kanan tanpa menekan fisik touchpad.",
+            keywords: "touchpad tap click klik kanan dua jari",
+        },
+        &sw_tap,
+    );
+    input_blob.add_row(&r_tap);
+    body.append(&input_blob.container);
 
     scroller
 }
@@ -153,7 +222,6 @@ fn current_scale(output: &str) -> f64 {
         }
         return 1.0;
     }
-    // Baca dari config.toml [output.<name>] scale; default 1.0.
     let Ok(text) = std::fs::read_to_string(umbriel_config_path()) else {
         return 1.0;
     };
@@ -178,76 +246,68 @@ fn current_scale(output: &str) -> f64 {
     1.0
 }
 
-fn current_natural_scroll() -> bool {
+fn read_umbriel_bool(full_key: &str, default_val: bool) -> bool {
     if let Ok(out) = Command::new("umbriel")
-        .args(["config", "get", "input.touchpad.natural_scroll"])
+        .args(["config", "get", full_key])
         .output()
     {
         let text = String::from_utf8_lossy(&out.stdout);
-        if text.trim() == "true" {
-            return true;
-        }
-        if text.trim() == "false" {
-            return false;
+        match text.trim() {
+            "true" => return true,
+            "false" => return false,
+            _ => {}
         }
     }
-    false
+    default_val
 }
 
 fn apply_scale(output: &str, scale: f64) {
-    if is_hyprland() {
-        // Terapkan langsung ke Hyprland + simpan di hyprland.lua
-        let _ = Command::new("hyprctl")
-            .args([
-                "eval",
-                &format!(
-                    "hl.monitor({{ output = \"{output}\", mode = \"preferred\", position = \"auto\", scale = {scale} }})"
-                ),
-            ])
-            .output();
-        if let Ok(home) = std::env::var("HOME") {
-            let path = PathBuf::from(home).join(".config/hypr/hyprland.lua");
-            if let Ok(text) = std::fs::read_to_string(&path) {
-                let mut out = String::new();
-                for line in text.lines() {
-                    if line.trim_start().starts_with("scale") && line.contains('=') {
-                        out.push_str(&format!("    scale    = {scale},\n"));
-                    } else {
-                        out.push_str(line);
-                        out.push('\n');
+    let out_name = output.to_string();
+    thread::spawn(move || {
+        if is_hyprland() {
+            let _ = Command::new("hyprctl")
+                .args([
+                    "eval",
+                    &format!(
+                        "hl.monitor({{ output = \"{out_name}\", mode = \"preferred\", position = \"auto\", scale = {scale} }})"
+                    ),
+                ])
+                .output();
+            if let Ok(home) = std::env::var("HOME") {
+                let path = PathBuf::from(home).join(".config/hypr/hyprland.lua");
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    let mut out = String::new();
+                    for line in text.lines() {
+                        if line.trim_start().starts_with("scale") && line.contains('=') {
+                            out.push_str(&format!("    scale    = {scale},\n"));
+                        } else {
+                            out.push_str(line);
+                            out.push('\n');
+                        }
                     }
+                    let _ = std::fs::write(&path, out);
                 }
-                let _ = std::fs::write(&path, out);
             }
+            return;
         }
-        return;
-    }
-    set_toml_key(
-        &format!("output.{output}"),
-        "scale",
-        &format!("{scale}"),
-    );
+        set_toml_key(&format!("output.{out_name}"), "scale", &format!("{scale}"));
+    });
 }
 
-fn apply_natural_scroll(enabled: bool) {
-    // Terapkan langsung + simpan permanen.
-    let _ = Command::new("umbriel")
-        .args([
-            "config",
-            "set",
-            "input.touchpad.natural_scroll",
-            if enabled { "true" } else { "false" },
-        ])
-        .output();
-    set_toml_key(
-        "input.touchpad",
-        "natural_scroll",
-        if enabled { "true" } else { "false" },
-    );
+fn apply_umbriel_bool(section: &str, key: &str, enabled: bool) {
+    let sec = section.to_string();
+    let k = key.to_string();
+    let val = if enabled { "true" } else { "false" };
+    thread::spawn(move || {
+        let full = format!("{sec}.{k}");
+        let _ = Command::new("umbriel")
+            .args(["config", "set", &full, val])
+            .output();
+        set_toml_key(&sec, &k, val);
+    });
 }
 
 /// Tulis/ubah satu key di section TOML config Umbriel, mempertahankan isi lain.
-/// Umbriel memantau file dan menerapkan perubahan valid saat tersimpan.
 fn set_toml_key(section: &str, key: &str, value: &str) {
     let path = umbriel_config_path();
     let text = std::fs::read_to_string(&path).unwrap_or_default();
@@ -266,30 +326,26 @@ fn set_toml_key(section: &str, key: &str, value: &str) {
             continue;
         }
         if in_section && l.starts_with(key) {
-            if let Some((k, _)) = l.split_once('=') {
-                if k.trim() == key {
-                    key_idx = Some(i);
-                }
+            let after = l[key.len()..].trim_start();
+            if after.starts_with('=') {
+                key_idx = Some(i);
+                break;
             }
         }
     }
     let entry = format!("{key} = {value}");
-    match (section_idx, key_idx) {
-        (_, Some(i)) => lines[i] = entry,
-        (Some(i), None) => lines.insert(i + 1, entry),
-        (None, None) => {
-            if !lines.is_empty() && !lines.last().map(|l| l.is_empty()).unwrap_or(false) {
-                lines.push(String::new());
-            }
-            lines.push(header);
-            lines.push(entry);
+    if let Some(ki) = key_idx {
+        lines[ki] = entry;
+    } else if let Some(si) = section_idx {
+        lines.insert(si + 1, entry);
+    } else {
+        if !lines.last().is_none_or(|l| l.is_empty()) {
+            lines.push(String::new());
         }
+        lines.push(header);
+        lines.push(entry);
     }
     let mut out = lines.join("\n");
     out.push('\n');
-    // Tulis atomik: tmp + rename agar Umbriel tidak membaca file setengah jadi.
-    let tmp = path.with_extension("toml.tmp");
-    if std::fs::write(&tmp, out).is_ok() {
-        let _ = std::fs::rename(&tmp, &path);
-    }
+    let _ = std::fs::write(&path, out);
 }

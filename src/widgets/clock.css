@@ -48,10 +48,6 @@
     0%, 100% { opacity: 0.25; transform: scale(0.8); }
     50% { opacity: 1; transform: scale(1.25); }
 }
-@keyframes clock-ring {
-    0%, 100% { box-shadow: 0 0 0 0 var(--accent); }
-    50% { box-shadow: 0 0 0 3px var(--accent); }
-}
 @keyframes clock-shimmer {
     from { background-position: 0% 50%; }
     to { background-position: 200% 50%; }
@@ -64,14 +60,13 @@
 .clock-btn.clock-anim { animation: clock-shimmer 6s linear infinite; }
 .clock-btn:hover { transform: translateY(-1px) scale(1.04); }
 .clock-btn:active { transform: scale(0.94); transition-duration: 90ms; }
-.clock-btn.popup-open { animation: clock-ring 1.8s ease-in-out infinite; }
+.clock-btn.popup-open { animation: none; }
 .clock-pulse {
     color: var(--accent);
     font-size: 8px;
-    text-shadow: 0 0 8px var(--accent);
-    animation: clock-pulse 1s ease-in-out infinite;
+    text-shadow: none;
 }
-.clock-time, .clock-time label { text-shadow: 0 0 12px var(--accent); }
+.clock-time, .clock-time label { text-shadow: none; }
 .bar-container.bar-transparent .clock-pulse { color: #ffffff; text-shadow: 0 1px 4px rgba(0,0,0,0.8); }
 .bar-container.bar-transparent .clock-btn:hover { background-color: rgba(255,255,255,0.18); }
 .bar-container.bar-transparent .clock-btn.popup-open { background-color: rgba(255,255,255,0.24); }

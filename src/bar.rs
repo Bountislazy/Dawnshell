@@ -13,6 +13,7 @@ use crate::widgets::battery::BatteryWidget;
 use crate::widgets::battery_popup::BatteryPopup;
 use crate::widgets::calendar_popup::CalendarPopup;
 use crate::widgets::clock::ClockWidget;
+use crate::widgets::control_center::ControlCenter;
 use crate::widgets::layout_mode::LayoutModeWidget;
 use crate::widgets::music_popup::MusicPopup;
 use crate::widgets::network::NetworkWidget;
@@ -21,7 +22,6 @@ use crate::widgets::profile_popup::ProfilePopup;
 use crate::widgets::orbital_popup::{
     AudioOrbital, BatteryOrbital, CalendarOrbital, NetworkOrbital,
 };
-use crate::widgets::sysmon::SysmonWidget;
 use crate::widgets::vpn::VpnWidget;
 use crate::widgets::vpn_popup::VpnPopup;
 use crate::widgets::zotero::{ZoteroPopup, ZoteroWidget};
@@ -60,6 +60,8 @@ pub struct BarHandle {
     music_btn: Button,
     music_popup: Rc<MusicPopup>,
     zotero_btn: Button,
+    warp_btn: Button,
+    cloud_btn: Button,
     zotero_popup: Rc<ZoteroPopup>,
     audio_stack: gtk::Stack,
     audio_orbital: Rc<AudioOrbital>,
@@ -187,6 +189,8 @@ impl BarHandle {
     /// Terapkan seluruh kustomisasi Bar & Jam secara real-time tanpa restart.
     pub fn apply_settings(&self, s: &Settings) {
         self.zotero_btn.set_visible(s.zotero_show_in_bar);
+        self.warp_btn.set_visible(s.warp_enabled);
+        self.cloud_btn.set_visible(s.cloud_enabled);
         self.style.set(s.bar_style);
         self.set_position(s.bar_position);
         apply_bar_edge(
@@ -387,7 +391,8 @@ impl BarHandle {
 pub fn build_bar<C, K, S>(
     app: &Application,
     initial: &Settings,
-    on_toggle_control: C,
+    control_center: ControlCenter,
+    on_before_control: C,
     on_open_capture: K,
     on_stop_recording: S,
 ) -> BarHandle
@@ -495,6 +500,8 @@ where
     // Stack Audio (mode Orbital / Klasik diatur terpusat dari Settings)
     let audio_stack = gtk::Stack::new();
     audio_stack.set_interpolate_size(true);
+    audio_stack.set_hhomogeneous(false);
+    audio_stack.set_vhomogeneous(false);
     audio_stack.add_named(&audio_orbital.content, Some("orbital"));
     audio_stack.add_named(&audio_popup.content, Some("classic"));
     audio_stack.set_visible_child_name(if initial.orbital_audio {
@@ -506,6 +513,8 @@ where
     // Stack Baterai (mode Orbital / Klasik diatur terpusat dari Settings)
     let battery_stack = gtk::Stack::new();
     battery_stack.set_interpolate_size(true);
+    battery_stack.set_hhomogeneous(false);
+    battery_stack.set_vhomogeneous(false);
     battery_stack.add_named(&battery_orbital.content, Some("orbital"));
     battery_stack.add_named(&battery_popup.content, Some("classic"));
     battery_stack.set_visible_child_name(if initial.orbital_battery {
@@ -532,6 +541,8 @@ where
     // Stack Wi-Fi & Bluetooth (mode Orbital / Klasik diatur terpusat dari Settings)
     let net_stack = gtk::Stack::new();
     net_stack.set_interpolate_size(true);
+    net_stack.set_hhomogeneous(false);
+    net_stack.set_vhomogeneous(false);
     net_stack.add_named(&net_orbital.content, Some("orbital"));
     net_stack.add_named(&net_popup.content, Some("classic"));
     net_stack.set_visible_child_name(if initial.orbital_wifi {
@@ -542,43 +553,53 @@ where
 
     popups.register(
         "wifi",
-        PopupCard::new(app, popup_pos, 396, "popup-wifi", &net_stack),
+        PopupCard::new(app, popup_pos, 290, "popup-wifi", &net_stack),
     );
     popups.register(
         "audio",
-        PopupCard::new(app, popup_pos, 396, "popup-audio", &audio_stack),
+        PopupCard::new(app, popup_pos, 380, "popup-audio", &audio_stack),
     );
     popups.register(
         "music",
-        PopupCard::new(app, popup_pos, 520, "popup-music", &music_popup.content),
+        PopupCard::new(app, popup_pos, 672, "popup-music", &music_popup.content),
     );
     popups.register(
         "battery",
-        PopupCard::new(app, popup_pos, 396, "popup-battery", &battery_stack),
+        PopupCard::new(app, popup_pos, 286, "popup-battery", &battery_stack),
     );
     popups.register(
         "ai",
-        PopupCard::new(app, popup_pos, 420, "popup-ai", &ai_popup.content),
+        PopupCard::new(app, popup_pos, 310, "popup-ai", &ai_popup.content),
     );
     popups.register(
         "vpn",
-        PopupCard::new(app, popup_pos, 396, "popup-vpn", &vpn_popup.content),
+        PopupCard::new(app, popup_pos, 290, "popup-vpn", &vpn_popup.content),
     );
     popups.register(
         "zotero",
-        PopupCard::new(app, popup_pos, 460, "popup-zotero", &zotero_popup.content),
+        PopupCard::new(app, popup_pos, 330, "popup-zotero", &zotero_popup.content),
     );
     popups.register(
         "profile",
-        PopupCard::new(app, popup_pos, 396, "popup-profile", &profile_popup.content),
+        PopupCard::new(app, popup_pos, 290, "popup-profile", &profile_popup.content),
     );
     popups.register(
         "cloud",
-        PopupCard::new(app, popup_pos, 396, "popup-cloud", &cloud_popup.content),
+        PopupCard::new(app, popup_pos, 290, "popup-cloud", &cloud_popup.content),
     );
     popups.register(
         "calendar",
-        PopupCard::new(app, popup_pos, 490, "popup-calendar", &calendar_stack),
+        PopupCard::new(app, popup_pos, 500, "popup-calendar", &calendar_stack),
+    );
+    popups.register(
+        "control",
+        PopupCard::new(
+            app,
+            popup_pos,
+            396,
+            "popup-control",
+            &control_center.embed_in_popup(),
+        ),
     );
 
     // Section Kiri: Workspaces pill track + toggle layout Umbriel (gaya Serpantinum BarLayout)
@@ -624,6 +645,125 @@ where
         });
     });
     center_section.append(&clock_widget.button);
+
+    // Kapsul Now Playing terpadu di samping jam (native gio::DBus -> UTF-8 murni, 0 subprocess `busctl`)
+    let np_capsule = Box::builder()
+        .orientation(Orientation::Horizontal)
+        .spacing(6)
+        .valign(Align::Center)
+        .visible(false)
+        .css_classes(["now-playing-pill"])
+        .build();
+    let np_lbl = Label::builder()
+        .label("")
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .max_width_chars(28)
+        .css_classes(["now-playing"])
+        .build();
+    let np_title_btn = Button::builder()
+        .child(&np_lbl)
+        .can_focus(false)
+        .tooltip_text("Buka Music Player & Lyrics")
+        .css_classes(["now-playing-title-btn"])
+        .build();
+    let np_play_icon = Image::builder()
+        .icon_name("media-playback-start-symbolic")
+        .pixel_size(11)
+        .build();
+    let np_play = Button::builder()
+        .child(&np_play_icon)
+        .can_focus(false)
+        .valign(Align::Center)
+        .tooltip_text("Play / Pause")
+        .css_classes(["now-playing-play"])
+        .build();
+    np_capsule.append(&np_title_btn);
+    np_capsule.append(&np_play);
+    center_section.append(&np_capsule);
+
+    let np_bus: Rc<std::cell::RefCell<Option<String>>> = Rc::new(std::cell::RefCell::new(None));
+    {
+        let popups_np = popups.clone();
+        let m_np = music_popup.clone();
+        let root_np = root.clone();
+        np_title_btn.connect_clicked(move |btn| {
+            let m = m_np.clone();
+            popups_np.toggle_for("music", btn, &root_np, move || m.on_open());
+        });
+    }
+    {
+        let bus_c = np_bus.clone();
+        np_play.connect_clicked(move |_| {
+            let Some(bus) = bus_c.borrow().clone() else {
+                return;
+            };
+            std::thread::spawn(move || {
+                if let Ok(conn) =
+                    gtk::gio::bus_get_sync(gtk::gio::BusType::Session, gtk::gio::Cancellable::NONE)
+                {
+                    let _ = conn.call_sync(
+                        Some(&bus),
+                        "/org/mpris/MediaPlayer2",
+                        "org.mpris.MediaPlayer2.Player",
+                        "PlayPause",
+                        None,
+                        None,
+                        gtk::gio::DBusCallFlags::NONE,
+                        500,
+                        gtk::gio::Cancellable::NONE,
+                    );
+                }
+            });
+        });
+    }
+    {
+        // Polling MPRIS di thread latar (tidak memblokir UI GTK & hasilkan UTF-8 murni tanpa escape oktal)
+        let (np_tx, np_rx) = std::sync::mpsc::channel::<crate::widgets::music_popup::TrackInfo>();
+        std::thread::spawn(move || loop {
+            let info = crate::widgets::music_popup::fetch_mpris_track();
+            if np_tx.send(info).is_err() {
+                break;
+            }
+            std::thread::sleep(Duration::from_secs(2));
+        });
+
+        let cap = np_capsule.clone();
+        let lbl = np_lbl.clone();
+        let play_ic = np_play_icon.clone();
+        let bus_slot = np_bus.clone();
+        glib::timeout_add_local(Duration::from_millis(500), move || {
+            let mut latest = None;
+            while let Ok(info) = np_rx.try_recv() {
+                latest = Some(info);
+            }
+            if let Some(info) = latest {
+                *bus_slot.borrow_mut() = info.bus_name.clone();
+                let text = if info.title.is_empty() {
+                    String::new()
+                } else if info.artist.is_empty() {
+                    info.title.clone()
+                } else {
+                    format!("{} · {}", info.title, info.artist)
+                };
+                let show = !text.is_empty();
+                if cap.is_visible() != show {
+                    cap.set_visible(show);
+                }
+                if show && lbl.text().as_str() != text {
+                    lbl.set_label(&text);
+                }
+                let icon_name = if info.playing {
+                    "media-playback-pause-symbolic"
+                } else {
+                    "media-playback-start-symbolic"
+                };
+                if play_ic.icon_name().as_deref() != Some(icon_name) {
+                    play_ic.set_icon_name(Some(icon_name));
+                }
+            }
+            glib::ControlFlow::Continue
+        });
+    }
 
     // Section Kanan: Telemetry (Audio, Baterai, Wi-Fi) | Aksi (Capture, Control Center)
     let right_section = Box::builder()
@@ -774,13 +914,7 @@ where
         on_open_capture();
     });
 
-    let popups_sys = popups.clone();
-    let sys_toggle = Rc::new(on_toggle_control);
-    let sys_cb = sys_toggle.clone();
-    let sysmon_widget = SysmonWidget::new(move || {
-        popups_sys.close_all();
-        sys_cb();
-    });
+    let pre_ctrl: Rc<std::boxed::Box<dyn Fn()>> = Rc::new(std::boxed::Box::new(on_before_control));
 
     let control_btn = Button::builder()
         .child(&icons::image(
@@ -791,26 +925,57 @@ where
         .tooltip_text("Control Center")
         .css_classes(["settings-btn"])
         .build();
-    let popups_ctrl = popups.clone();
-    control_btn.connect_clicked(move |btn| {
-        // Ikon gear berputar sekali setiap klik (hormati reduced-motion).
-        if !motion::reduced_motion() {
-            btn.remove_css_class("gear-spin");
-            // Paksa restart animasi bila klik beruntun.
-            let b = btn.clone();
-            glib::idle_add_local_once(move || {
-                b.add_css_class("gear-spin");
-                let b2 = b.clone();
-                glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || {
-                    b2.remove_css_class("gear-spin");
+    {
+        let popups_ctrl = popups.clone();
+        let root_ctrl = root.clone();
+        let cc_open = control_center.clone();
+        let pre_open = pre_ctrl.clone();
+        control_btn.connect_clicked(move |btn| {
+            // Ikon gear berputar sekali setiap klik (hormati reduced-motion).
+            if !motion::reduced_motion() {
+                btn.remove_css_class("gear-spin");
+                let b = btn.clone();
+                glib::idle_add_local_once(move || {
+                    b.add_css_class("gear-spin");
+                    let b2 = b.clone();
+                    glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || {
+                        b2.remove_css_class("gear-spin");
+                    });
                 });
+            }
+            let cc_c = cc_open.clone();
+            let pre_c = pre_open.clone();
+            popups_ctrl.toggle_for("control", btn, &root_ctrl, move || {
+                pre_c();
+                cc_c.prepare_for_popup("controls");
             });
-        }
-        popups_ctrl.close_all();
-        sys_toggle();
-    });
+        });
+    }
+
+    // Hook agar tombol tutup / `dawnshell-ctl control` juga menutup & me-morph melalui host yang sama
+    {
+        let popups_close = popups.clone();
+        let popups_tog = popups.clone();
+        let btn_tog = control_btn.clone();
+        let root_tog = root.clone();
+        let cc_tog = control_center.clone();
+        let pre_tog = pre_ctrl.clone();
+        control_center.set_popup_hooks(
+            move || popups_close.close_all(),
+            move || {
+                let cc_c = cc_tog.clone();
+                let pre_c = pre_tog.clone();
+                popups_tog.toggle_for("control", &btn_tog, &root_tog, move || {
+                    pre_c();
+                    cc_c.prepare_for_popup("controls");
+                });
+            },
+        );
+    }
 
     // Sinkronkan highlight tombol aktif di bar dengan kartu popup yang sedang terbuka
+    let ctrl_btn_state = control_btn.clone();
+    let cc_state_ref = control_center.clone();
     let clock_btn_state = clock_widget.button.clone();
     let cal_orb_state = calendar_orbital.clone();
     let audio_btn_state = audio_widget.button.clone();
@@ -919,6 +1084,11 @@ where
         motion::set_class(&vpn_btn_state, "popup-open", vpn_open);
         let zot_open = active_page == Some("zotero");
         motion::set_class(&zot_btn_state, "popup-open", zot_open);
+        let ctrl_open = active_page == Some("control");
+        motion::set_class(&ctrl_btn_state, "popup-open", ctrl_open);
+        if !ctrl_open {
+            cc_state_ref.on_popup_closed();
+        }
     });
 
     let right_sep = Box::builder()
@@ -961,7 +1131,6 @@ where
         });
     }
     right_section.append(&rec_btn);
-    right_section.append(&sysmon_widget.button);
     right_section.append(&music_btn);
     right_section.append(&audio_widget.button);
     right_section.append(&battery_widget.button);
@@ -997,6 +1166,8 @@ where
         music_btn,
         music_popup,
         zotero_btn: zotero_widget.button.clone(),
+        warp_btn: vpn_widget.button.clone(),
+        cloud_btn: cloud_btn.clone(),
         zotero_popup,
         audio_stack,
         audio_orbital,

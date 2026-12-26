@@ -265,8 +265,7 @@ fn main() {
                 }
             };
 
-            let toggle_control_bar = {
-                let slot = control_cmd.clone();
+            let before_control_bar = {
                 let wall = wall_cmd.clone();
                 let launch = launcher_cmd.clone();
                 let cap = capture_cmd.clone();
@@ -283,9 +282,6 @@ fn main() {
                     }
                     if let Some(sw) = set.borrow().as_ref() {
                         sw.close();
-                    }
-                    if let Some(cc) = slot.borrow().as_ref() {
-                        cc.toggle();
                     }
                 }
             };
@@ -440,10 +436,16 @@ fn main() {
             );
             *settings_cmd.borrow_mut() = Some(settings_window);
 
+            let control_for_bar = control_cmd
+                .borrow()
+                .as_ref()
+                .expect("control_center initialized")
+                .clone();
             let bar_handle = bar::build_bar(
                 app,
                 &shared_settings.borrow(),
-                toggle_control_bar,
+                control_for_bar,
+                before_control_bar,
                 open_capture_bar,
                 stop_recording_bar,
             );
@@ -507,10 +509,13 @@ fn main() {
 
             // Scheduler ringan untuk auto-backup Google Drive (hanya bekerja bila `interval_mins > 0`)
             let osd_cloud = osd_cmd.clone();
+            let cloud_settings = shared_settings.clone();
             let last_cloud_run = Rc::new(Cell::new(std::time::Instant::now()));
             glib::timeout_add_local(Duration::from_secs(60), move || {
                 let cfg = cloud::load_config();
-                if cfg.interval_mins > 0
+                if cloud_settings.borrow().cloud_enabled
+                    && cfg.enabled
+                    && cfg.interval_mins > 0
                     && last_cloud_run.get().elapsed() >= Duration::from_secs(cfg.interval_mins as u64 * 60)
                 {
                     last_cloud_run.set(std::time::Instant::now());
@@ -780,6 +785,12 @@ fn main() {
             if let Some(dw) = widgets_cmd.borrow().as_ref() {
                 if args.iter().any(|s| s == "reset") {
                     dw.reset_default();
+                } else if args.iter().any(|s| s == "preset") {
+                    dw.apply_dashboard_preset();
+                } else if args.iter().any(|s| s == "on") {
+                    dw.set_enabled(true);
+                } else if args.iter().any(|s| s == "off") {
+                    dw.set_enabled(false);
                 } else if args.iter().any(|s| s == "toggle-visible") {
                     dw.set_enabled(!dw.is_enabled());
                 } else {

@@ -1,17 +1,18 @@
-use crate::ipc::{switch_workspace, Workspace};
+use crate::ipc::{cycle_workspace, switch_workspace, Workspace};
 use crate::motion;
 use crate::motion::reveal;
 use crate::theme;
 use gtk::cairo;
 use gtk::prelude::*;
 use gtk::{
-    glib, Align, Box, Button, DrawingArea, Orientation, Overlay, Revealer, RevealerTransitionType,
+    glib, Align, Box, Button, DrawingArea, EventControllerScroll, EventControllerScrollFlags,
+    Orientation, Overlay, Revealer, RevealerTransitionType,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::f64::consts::FRAC_PI_2;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 type WsKey = (Option<String>, i32);
 
@@ -72,7 +73,7 @@ impl WorkspacesWidget {
 
         let row_box = Box::builder()
             .orientation(Orientation::Horizontal)
-            .spacing(4)
+            .spacing(3)
             .valign(Align::Center)
             .css_classes(["workspaces"])
             .build();
@@ -81,13 +82,27 @@ impl WorkspacesWidget {
         container.add_overlay(&row_box);
         container.set_measure_overlay(&row_box, true);
 
+        // Scroll roda mouse di kapsul workspace langsung pindah workspace sebelum/sesudah
+        let scroll = EventControllerScroll::new(EventControllerScrollFlags::VERTICAL);
+        scroll.connect_scroll(|_, _, dy| {
+            if dy > 0.0 {
+                cycle_workspace(true);
+                glib::Propagation::Stop
+            } else if dy < 0.0 {
+                cycle_workspace(false);
+                glib::Propagation::Stop
+            } else {
+                glib::Propagation::Proceed
+            }
+        });
+        container.add_controller(scroll);
 
         let entries: Rc<RefCell<HashMap<WsKey, WsEntry>>> = Rc::new(RefCell::new(HashMap::new()));
         let anim = Rc::new(RefCell::new(HighlightAnim::default()));
         let dot_mode = Rc::new(Cell::new(false));
 
         let entries_draw = entries.clone();
-        let row_draw = row_box.clone();
+        let hl_ref = highlight_area.clone();
         let anim_draw = anim.clone();
         let dot_draw = dot_mode.clone();
         highlight_area.set_draw_func(move |_, cr, w, h| {
@@ -95,7 +110,7 @@ impl WorkspacesWidget {
                 cr,
                 w as f64,
                 h as f64,
-                &row_draw,
+                &hl_ref,
                 &entries_draw,
                 &anim_draw,
                 dot_draw.get(),
@@ -322,31 +337,35 @@ impl WorkspacesWidget {
             return;
         }
 
-        // Efek peregangan leading-edge khas `SlidingHighlight.qml` Serpantinum
-        let (fast, slow, base) = (motion::dur(220), motion::dur(380), motion::dur(260));
+        // Elastic Trailing Pill adaptasi Caelestia `ActiveIndicator.qml`:
+        // sisi depan (leading) melesat dengan M3 Expressive Spatial (1.0x),
+        // sisi belakang (trailing) menyusul 1.5x lebih lambat sehingga pil melar elastis.
+        let lead = motion::dur(300).max(1);
+        let trail = motion::dur(450).max(1);
+        let base = motion::dur(320).max(1);
         let (start_ms, end_ms) = match prev_idx {
-            Some(p) if idx > p => (slow, fast),
-            Some(p) if idx < p => (fast, slow),
+            Some(p) if idx > p => (trail, lead),
+            Some(p) if idx < p => (lead, trail),
             _ => (base, base),
         };
 
         st.from_start = st.actual_start;
         st.from_end = st.actual_end;
-        st.start_ms = start_ms.max(1);
-        st.end_ms = end_ms.max(1);
+        st.start_ms = start_ms;
+        st.end_ms = end_ms;
         st.started_at = Some(Instant::now());
 
-        let need_timer = !st.running;
+        let need_tick = !st.running;
         st.running = true;
         drop(st);
 
         self.highlight_area.queue_draw();
 
-        if need_timer {
-            let hl = self.highlight_area.clone();
+        // Tersinkron langsung ke Wayland VSync frame clock (60/120/240Hz, 0% CPU saat diam)
+        if need_tick {
             let anim_tick = self.anim.clone();
-            glib::timeout_add_local(Duration::from_millis(16), move || {
-                hl.queue_draw();
+            self.highlight_area.add_tick_callback(move |area, _| {
+                area.queue_draw();
                 if anim_tick.borrow().running {
                     glib::ControlFlow::Continue
                 } else {
@@ -361,7 +380,7 @@ fn draw_sliding_highlight(
     cr: &cairo::Context,
     width: f64,
     height: f64,
-    row_box: &Box,
+    ref_widget: &DrawingArea,
     entries: &Rc<RefCell<HashMap<WsKey, WsEntry>>>,
     anim: &Rc<RefCell<HighlightAnim>>,
     dot_mode: bool,
@@ -378,16 +397,21 @@ fn draw_sliding_highlight(
     let live_bounds = entries_ref
         .get(key)
         .filter(|e| !e.closing)
-        .and_then(|e| e.button.compute_bounds(row_box));
+        .and_then(|e| e.button.compute_bounds(ref_widget));
 
-    if let Some(b) = live_bounds {
+    let (pill_y_box, pill_h_box) = if let Some(b) = live_bounds {
         let bx = (b.x() as f64).clamp(0.0, width);
         let bw = (b.width() as f64).max(1.0);
         st.target_start = bx;
         st.target_end = (bx + bw).min(width);
+        let by = (b.y() as f64).clamp(0.0, height);
+        let bh = (b.height() as f64).clamp(2.0, height - by);
+        (by, bh)
     } else if !st.has_pos {
         return;
-    }
+    } else {
+        (0.0, height)
+    };
 
     if !st.has_pos || !st.running || motion::reduced_motion() {
         st.actual_start = st.target_start;
@@ -398,16 +422,18 @@ fn draw_sliding_highlight(
         let elapsed = t0.elapsed().as_secs_f64() * 1000.0;
         let ps = (elapsed / st.start_ms as f64).clamp(0.0, 1.0);
         let pe = (elapsed / st.end_ms as f64).clamp(0.0, 1.0);
-        let es = out_quint(ps);
-        let ee = out_quint(pe);
+        let es = motion::cubic_bezier(motion::CURVE_M3_DEFAULT_SPATIAL, ps as f32) as f64;
+        let ee = motion::cubic_bezier(motion::CURVE_M3_DEFAULT_SPATIAL, pe as f32) as f64;
 
-        st.actual_start = st.from_start + (st.target_start - st.from_start) * es;
-        st.actual_end = st.from_end + (st.target_end - st.from_end) * ee;
+        let raw_start = st.from_start + (st.target_start - st.from_start) * es;
+        let raw_end = st.from_end + (st.target_end - st.from_end) * ee;
+        st.actual_start = raw_start.clamp(0.0, width);
+        st.actual_end = raw_end.clamp(st.actual_start + 2.0, width);
 
         if ps >= 1.0
             && pe >= 1.0
-            && (st.actual_start - st.target_start).abs() < 0.3
-            && (st.actual_end - st.target_end).abs() < 0.3
+            && (st.actual_start - st.target_start).abs() < 0.25
+            && (st.actual_end - st.target_end).abs() < 0.25
         {
             st.actual_start = st.target_start;
             st.actual_end = st.target_end;
@@ -418,6 +444,7 @@ fn draw_sliding_highlight(
     let x = st.actual_start;
     let w = (st.actual_end - st.actual_start).max(2.0);
     let active_cx = (st.actual_start + st.actual_end) * 0.5;
+    let is_moving = st.running;
     let urgent = st.urgent;
     drop(st);
 
@@ -426,19 +453,17 @@ fn draw_sliding_highlight(
     let (r, g, b) = parse_hex(hex);
 
     if dot_mode {
-        // Mode dot iOS: semua titik berupa lingkaran sempurna (hanya beda radius, bukan oval)
+        // Mode dot: titik pasif bundar, titik aktif meregang elastis saat meluncur lalu membulat
         let cy = height * 0.5;
         let inactive_r = 3.2;
-        let active_r = 5.6;
+        let active_r = 5.4;
 
-        // Gambar titik kecil untuk setiap workspace
         for entry in entries_ref.values() {
             if entry.closing {
                 continue;
             }
-            if let Some(bounds) = entry.button.compute_bounds(row_box) {
+            if let Some(bounds) = entry.button.compute_bounds(ref_widget) {
                 let cx = bounds.x() as f64 + bounds.width() as f64 * 0.5;
-                // Bayangan tipis agar tetap jelas di atas wallpaper terang
                 cr.set_source_rgba(0.0, 0.0, 0.0, 0.45);
                 cr.arc(cx, cy + 0.8, inactive_r, 0.0, std::f64::consts::TAU);
                 let _ = cr.fill();
@@ -451,24 +476,25 @@ fn draw_sliding_highlight(
         }
         drop(entries_ref);
 
-        // Titik besar aktif meluncur halus mengikuti pusat tombol aktif
-        cr.set_source_rgba(0.0, 0.0, 0.0, 0.50);
-        cr.arc(active_cx, cy + 1.0, active_r, 0.0, std::f64::consts::TAU);
-        let _ = cr.fill();
+        let pill_h = active_r * 2.0;
+        let pill_w = if is_moving {
+            w.max(pill_h)
+        } else {
+            pill_h
+        };
+        let pill_x = active_cx - pill_w * 0.5;
+        let pill_y = cy - active_r;
+
+        cr.set_source_rgba(0.0, 0.0, 0.0, 0.48);
+        fill_pill(cr, pill_x, pill_y + 1.0, pill_w, pill_h);
 
         cr.set_source_rgb(r, g, b);
-        cr.arc(active_cx, cy, active_r, 0.0, std::f64::consts::TAU);
-        let _ = cr.fill();
+        fill_pill(cr, pill_x, pill_y, pill_w, pill_h);
     } else {
         drop(entries_ref);
         cr.set_source_rgb(r, g, b);
-        fill_pill(cr, x, 0.0, w, height);
+        fill_pill(cr, x, pill_y_box, w, pill_h_box);
     }
-}
-
-fn out_quint(t: f64) -> f64 {
-    let inv = 1.0 - t;
-    1.0 - inv * inv * inv * inv * inv
 }
 
 fn fill_pill(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64) {

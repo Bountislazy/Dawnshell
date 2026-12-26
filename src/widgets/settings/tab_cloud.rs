@@ -39,9 +39,9 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     let login_btn = make_action_button(
         "network-workgroup-symbolic",
         "Hubungkan",
-        "sp-action-btn",
+        "sp-btn-primary",
     );
-    let sync_btn = make_action_button("emblem-synchronizing-symbolic", "Sync Sekarang", "sp-action-btn");
+    let sync_btn = make_action_button("emblem-synchronizing-symbolic", "Sync Sekarang", "sp-btn");
     btn_row.append(&login_btn);
     btn_row.append(&sync_btn);
 
@@ -213,7 +213,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         .width_chars(28)
         .css_classes(["sp-entry"])
         .build();
-    let add_btn = make_action_button("list-add-symbolic", "Tambah", "sp-action-btn");
+    let add_btn = make_action_button("list-add-symbolic", "Tambah", "sp-btn-primary");
     add_box.append(&path_entry);
     add_box.append(&add_btn);
 
@@ -286,7 +286,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             }
             let mut blob = SettingsBlob::new();
             for (idx, path) in folders.into_iter().enumerate() {
-                let del_btn = make_action_button("user-trash-symbolic", "Hapus", "sp-action-btn");
+                let del_btn = make_action_button("user-trash-symbolic", "Hapus", "sp-btn-danger");
                 let st_d = st.clone();
                 let sf = self_ref.clone();
                 del_btn.connect_clicked(move |_| {

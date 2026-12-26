@@ -194,11 +194,20 @@ pub(super) fn build_wavy_slider_row(
         .css_classes(["cc-slider-icon"])
         .build();
     apply_svg(&icon, &row, svg);
+    {
+        let weak_icon = icon.downgrade();
+        let weak_row = row.downgrade();
+        theme::on_change(move || {
+            if let (Some(ic), Some(r)) = (weak_icon.upgrade(), weak_row.upgrade()) {
+                apply_svg(&ic, &r, svg);
+            }
+        });
+    }
 
     let val = Rc::new(Cell::new(0.5_f64));
     let wave = DrawingArea::builder()
         .hexpand(true)
-        .content_height(26)
+        .content_height(22)
         .valign(Align::Center)
         .build();
     wave.set_cursor(gdk::Cursor::from_name("pointer", None).as_ref());
@@ -207,6 +216,14 @@ pub(super) fn build_wavy_slider_row(
     wave.set_draw_func(move |_, cr, w, h| {
         draw_wavy_slider(cr, w as f64, h as f64, val_draw.get());
     });
+    {
+        let weak_wave = wave.downgrade();
+        theme::on_change(move || {
+            if let Some(w) = weak_wave.upgrade() {
+                w.queue_draw();
+            }
+        });
+    }
 
     let pct = Label::builder()
         .label("--%")
@@ -228,55 +245,29 @@ pub(super) fn draw_wavy_slider(cr: &cairo::Context, w: f64, h: f64, fraction: f6
     let len = (w - pad * 2.0).max(10.0);
     let mid = h * 0.5;
     let hi = fraction.clamp(0.0, 1.0) * len;
-    let gap = 7.0;
+    let track_h = 5.0;
     let pal = theme::current_palette();
     let (ar, ag, ab) = parse_hex_rgb(pal.accent);
-    let (tr, tg, tb) = parse_hex_rgb(pal.border);
+    let (tr, tg, tb) = parse_hex_rgb(pal.bg);
 
-    let rb = pad + hi + gap;
-    if pad + len - rb > 1.0 {
-        cr.set_source_rgb(tr, tg, tb);
-        cr.set_line_width(4.0);
-        cr.set_line_cap(cairo::LineCap::Round);
-        cr.new_path();
-        cr.move_to(rb.min(pad + len), mid);
-        cr.line_to(pad + len, mid);
-        let _ = cr.stroke();
-    }
+    // Jalur latar penuh (selaras dengan GTK Scale Volume & Microphone)
+    cr.set_source_rgb(tr, tg, tb);
+    fill_rounded_rect(cr, pad, mid - track_h * 0.5, len, track_h, track_h * 0.5);
 
-    let wb = (hi - gap).max(0.0);
-    if wb >= 2.0 {
-        let edge = 10.0_f64.min(wb * 0.5);
-        let k2 = std::f64::consts::TAU / 28.0;
-        let amp = 3.2;
+    // Jalur aktif warna aksen
+    if hi > 1.5 {
         cr.set_source_rgb(ar, ag, ab);
-        cr.set_line_width(4.0);
-        cr.set_line_cap(cairo::LineCap::Round);
-        cr.new_path();
-        let mut x = 0.0_f64;
-        let mut first = true;
-        loop {
-            let px = x.min(wb);
-            let k = 1.0_f64.min(px / edge).min((wb - px) / edge);
-            let y = mid + amp * k * (px * k2).sin();
-            if first {
-                cr.move_to(pad + px, y);
-                first = false;
-            } else {
-                cr.line_to(pad + px, y);
-            }
-            if px >= wb {
-                break;
-            }
-            x += 2.0;
-        }
-        let _ = cr.stroke();
+        fill_rounded_rect(cr, pad, mid - track_h * 0.5, hi, track_h, track_h * 0.5);
     }
 
-    let hx = pad + hi - 3.0;
-    let hy = mid - 10.0;
+    // Knob bulat seragam dengan slider Volume & Microphone
+    let cx = pad + hi;
+    cr.arc(cx, mid, 6.0, 0.0, std::f64::consts::TAU);
     cr.set_source_rgb(ar, ag, ab);
-    fill_rounded_rect(cr, hx, hy, 6.0, 20.0, 3.0);
+    let _ = cr.fill_preserve();
+    cr.set_source_rgb(tr, tg, tb);
+    cr.set_line_width(2.0);
+    let _ = cr.stroke();
 }
 
 pub(super) fn draw_vinyl_disc(cr: &cairo::Context, w: f64, h: f64, has_media: bool) {
@@ -394,11 +385,11 @@ pub(super) fn build_slider_row(name: &str, icon_name: &str) -> (Box, Image, Adju
 pub(super) fn build_power_action(svg: &'static str, label: &str, danger: bool) -> (Button, Image) {
     let inner = Box::builder()
         .orientation(Orientation::Vertical)
-        .spacing(4)
+        .spacing(2)
         .halign(Align::Center)
         .valign(Align::Center)
         .build();
-    let img = Image::builder().pixel_size(19).build();
+    let img = Image::builder().pixel_size(16).build();
     inner.append(&img);
     // Ikon saja: tanpa label teks agar tidak ada bug teks saat kartu
     // menyempit; nama aksi tetap terbaca lewat tooltip.
@@ -407,7 +398,7 @@ pub(super) fn build_power_action(svg: &'static str, label: &str, danger: bool) -
     let btn = Button::builder()
         .child(&inner)
         .hexpand(true)
-        .height_request(48)
+        .height_request(38)
         .tooltip_text(label)
         .can_focus(false)
         .css_classes(if danger {

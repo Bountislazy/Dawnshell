@@ -1,15 +1,15 @@
-/* Switch bergaya Material You / iOS */
+/* Switch flat tonal kompak */
 .settings-switch {
     background-image: none;
     background-color: var(--bg);
-    border: none;
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 999px;
-    min-width: 50px;
-    min-height: 28px;
+    min-width: 44px;
+    min-height: 24px;
     box-shadow: none;
     transition:
-        background-color 300ms cubic-bezier(0.16, 1, 0.3, 1),
-        border-color 300ms cubic-bezier(0.16, 1, 0.3, 1);
+        background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .settings-switch:checked {
@@ -23,13 +23,13 @@
     background-color: var(--subtext);
     border: none;
     border-radius: 999px;
-    min-width: 22px;
-    min-height: 22px;
+    min-width: 18px;
+    min-height: 18px;
     margin: 2px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
     transition:
-        background-color 300ms cubic-bezier(0.16, 1, 0.3, 1),
-        transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+        background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .settings-switch:checked > slider {
@@ -37,19 +37,18 @@
 }
 
 /* =====================================================================
- * Jendela Settings Terpisah Bergaya Material You / iOS
+ * Jendela Settings Terpisah — Flat Tonal Matang (selaras Control Center)
  * ===================================================================== */
 .sp-settings-card {
     background-color: var(--bg);
     color: var(--text);
-    border: none;
-    border-radius: 22px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 20px;
+    font-family: "Ubuntu", sans-serif;
     box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.07),
-        0 2px 6px rgba(0, 0, 0, 0.14),
-        0 12px 28px rgba(0, 0, 0, 0.20),
-        0 26px 58px rgba(0, 0, 0, 0.22);
-    transform: scale(0.96);
+        0 18px 46px rgba(0, 0, 0, 0.34);
+    transform: scale(0.97);
     transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -59,37 +58,38 @@
 
 .sp-sidebar {
     background-color: var(--surface);
-    border-right: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 22px 0 0 22px;
-    padding: 18px 14px 16px 14px;
+    border-right: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 20px 0 0 20px;
+    padding: 16px 12px 14px 12px;
 }
 
 .sp-sidebar-header {
-    padding: 2px 4px 10px 10px;
+    padding: 2px 4px 10px 8px;
 }
 
 .sp-sidebar-title {
     color: var(--text);
+    font-family: "Red Hat Display", "Ubuntu", sans-serif;
     font-size: 18px;
-    font-weight: bold;
+    font-weight: 800;
     letter-spacing: -0.2px;
 }
 
 .sp-search-toggle {
-    background-color: var(--surface-hover);
-    color: var(--text);
-    border: none;
+    background-color: var(--bg);
+    color: var(--subtext);
+    border: 1px solid rgba(255, 255, 255, 0.07);
     border-radius: 999px;
     padding: 0;
     transition:
-        background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
-        color 140ms cubic-bezier(0.16, 1, 0.3, 1),
-        border-color 140ms cubic-bezier(0.16, 1, 0.3, 1);
+        background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-search-toggle:hover {
-    background-color: var(--surface-active);
-    border-color: var(--border);
+    background-color: var(--surface-hover);
+    color: var(--text);
 }
 
 .sp-search-toggle.active {
@@ -99,24 +99,23 @@
 }
 
 .sp-nav-list {
-    padding-top: 4px;
+    padding-top: 2px;
 }
 
 .sp-nav-divider {
-    background-color: var(--border);
-    margin: 8px 12px;
-    opacity: 0.40;
+    background-color: rgba(255, 255, 255, 0.07);
+    margin: 7px 10px;
 }
 
 .sp-nav-group-btn {
     background-color: transparent;
     color: var(--subtext);
     border: none;
-    border-radius: 13px;
-    padding: 8px 12px;
-    min-height: 36px;
-    font-size: 13px;
-    font-weight: 600;
+    border-radius: 12px;
+    padding: 7px 10px;
+    min-height: 34px;
+    font-size: 12.5px;
+    font-weight: 700;
     transition:
         background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
         color 140ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -132,21 +131,22 @@
 }
 
 .sp-nav-sublist {
-    padding: 2px 0 4px 18px;
+    padding: 2px 0 4px 14px;
 }
 
 .sp-nav-btn {
     background-color: transparent;
     color: var(--muted);
-    border: none;
-    border-radius: 13px;
-    padding: 7px 12px;
-    min-height: 34px;
-    font-size: 12.5px;
-    font-weight: 500;
+    border: 1px solid transparent;
+    border-radius: 11px;
+    padding: 6px 10px;
+    min-height: 32px;
+    font-size: 12px;
+    font-weight: 600;
     transition:
-        background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
-        color 140ms cubic-bezier(0.16, 1, 0.3, 1);
+        background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
     box-shadow: none;
 }
 
@@ -158,75 +158,70 @@
 .sp-nav-btn.active {
     background-color: var(--surface-active);
     color: var(--accent);
-    border-color: transparent;
-    font-weight: 600;
+    border-color: rgba(255, 255, 255, 0.08);
+    font-weight: 700;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .sp-content-pane {
-    padding: 16px 22px 20px 24px;
+    padding: 14px 20px 18px 22px;
 }
 
 .sp-content-topbar {
-    padding: 0 4px 8px 4px;
+    padding: 0 2px 8px 2px;
 }
 
 .sp-key-hint {
     color: var(--muted);
-    font-size: 11px;
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 10.5px;
 }
 
 .sp-key-pill {
     background-color: var(--surface);
-    border: none;
+    border: 1px solid rgba(255, 255, 255, 0.07);
     border-radius: 999px;
     padding: 4px 12px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .sp-settings-close {
     background-color: var(--surface);
-    color: var(--muted);
-    border: none;
+    color: var(--subtext);
+    border: 1px solid rgba(255, 255, 255, 0.07);
     border-radius: 999px;
     padding: 0;
     transition:
-        background-color 130ms cubic-bezier(0.16, 1, 0.3, 1),
-        color 130ms cubic-bezier(0.16, 1, 0.3, 1),
-        border-color 130ms cubic-bezier(0.16, 1, 0.3, 1);
+        background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-settings-close:hover {
     background-color: var(--surface-hover);
-    color: var(--text);
-    border-color: var(--border);
+    color: var(--accent);
 }
 
 .sp-tab-body {
-    padding: 4px 10px 24px 4px;
+    padding: 2px 10px 22px 2px;
 }
 
 .sp-tab-header {
     padding: 4px 4px 10px 4px;
 }
 
-/* Settings Hero Card flat tonal ala iNiR PillTheme (rounding 20px + sheen atas tipis) */
+/* Settings Hero Card flat tonal */
 .sp-hero-card {
     background-color: var(--surface);
     background-image: linear-gradient(
         180deg,
-        rgba(255, 255, 255, 0.045),
+        rgba(255, 255, 255, 0.035),
         rgba(255, 255, 255, 0.0)
     );
-    border: none;
-    border-radius: 20px;
-    padding: 18px 22px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 18px;
+    padding: 16px 20px;
     margin-bottom: 4px;
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.07),
-        0 4px 16px rgba(0, 0, 0, 0.14);
-    transition:
-        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
-        box-shadow 240ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .sp-hero-dot {
@@ -234,70 +229,72 @@
     border-radius: 999px;
     min-width: 10px;
     min-height: 10px;
-    box-shadow: none;
 }
 
 .sp-tab-title {
     color: var(--text);
-    font-size: 21px;
-    font-weight: bold;
+    font-family: "Red Hat Display", "Ubuntu", sans-serif;
+    font-size: 20px;
+    font-weight: 800;
     letter-spacing: -0.3px;
 }
 
 .sp-tab-subtitle {
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: 12px;
 }
 
 .sp-section-title {
     color: var(--accent);
-    font-size: 11.5px;
-    font-weight: bold;
-    letter-spacing: 0.5px;
-    padding: 10px 6px 2px 6px;
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.7px;
+    padding: 8px 4px 2px 4px;
 }
 
 .sp-blob {
     background-color: var(--surface);
-    border: none;
-    border-radius: 20px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 18px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .sp-blob-pad {
-    padding: 14px;
+    padding: 12px;
 }
 
 .sp-row {
-    padding: 14px 18px;
+    min-height: 58px;
+    padding: 11px 16px;
     background-color: transparent;
     border-radius: 14px;
-    transition: background-color 340ms cubic-bezier(0.16, 1, 0.3, 1);
+    transition: background-color 280ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-row.sp-row-highlight {
     background-color: var(--surface-active);
 }
 
-/* Divider bergaya iOS/Android: menjorok sejajar dengan awal teks (melewati ikon) */
 .sp-row-divider {
-    background-color: var(--border);
-    margin: 0 18px 0 70px;
-    opacity: 0.45;
+    background-color: rgba(255, 255, 255, 0.06);
+    margin: 0 16px 0 68px;
 }
 
 .sp-row-icon {
     background-color: var(--bg);
     color: var(--accent);
-    border: none;
-    border-radius: 13px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 12px;
+    min-width: 36px;
+    min-height: 36px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .sp-row-title {
     color: var(--text);
-    font-size: 13.5px;
-    font-weight: 600;
+    font-size: 13px;
+    font-weight: 700;
 }
 
 .sp-row-desc {
@@ -305,20 +302,23 @@
     font-size: 11.5px;
 }
 
+/* Kartu Tema & Gaya Bar: border tegas 1px saat aktif */
 .sp-theme-card {
     background-color: var(--bg);
     color: var(--text);
-    border: none;
+    border: 1px solid rgba(255, 255, 255, 0.07);
     border-radius: 14px;
-    padding: 14px 16px;
+    min-height: 70px;
+    padding: 12px 15px;
     transition:
-        background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
-        border-color 220ms cubic-bezier(0.16, 1, 0.3, 1);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .sp-theme-card:hover {
     background-color: var(--surface-hover);
+    border-color: rgba(255, 255, 255, 0.16);
 }
 
 .sp-theme-card.active {
@@ -329,29 +329,28 @@
 .sp-style-card {
     background-color: var(--bg);
     color: var(--text);
-    border: none;
+    border: 1px solid rgba(255, 255, 255, 0.07);
     border-radius: 14px;
-    padding: 12px;
+    min-height: 72px;
+    padding: 11px;
     transition:
-        background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
-        border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
-        box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .sp-style-card:hover {
     background-color: var(--surface-hover);
-    border-color: var(--drift-border);
+    border-color: rgba(255, 255, 255, 0.16);
 }
 
 .sp-style-card.active {
     background-color: var(--surface-active);
     border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent);
 }
 
 .sp-style-preview {
-    border-radius: 13px;
+    border-radius: 11px;
 }
 
 .sp-theme-badge {
@@ -359,16 +358,23 @@
     color: var(--subtext);
     border-radius: 999px;
     padding: 2px 8px;
-    font-size: 10.5px;
-    font-weight: bold;
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 10px;
+    font-weight: 700;
 }
 
+.sp-theme-card.active .sp-theme-badge,
+.sp-style-card.active .sp-theme-badge {
+    background-color: var(--accent);
+    color: var(--on-accent);
+}
+
+/* Segmented Chip Selector */
 .sp-chip-group {
     background-color: var(--bg);
-    border: none;
+    border: 1px solid rgba(255, 255, 255, 0.07);
     border-radius: 999px;
     padding: 3px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .sp-chip {
@@ -376,13 +382,14 @@
     color: var(--subtext);
     border: none;
     border-radius: 999px;
-    padding: 5px 14px;
-    min-height: 28px;
-    font-size: 12px;
-    font-weight: 600;
+    padding: 4px 11px;
+    min-width: 44px;
+    min-height: 26px;
+    font-size: 11.5px;
+    font-weight: 700;
     transition:
-        background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
-        color 220ms cubic-bezier(0.16, 1, 0.3, 1);
+        background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-chip:hover {
@@ -395,88 +402,129 @@
     color: var(--on-accent);
 }
 
+/* Tombol aksi seragam (termasuk alias sp-action-btn agar tidak pernah unstyled) */
 .sp-btn,
+.sp-action-btn,
 .sp-btn-primary,
 .sp-btn-danger,
 .sp-icon-action-btn {
-    border-radius: 13px;
+    border-radius: 11px;
     min-height: 30px;
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 11.5px;
+    font-weight: 700;
     transition:
-        background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-        color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+        background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-btn,
+.sp-action-btn,
 .sp-btn-primary,
 .sp-btn-danger {
-    padding: 5px 11px;
+    padding: 5px 12px;
 }
 
 .sp-icon-action-btn {
     background-color: var(--bg);
     color: var(--subtext);
-    border: none;
+    border: 1px solid rgba(255, 255, 255, 0.07);
     padding: 0;
     min-width: 30px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .sp-icon-action-btn:hover {
     background-color: var(--surface-hover);
-    color: var(--text);
+    color: var(--accent);
 }
 
-.sp-btn {
+.sp-btn,
+.sp-action-btn {
     background-color: var(--bg);
-    color: var(--subtext);
-    border: none;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    color: var(--text);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
-.sp-btn:hover {
+.sp-btn:hover,
+.sp-action-btn:hover {
     background-color: var(--surface-hover);
-    color: var(--text);
+    border-color: rgba(255, 255, 255, 0.16);
 }
 
 .sp-btn-primary {
     background-color: var(--accent);
     color: var(--on-accent);
-    border: none;
+    border: 1px solid var(--accent);
 }
 
 .sp-btn-primary:hover {
     background-color: var(--accent-hover);
+    border-color: var(--accent-hover);
 }
 
 .sp-btn-danger {
-    background-color: rgba(191, 97, 106, 0.16);
+    background-color: rgba(191, 97, 106, 0.14);
     color: var(--red);
-    border: none;
+    border: 1px solid rgba(191, 97, 106, 0.32);
 }
 
 .sp-btn-danger:hover {
     background-color: var(--red);
     color: var(--on-accent);
+    border-color: var(--red);
+}
+
+/* Text Entry standar (tenang saat idle, border aksen hanya saat fokus) */
+entry.sp-entry {
+    background-color: var(--bg);
+    color: var(--text);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 11px;
+    padding: 5px 11px;
+    min-height: 30px;
+    font-size: 12px;
+    transition: border-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+entry.sp-entry:focus-within {
+    border-color: var(--accent);
 }
 
 .sp-status-pill {
     background-color: var(--bg);
-    color: var(--muted);
-    border: none;
+    color: var(--subtext);
+    border: 1px solid rgba(255, 255, 255, 0.07);
     border-radius: 999px;
     padding: 3px 10px;
-    font-size: 11px;
-    font-weight: bold;
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 10.5px;
+    font-weight: 700;
 }
 
 .sp-status-pill.ok {
-    background-color: var(--tile-bg);
+    background-color: var(--surface-active);
     color: var(--green);
-    border-color: var(--tile-border);
+    border-color: rgba(163, 190, 140, 0.35);
 }
 
+/* Widget catalog pill di tab Widget Desktop */
+.sp-widget-chip {
+    background-color: var(--bg);
+    color: var(--subtext);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 11px;
+    padding: 7px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.sp-widget-chip.interactive {
+    border-color: rgba(255, 255, 255, 0.12);
+    color: var(--text);
+}
+
+/* Search Overlay */
 .sp-search-overlay {
     background-color: var(--bg);
     padding: 2px 10px 8px 4px;
@@ -503,13 +551,12 @@ entry.sp-search-input {
 .sp-search-item {
     background-color: var(--surface);
     color: var(--text);
-    border: none;
+    border: 1px solid rgba(255, 255, 255, 0.07);
     border-radius: 13px;
     padding: 11px 14px;
     transition:
-        background-color 120ms cubic-bezier(0.16, 1, 0.3, 1),
-        border-color 120ms cubic-bezier(0.16, 1, 0.3, 1);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sp-search-item:hover {
@@ -519,63 +566,53 @@ entry.sp-search-input {
 
 .sp-search-crumb {
     color: var(--accent);
-    font-size: 11px;
-    font-weight: bold;
+    font-family: "Spline Sans Mono", monospace;
+    font-size: 10.5px;
+    font-weight: 700;
 }
 
 .sp-search-empty {
     padding: 24px 0;
 }
 
-
-
-/* Settings attach bawah: latar digambar AttachedShape (rounded keluar di
-   sudut bawah, rounded kedalam di sudut atas) dan slide bawah -> atas
-   via Revealer, persis kartu popup menempel lainnya. */
+/* Settings attach bawah: menyatu mulus ke tepi bawah layar tanpa fade dobel */
 .cc-scrim.sp-attach-bottom {
     padding: 0;
-}
-.sp-settings-card.sp-attach-bottom {
-    background-color: transparent;
-    border-radius: 14px 14px 0 0;
-    box-shadow: none;
-    transform: none;
-    transition: none;
-}
-.sp-settings-card.sp-attach-bottom .sp-sidebar {
-    border-radius: 14px 0 0 0;
-}
-
-/* Slide Settings attach: transform murni persis dock, tanpa fade.
-   Masuk: kurva dock muncul; keluar: kurva dock bersembunyi. */
-@keyframes sp-slide-in {
-    from { transform: translateY(730px); }
-    to { transform: translateY(0); }
-}
-.sp-slide-start { transform: translateY(730px); }
-.sp-slide-in {
-    animation: sp-slide-in 760ms cubic-bezier(0.22, 1.12, 0.36, 1);
-}
-@keyframes sp-slide-out {
-    from { transform: translateY(0); }
-    to { transform: translateY(730px); }
-}
-.sp-slide-out {
-    animation: sp-slide-out 520ms cubic-bezier(0.32, 0, 0.24, 1) forwards;
-}
-/* Tanpa fade scrim di mode attach: opacity selalu penuh. */
-.cc-scrim.sp-attach-bottom {
     background-color: transparent;
     opacity: 1;
     transition: none;
 }
 
-/* Rapihan layout: tinggi baris & kartu seragam, ikon sejajar */
-.sp-row { min-height: 62px; padding: 12px 18px; }
-.sp-row-icon { min-width: 38px; min-height: 38px; }
-.sp-row-title { font-size: 13.5px; }
-.sp-row-desc { font-size: 11.5px; }
-.sp-theme-card { min-height: 74px; padding: 13px 16px; }
-.sp-style-card { min-height: 74px; }
-.sp-chip { min-width: 52px; padding: 5px 12px; }
-.sp-blob-pad { padding: 12px; }
+.sp-settings-card.sp-attach-bottom {
+    background-color: transparent;
+    border: none;
+    border-radius: 14px 14px 0 0;
+    box-shadow: none;
+    transform: none;
+    transition: none;
+}
+
+.sp-settings-card.sp-attach-bottom .sp-sidebar {
+    border-radius: 14px 0 0 0;
+}
+
+/* Slide Settings attach responsif & halus (M3 Expressive Spatial) */
+@keyframes sp-slide-in {
+    from { transform: translateY(700px); }
+    to { transform: translateY(0); }
+}
+
+.sp-slide-start { transform: translateY(700px); }
+
+.sp-slide-in {
+    animation: sp-slide-in 340ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes sp-slide-out {
+    from { transform: translateY(0); }
+    to { transform: translateY(700px); }
+}
+
+.sp-slide-out {
+    animation: sp-slide-out 240ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}

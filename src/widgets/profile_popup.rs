@@ -1,7 +1,7 @@
 use crate::settings::Settings;
 use crate::widgets::avatar::AvatarView;
 use gtk::prelude::*;
-use gtk::{gdk, Align, Box, Label, Orientation};
+use gtk::{gdk, Align, Box, Grid, Label, Orientation};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -12,7 +12,7 @@ pub struct ProfilePopup {
     avatar: AvatarView,
     name_lbl: Label,
     sub_lbl: Label,
-    rows: Box,
+    rows: Grid,
     settings: Rc<RefCell<Settings>>,
 }
 
@@ -48,10 +48,11 @@ impl ProfilePopup {
         header.append(&titles);
         content.append(&header);
 
-        let rows = Box::builder()
-            .orientation(Orientation::Vertical)
-            .spacing(2)
-            .css_classes(["popup-list"])
+        let rows = Grid::builder()
+            .row_spacing(8)
+            .column_spacing(8)
+            .column_homogeneous(true)
+            .css_classes(["profile-grid"])
             .build();
         content.append(&rows);
 
@@ -73,30 +74,29 @@ impl ProfilePopup {
         while let Some(child) = self.rows.first_child() {
             self.rows.remove(&child);
         }
-        for (label, value) in spec_rows() {
-            let row = Box::builder()
-                .orientation(Orientation::Horizontal)
-                .spacing(12)
-                .css_classes(["profile-row"])
+        for (i, (label, value)) in spec_rows().into_iter().enumerate() {
+            let cell = Box::builder()
+                .orientation(Orientation::Vertical)
+                .spacing(3)
+                .hexpand(true)
+                .css_classes(["profile-cell"])
                 .build();
-            row.append(
+            cell.append(
                 &Label::builder()
-                    .label(label)
+                    .label(label.to_uppercase())
                     .halign(Align::Start)
-                    .width_request(92)
                     .css_classes(["profile-key"])
                     .build(),
             );
-            row.append(
+            cell.append(
                 &Label::builder()
                     .label(&value)
                     .halign(Align::Start)
-                    .hexpand(true)
                     .wrap(true)
                     .css_classes(["profile-val"])
                     .build(),
             );
-            self.rows.append(&row);
+            self.rows.attach(&cell, (i % 2) as i32, (i / 2) as i32, 1, 1);
         }
     }
 }

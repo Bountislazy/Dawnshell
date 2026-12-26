@@ -14,7 +14,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     let (scroller, body) = make_tab_page();
     body.append(&tab_header(
         TITLE,
-        "Kustomisasi tampilan dan elemen widget pada Lockscreen bergaya Serpantinum.",
+        "Kustomisasi tampilan dan elemen widget pada Lockscreen DawnShell.",
     ));
 
     // 1. Pratinjau & Aksi Cepat
@@ -23,7 +23,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     let preview_btn = make_action_button(
         "system-lock-screen-symbolic",
         "Uji Lockscreen",
-        "sp-action-btn",
+        "sp-btn-primary",
     );
     preview_btn.connect_clicked(|_| {
         let _ = Command::new("dawnshell-ctl")

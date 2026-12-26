@@ -158,7 +158,12 @@ pub(super) fn icon_color_for_widget(widget: &impl IsA<gtk::Widget>) -> &'static 
     if widget.has_css_class("danger") {
         return pal.red;
     }
+    // Quick toggle aktif memakai lingkaran aksen solid -> ikon gelap `on_accent`
+    if widget.has_css_class("active") && widget.has_css_class("cc-tile") && !widget.has_css_class("hero") {
+        return pal.on_accent;
+    }
     if widget.has_css_class("active")
+        || widget.has_css_class("cc-slider-row")
         || widget.has_css_class("cc-media-art")
         || widget.has_css_class("cc-media-title")
     {

@@ -108,10 +108,10 @@ impl AppLauncher {
         // 1. Pill pencarian bergaya macOS Launchpad di atas tengah
         let search_box = Box::builder()
             .orientation(Orientation::Horizontal)
-            .spacing(8)
+            .spacing(10)
             .halign(Align::Center)
             .valign(Align::Center)
-            .width_request(340)
+            .width_request(380)
             .css_classes(["launcher-search-pill"])
             .build();
 

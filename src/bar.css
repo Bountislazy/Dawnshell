@@ -26,7 +26,7 @@
     color: var(--text);
     padding: 3px 16px;
     border: none;
-    font-family: monospace;
+    font-family: "Spline Sans Mono", "Ubuntu", monospace;
     font-size: 12px;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
     transition:
@@ -291,38 +291,38 @@
     transform: translateY(52px) scale(0.98);
 }
 
-/* Semua tombol bar: terangkat & membesar halus saat hover, menyusut saat ditekan */
+/* Semua tombol bar: kurva M3 Expressive (Spatial untuk gerak, Effects untuk warna/shadow) */
 .bar-container button {
     transition:
-        background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
-        color 240ms cubic-bezier(0.16, 1, 0.3, 1),
-        transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
-        box-shadow 260ms cubic-bezier(0.16, 1, 0.3, 1);
+        background-color 180ms cubic-bezier(0.34, 0.8, 0.34, 1),
+        color 180ms cubic-bezier(0.34, 0.8, 0.34, 1),
+        transform 320ms cubic-bezier(0.38, 1.21, 0.22, 1),
+        box-shadow 180ms cubic-bezier(0.34, 0.8, 0.34, 1);
 }
 .bar-container button:hover {
-    transform: translateY(-1px) scale(1.07);
+    transform: translateY(-1px) scale(1.06);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
 }
 .bar-container button:active {
-    transform: translateY(0) scale(0.92);
+    transform: translateY(0) scale(0.93);
     transition-duration: 90ms;
 }
 .bar-container button image,
 .bar-container button label {
-    transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: transform 320ms cubic-bezier(0.38, 1.21, 0.22, 1);
 }
 .bar-container button:hover image {
-    transform: scale(1.12);
+    transform: scale(1.10);
 }
 
 /* Pulau bar (island/pill) membesar sangat halus saat kursor di atasnya */
 .bar-container.bar-island,
 .bar-container.bar-pill .bar-section {
     transition:
-        background-color 280ms cubic-bezier(0.16, 1, 0.3, 1),
-        padding 240ms cubic-bezier(0.16, 1, 0.3, 1),
-        transform 360ms cubic-bezier(0.34, 1.3, 0.64, 1),
-        box-shadow 360ms cubic-bezier(0.16, 1, 0.3, 1);
+        background-color 200ms cubic-bezier(0.34, 0.8, 0.34, 1),
+        padding 340ms cubic-bezier(0.38, 1.21, 0.22, 1),
+        transform 380ms cubic-bezier(0.38, 1.21, 0.22, 1),
+        box-shadow 200ms cubic-bezier(0.34, 0.8, 0.34, 1);
 }
 .bar-container.bar-island:hover {
     transform: scale(1.008);
@@ -344,7 +344,6 @@
     100% { box-shadow: 0 0 0 0 rgba(136, 192, 208, 0.0); }
 }
 .bar-container button.popup-open {
-    animation: bar-popup-breathe 2.2s ease-in-out infinite;
 }
 
 /* Hormati reduced motion */
@@ -389,7 +388,7 @@
    Menu bar macOS: latar tembus pandang, semua item putih seragam,
    hover berupa sorotan lembut, font sans bersih. */
 .bar-container.bar-transparent {
-    font-family: "SF Pro Display", "Inter", "Cantarell", sans-serif;
+    font-family: "Red Hat Display", "Ubuntu", sans-serif;
     background-image: linear-gradient(
         to bottom,
         rgba(28, 28, 32, 0.42),
@@ -445,3 +444,47 @@
 .settings-btn.gear-spin image {
     animation: gear-spin-once 650ms cubic-bezier(0.16, 1, 0.3, 1);
 }
+
+label { font-feature-settings: "tnum" 1; }
+
+.now-playing-pill {
+    background-color: var(--surface);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 999px;
+    padding: 2px 3px 2px 10px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.now-playing-title-btn {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0 2px;
+    min-height: 20px;
+}
+
+.now-playing-title-btn:hover {
+    background: transparent;
+}
+
+.now-playing {
+    color: var(--accent);
+    font-family: "Ubuntu", "Red Hat Display", sans-serif;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.now-playing-play {
+    border-radius: 999px;
+    border: none;
+    min-width: 20px;
+    min-height: 20px;
+    padding: 0;
+    background-color: var(--accent);
+    color: var(--on-accent);
+}
+
+.now-playing-play:hover {
+    background-color: var(--accent-hover);
+}
+.scale-badge { color: var(--accent); font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--surface); }

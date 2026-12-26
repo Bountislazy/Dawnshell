@@ -152,6 +152,7 @@ pub enum ControlCenterStyle {
     Sidebar,
 }
 
+#[allow(dead_code)]
 impl ControlCenterStyle {
     pub const ALL: [Self; 2] = [Self::Center, Self::Sidebar];
 
@@ -163,6 +164,7 @@ impl ControlCenterStyle {
     }
 }
 
+#[allow(dead_code)]
 impl MediaArtStyle {
     pub const ALL: [Self; 2] = [Self::Full, Self::RoundedSpin];
 
@@ -170,6 +172,82 @@ impl MediaArtStyle {
         match self {
             Self::Full => "Penuh",
             Self::RoundedSpin => "Bulat Berputar",
+        }
+    }
+}
+
+/// Mode skrip tampilan lirik tersinkron (Kanji/Asli, Romaji dari Aeri, atau keduanya).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LyricsScript {
+    #[default]
+    Original,
+    Romaji,
+    Both,
+}
+
+impl LyricsScript {
+    pub const ALL: [Self; 3] = [Self::Original, Self::Romaji, Self::Both];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Original => "Kanji / Asli",
+            Self::Romaji => "Romaji",
+            Self::Both => "Keduanya",
+        }
+    }
+
+    pub fn short_label(self) -> &'static str {
+        match self {
+            Self::Original => "Kanji",
+            Self::Romaji => "Romaji",
+            Self::Both => "Kanji+Rom",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Original => Self::Romaji,
+            Self::Romaji => Self::Both,
+            Self::Both => Self::Original,
+        }
+    }
+}
+
+/// Perataan horizontal teks pada widget Lirik desktop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LyricsAlign {
+    Left,
+    #[default]
+    Center,
+    Right,
+}
+
+impl LyricsAlign {
+    pub const ALL: [Self; 3] = [Self::Left, Self::Center, Self::Right];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Left => "Kiri",
+            Self::Center => "Tengah",
+            Self::Right => "Kanan",
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Left => "format-justify-left-symbolic",
+            Self::Center => "format-justify-center-symbolic",
+            Self::Right => "format-justify-right-symbolic",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Left => Self::Center,
+            Self::Center => Self::Right,
+            Self::Right => Self::Left,
         }
     }
 }
@@ -294,6 +372,11 @@ pub struct Settings {
     pub orbital_wifi: bool,
     #[serde(default = "default_true")]
     pub orbital_bluetooth: bool,
+    // Widget WARP & Cloud: off = tombol hilang + fungsi nonaktif total
+    #[serde(default = "default_true")]
+    pub warp_enabled: bool,
+    #[serde(default = "default_true")]
+    pub cloud_enabled: bool,
 
     // Bar & Jam
     pub bar_position: BarEdge,
@@ -426,6 +509,10 @@ pub struct Settings {
     pub cc_width_pct: f32,
     #[serde(default = "default_anim_speed")]
     pub cc_item_scale: f32,
+    #[serde(default)]
+    pub lyrics_script: LyricsScript,
+    #[serde(default)]
+    pub lyrics_align: LyricsAlign,
 }
 
 impl Default for Settings {
@@ -445,6 +532,8 @@ impl Default for Settings {
             orbital_battery: true,
             orbital_wifi: true,
             orbital_bluetooth: true,
+            warp_enabled: true,
+            cloud_enabled: true,
             bar_position: BarEdge::Top,
             bar_style: BarStyle::Frame,
             bar_show_layout: true,
@@ -503,6 +592,8 @@ impl Default for Settings {
             font_scale: 1.0,
             cc_width_pct: default_cc_width_pct(),
             cc_item_scale: 1.0,
+            lyrics_script: LyricsScript::Original,
+            lyrics_align: LyricsAlign::Center,
         }
     }
 }
@@ -599,6 +690,8 @@ mod tests {
             orbital_battery: true,
             orbital_wifi: true,
             orbital_bluetooth: true,
+            warp_enabled: true,
+            cloud_enabled: true,
             bar_position: BarEdge::Bottom,
             bar_style: BarStyle::Transparent,
             bar_show_layout: false,
@@ -644,6 +737,8 @@ mod tests {
             font_scale: 1.1,
             cc_width_pct: 30.0,
             cc_item_scale: 1.15,
+            lyrics_script: LyricsScript::Both,
+            lyrics_align: LyricsAlign::Left,
             wallpaper: Some("/home/bagus/Pictures/nord.png".to_string()),
             wallpaper_dir: Some("/home/bagus/Pictures/Wallpapers".to_string()),
             wallpaper_layout: WallpaperLayout::Slanted,

@@ -1,6 +1,7 @@
 use crate::context_menu::{self, MenuItem};
 use crate::icons;
 use crate::motion;
+use crate::widgets::state_layer;
 use gtk::prelude::*;
 use gtk::{
     gdk, glib, Align, Box, Button, Image, Label, Orientation, PositionType, ProgressBar,
@@ -330,7 +331,7 @@ impl BatteryPopup {
                 .tooltip_text(profile.label())
                 .css_classes(["battery-profile-btn"])
                 .build();
-            profile_row.append(&btn);
+            profile_row.append(&state_layer::wrap(&btn, 12.0));
             (profile, btn)
         };
 

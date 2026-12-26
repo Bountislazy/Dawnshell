@@ -19,7 +19,7 @@ pub const MORPH_MS: u32 = 340;
 pub const DIGIT_MS: u32 = 420;
 pub const WS_REVEAL_MS: u32 = 360;
 
-/// Kurva cubic Bézier (x1, y1, x2, y2) non-overshoot yang selaras dengan fisika spring Orbital.
+/// Kurva cubic Bézier (x1, y1, x2, y2) dasar DawnShell (non-overshoot).
 #[allow(dead_code)]
 pub const CURVE_ORBITAL: [f32; 4] = [0.16, 1.0, 0.3, 1.0];
 #[allow(dead_code)]
@@ -30,6 +30,35 @@ pub const CURVE_ENTER: [f32; 4] = [0.16, 1.0, 0.3, 1.0];
 pub const CURVE_AWAY: [f32; 4] = [0.4, 0.0, 0.2, 1.0];
 #[allow(dead_code)]
 pub const CURVE_OUT_CUBIC: [f32; 4] = [0.16, 1.0, 0.3, 1.0];
+
+/// Token Kurva & Durasi Material 3 Expressive (adaptasi Caelestia `tokens.hpp`):
+/// - **Spatial** (posisi, ukuran, scale, slide): spring overshoot halus & hidup
+/// - **Effects** (opacity, warna, tint): mulus tanpa overshoot agar tidak berkedip
+#[allow(dead_code)]
+pub const M3_FAST_SPATIAL_MS: u32 = 350;
+#[allow(dead_code)]
+pub const M3_DEFAULT_SPATIAL_MS: u32 = 460;
+#[allow(dead_code)]
+pub const M3_SLOW_SPATIAL_MS: u32 = 600;
+#[allow(dead_code)]
+pub const M3_FAST_EFFECTS_MS: u32 = 150;
+#[allow(dead_code)]
+pub const M3_DEFAULT_EFFECTS_MS: u32 = 200;
+#[allow(dead_code)]
+pub const M3_SLOW_EFFECTS_MS: u32 = 300;
+
+#[allow(dead_code)]
+pub const CURVE_M3_FAST_SPATIAL: [f32; 4] = [0.42, 1.67, 0.21, 0.90];
+#[allow(dead_code)]
+pub const CURVE_M3_DEFAULT_SPATIAL: [f32; 4] = [0.38, 1.21, 0.22, 1.00];
+#[allow(dead_code)]
+pub const CURVE_M3_SLOW_SPATIAL: [f32; 4] = [0.39, 1.29, 0.35, 0.98];
+#[allow(dead_code)]
+pub const CURVE_M3_FAST_EFFECTS: [f32; 4] = [0.31, 0.94, 0.34, 1.00];
+#[allow(dead_code)]
+pub const CURVE_M3_DEFAULT_EFFECTS: [f32; 4] = [0.34, 0.80, 0.34, 1.00];
+#[allow(dead_code)]
+pub const CURVE_M3_SLOW_EFFECTS: [f32; 4] = [0.34, 0.88, 0.34, 1.00];
 
 /// Equalizer preset morph + electric sweep (tunable di sini).
 /// Durasi morph tiap band (ms), sebelum stagger.
@@ -329,6 +358,36 @@ mod tests {
         std::thread::sleep(Duration::from_millis(30));
         assert!(!tw.moving());
         assert!((tw.now() - 10.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn m3_expressive_curves_spatial_vs_effects() {
+        // Effects: ujung tepat 0..1 dan tanpa overshoot
+        for c in [
+            CURVE_M3_FAST_EFFECTS,
+            CURVE_M3_DEFAULT_EFFECTS,
+            CURVE_M3_SLOW_EFFECTS,
+        ] {
+            assert!((cubic_bezier(c, 0.0) - 0.0).abs() < 0.001);
+            assert!((cubic_bezier(c, 1.0) - 1.0).abs() < 0.001);
+            for i in 0..=40 {
+                let y = cubic_bezier(c, i as f32 / 40.0);
+                assert!((-0.001..=1.001).contains(&y));
+            }
+        }
+        // Spatial: ujung tepat 0..1 dan memiliki spring overshoot halus (> 1.0) di tengah
+        for c in [
+            CURVE_M3_FAST_SPATIAL,
+            CURVE_M3_DEFAULT_SPATIAL,
+            CURVE_M3_SLOW_SPATIAL,
+        ] {
+            assert!((cubic_bezier(c, 0.0) - 0.0).abs() < 0.001);
+            assert!((cubic_bezier(c, 1.0) - 1.0).abs() < 0.001);
+            let peak = (0..=40)
+                .map(|i| cubic_bezier(c, i as f32 / 40.0))
+                .fold(0.0f32, f32::max);
+            assert!(peak > 1.0, "spatial curve harus memiliki overshoot halus");
+        }
     }
 
     #[test]

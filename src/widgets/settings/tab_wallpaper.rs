@@ -226,7 +226,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     let query_entry = Entry::builder()
         .placeholder_text("Cari wallpaper (mis. anime, mountain, dark abstract)...")
         .hexpand(true)
-        .css_classes(["sp-search-pill"])
+        .css_classes(["sp-entry"])
         .build();
     let search_btn = make_action_button("system-search-symbolic", "Cari", "sp-btn-primary");
     search_row.append(&query_entry);
@@ -237,7 +237,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         .placeholder_text("API Key Wallhaven (opsional)")
         .visibility(false)
         .hexpand(true)
-        .css_classes(["sp-search-pill"])
+        .css_classes(["sp-entry"])
         .build();
     let save_key_btn = Button::builder()
         .label("Simpan Key")

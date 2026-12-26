@@ -1,6 +1,7 @@
 use crate::easyeffects::{self, EqState, EQ_LABELS, EQ_PRESETS};
 use crate::motion;
 use crate::theme;
+use crate::widgets::state_layer;
 use gtk::cairo;
 use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
@@ -29,21 +30,22 @@ struct EqAnim {
 }
 
 #[derive(Debug, Clone, Default)]
-struct TrackInfo {
-    bus_name: Option<String>,
-    title: String,
-    artist: String,
-    player_name: String,
-    art_url: Option<String>,
-    playing: bool,
-    position_us: i64,
-    length_us: i64,
+pub(crate) struct TrackInfo {
+    pub(crate) bus_name: Option<String>,
+    pub(crate) title: String,
+    pub(crate) artist: String,
+    pub(crate) player_name: String,
+    pub(crate) art_url: Option<String>,
+    pub(crate) playing: bool,
+    pub(crate) position_us: i64,
+    pub(crate) length_us: i64,
 }
 
 #[derive(Debug, Clone)]
-struct LyricLine {
-    time_ms: i64,
-    text: String,
+pub(crate) struct LyricLine {
+    pub(crate) time_ms: i64,
+    pub(crate) text: String,
+    pub(crate) roman: Option<String>,
 }
 
 /// Konten popup Music Player bergaya Serpantinum yang dipasang langsung di `PopupCard` bar
@@ -95,52 +97,57 @@ impl MusicPopup {
         let eq_state = Rc::new(RefCell::new(easyeffects::load_state()));
 
         let content = Box::builder()
-            .orientation(Orientation::Vertical)
-            .spacing(14)
+            .orientation(Orientation::Horizontal)
+            .spacing(16)
+            .valign(Align::Center)
             .css_classes(["music-popup"])
             .build();
 
-        // === HERO TOP ROW: Vinyl Disc + Visualizer Ring | Info + Wave Seek + Transport ===
+        // === LEFT COLUMN: Vinyl Disc + Visualizer | Info + Wave Seek + Transport ===
         let hero_row = Box::builder()
-            .orientation(Orientation::Horizontal)
-            .spacing(18)
+            .orientation(Orientation::Vertical)
+            .spacing(6)
+            .width_request(228)
+            .hexpand(false)
             .valign(Align::Center)
             .build();
 
         let disc_area = DrawingArea::builder()
-            .content_width(136)
-            .content_height(136)
+            .content_width(108)
+            .content_height(108)
+            .halign(Align::Center)
             .hexpand(false)
             .vexpand(false)
             .build();
 
         let info_col = Box::builder()
             .orientation(Orientation::Vertical)
-            .spacing(5)
+            .spacing(4)
             .hexpand(true)
             .valign(Align::Center)
             .build();
 
         let title_lbl = Label::builder()
             .label("Nothing playing")
-            .halign(Align::Start)
+            .halign(Align::Center)
             .ellipsize(gtk::pango::EllipsizeMode::End)
-            .max_width_chars(24)
+            .max_width_chars(22)
             .css_classes(["music-title"])
             .build();
 
         let artist_lbl = Label::builder()
             .label("Putar lagu di aplikasi apapun")
-            .halign(Align::Start)
+            .halign(Align::Center)
             .ellipsize(gtk::pango::EllipsizeMode::End)
-            .max_width_chars(30)
+            .max_width_chars(26)
             .css_classes(["music-artist"])
             .build();
 
         let chips_row = Box::builder()
             .orientation(Orientation::Horizontal)
-            .spacing(6)
-            .margin_top(2)
+            .spacing(5)
+            .halign(Align::Center)
+            .margin_top(1)
             .build();
         let sink_chip = Label::builder()
             .label("Speaker")
@@ -229,7 +236,18 @@ impl MusicPopup {
         hero_row.append(&disc_area);
         hero_row.append(&info_col);
 
-        let divider = Box::builder().css_classes(["music-divider"]).build();
+        let divider = Box::builder()
+            .width_request(1)
+            .vexpand(true)
+            .css_classes(["music-divider"])
+            .build();
+
+        let right_col = Box::builder()
+            .orientation(Orientation::Vertical)
+            .spacing(8)
+            .hexpand(true)
+            .valign(Align::Fill)
+            .build();
 
         // === TAB BAR: Equalizer (EasyEffects) | Lyrics ===
         let tab_header = Box::builder()
@@ -281,7 +299,8 @@ impl MusicPopup {
             .transition_type(StackTransitionType::SlideLeftRight)
             .transition_duration(220)
             .hexpand(true)
-            .height_request(196)
+            .vexpand(true)
+            .height_request(158)
             .build();
 
         // --- TAB 1: Equalizer 10-band EasyEffects ---
@@ -345,7 +364,7 @@ impl MusicPopup {
                 .can_focus(false)
                 .css_classes(["eq-preset-btn"])
                 .build();
-            presets_row.insert(&btn, -1);
+            presets_row.insert(&state_layer::wrap(&btn, 11.0), -1);
             eq_preset_btns.borrow_mut().push((name, btn));
         }
 
@@ -401,10 +420,12 @@ impl MusicPopup {
         stack.add_named(&lyrics_scroll, Some("lyrics"));
         stack.set_visible_child_name("eq");
 
+        right_col.append(&tab_header);
+        right_col.append(&stack);
+
         content.append(&hero_row);
         content.append(&divider);
-        content.append(&tab_header);
-        content.append(&stack);
+        content.append(&right_col);
 
         let track = Rc::new(RefCell::new(TrackInfo::default()));
         let art_pixbuf: Rc<RefCell<Option<Pixbuf>>> = Rc::new(RefCell::new(None));
@@ -869,7 +890,7 @@ impl MusicPopup {
 
         let (tx, rx) = mpsc::channel::<Vec<LyricLine>>();
         thread::spawn(move || {
-            let lines = fetch_lrclib_synced(&artist, &title);
+            let lines = fetch_best_lyrics(&artist, &title, 0);
             let _ = tx.send(lines);
         });
         let this = self.clone();
@@ -888,9 +909,11 @@ impl MusicPopup {
                     );
                 } else {
                     let mut stored = Vec::with_capacity(lines.len());
+                    let script = crate::settings::Settings::load().lyrics_script;
                     for l in lines {
+                        let shown = format_lyric_for_script(&l, script);
                         let lbl = Label::builder()
-                            .label(&l.text)
+                            .label(&shown)
                             .halign(Align::Start)
                             .wrap(true)
                             .css_classes(["lyric-line"])
@@ -1152,7 +1175,7 @@ fn draw_wave_seek(cr: &cairo::Context, w: f64, h: f64, frac: f64, phase: f64, pl
     let _ = cr.fill();
 }
 
-fn fetch_mpris_track() -> TrackInfo {
+pub(crate) fn fetch_mpris_track() -> TrackInfo {
     let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
         return TrackInfo::default();
     };
@@ -1328,7 +1351,7 @@ fn fetch_sink_name() -> String {
         .unwrap_or_else(|| "Speaker".to_string())
 }
 
-fn fetch_lrclib_synced(artist: &str, title: &str) -> Vec<LyricLine> {
+pub(crate) fn fetch_lrclib_synced(artist: &str, title: &str) -> Vec<LyricLine> {
     let enc = |s: &str| {
         let mut out = String::new();
         for b in s.bytes() {
@@ -1369,6 +1392,7 @@ fn fetch_lrclib_synced(artist: &str, title: &str) -> Vec<LyricLine> {
                         } else {
                             l.trim().to_string()
                         },
+                        roman: None,
                     })
                     .collect()
             })
@@ -1456,13 +1480,379 @@ fn parse_lrc(lrc: &str) -> Vec<LyricLine> {
             out.push(LyricLine {
                 time_ms: m * 60_000 + (s * 1000.0) as i64,
                 text,
+                roman: None,
             });
         }
     }
     out
 }
 
-fn fmt_us(us: i64) -> String {
+/// Format teks satu baris lirik sesuai pilihan Kanji / Romaji / Keduanya.
+pub(crate) fn format_lyric_for_script(
+    line: &LyricLine,
+    script: crate::settings::LyricsScript,
+) -> String {
+    use crate::settings::LyricsScript;
+    let rom = line
+        .roman
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| kana_fallback_romaji(&line.text));
+    match script {
+        LyricsScript::Original => line.text.clone(),
+        LyricsScript::Romaji => rom.unwrap_or_else(|| line.text.clone()),
+        LyricsScript::Both => match rom {
+            Some(r) if r != line.text => format!("{}\n{}", line.text, r),
+            _ => line.text.clone(),
+        },
+    }
+}
+
+/// Ambil lirik terbaik: prioritas cache lokal Aeri (`ytm-rs`, sudah lengkap dengan Kanji + Romaji
+/// tersinkron presisi milidetik), fallback ke LRCLIB untuk pemutar musik lain.
+pub(crate) fn fetch_best_lyrics(artist: &str, title: &str, length_us: i64) -> Vec<LyricLine> {
+    if let Some(lines) = fetch_aeri_lyrics(artist, title, length_us) {
+        if !lines.is_empty() {
+            return lines;
+        }
+    }
+    fetch_lrclib_synced(artist, title)
+}
+
+fn aeri_data_dir() -> Option<PathBuf> {
+    let base = std::env::var("XDG_DATA_HOME")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var("HOME")
+                .ok()
+                .map(|h| PathBuf::from(h).join(".local/share"))
+        })?;
+    let dir = base.join("ytm-rs");
+    dir.is_dir().then_some(dir)
+}
+
+fn fetch_aeri_lyrics(artist: &str, title: &str, _length_us: i64) -> Option<Vec<LyricLine>> {
+    let dir = aeri_data_dir()?;
+    let video_id = find_aeri_video_id(&dir, artist, title)?;
+    let cache_dir = dir.join("lyrics_cache");
+    let gz_path = std::fs::read_dir(&cache_dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with(&format!("{video_id}-")) && n.ends_with(".json.gz"))
+        })?;
+
+    let out = Command::new("gzip")
+        .args(["-dc"])
+        .arg(&gz_path)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let root: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
+    let sources = root.get("set")?.get("sources")?.as_array()?;
+
+    // Cek cache romanisasi/terjemahan opsional dari Aeri (`translations/<video_id>_*.json`)
+    let extra_roman: Vec<Option<String>> = load_aeri_translation_roman(&dir, &video_id);
+
+    // Pilih source terbaik yang memiliki baris lirik (prioritas yang sudah punya `romanization`)
+    let mut best_lines: Vec<LyricLine> = Vec::new();
+    let mut best_has_roman = false;
+    for src in sources {
+        let Some(arr) = src.get("lines").and_then(|l| l.as_array()) else {
+            continue;
+        };
+        let mut parsed = Vec::new();
+        let mut has_roman = false;
+        for (idx, item) in arr.iter().enumerate() {
+            if item.get("instrumental").and_then(|b| b.as_bool()) == Some(true) {
+                continue;
+            }
+            let text = item
+                .get("text")
+                .and_then(|s| s.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if text.is_empty() {
+                continue;
+            }
+            let time_ms = item.get("start").and_then(|v| v.as_i64()).unwrap_or(0);
+            let roman = item
+                .get("romanization")
+                .and_then(|s| s.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .or_else(|| extra_roman.get(idx).and_then(|o| o.clone()));
+            if roman.is_some() {
+                has_roman = true;
+            }
+            parsed.push(LyricLine {
+                time_ms,
+                text,
+                roman,
+            });
+        }
+        if !parsed.is_empty() && (best_lines.is_empty() || (has_roman && !best_has_roman)) {
+            best_lines = parsed;
+            best_has_roman = has_roman;
+        }
+    }
+    (!best_lines.is_empty()).then_some(best_lines)
+}
+
+fn load_aeri_translation_roman(dir: &std::path::Path, video_id: &str) -> Vec<Option<String>> {
+    let trans_dir = dir.join("translations");
+    let Ok(rd) = std::fs::read_dir(&trans_dir) else {
+        return Vec::new();
+    };
+    let prefix = format!("{video_id}_");
+    for entry in rd.flatten() {
+        let p = entry.path();
+        if !p
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with(&prefix) && n.ends_with(".json"))
+        {
+            continue;
+        }
+        if let Ok(bytes) = std::fs::read(&p) {
+            if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&bytes) {
+                if let Some(arr) = val.get("roman").and_then(|r| r.as_array()) {
+                    return arr
+                        .iter()
+                        .map(|x| {
+                            x.as_str()
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())
+                                .map(str::to_string)
+                        })
+                        .collect();
+                }
+            }
+        }
+    }
+    Vec::new()
+}
+
+fn find_aeri_video_id(dir: &std::path::Path, artist: &str, title: &str) -> Option<String> {
+    let ron_txt = std::fs::read_to_string(dir.join("app.ron")).ok()?;
+    let session_json_raw = extract_ron_string_field(&ron_txt, "session")?;
+    let session: serde_json::Value = serde_json::from_str(&session_json_raw).ok()?;
+    let queue = session.get("queue")?.as_array()?;
+    let cur_idx = session
+        .get("index")
+        .and_then(|i| i.as_u64())
+        .map(|i| i as usize);
+
+    let want_t = normalize_match(title);
+    let want_a = normalize_match(artist);
+
+    let matches_track = |item: &serde_json::Value| -> bool {
+        let qt = item
+            .get("title")
+            .and_then(|s| s.as_str())
+            .map(normalize_match)
+            .unwrap_or_default();
+        if qt.is_empty() || want_t.is_empty() {
+            return false;
+        }
+        let title_ok = qt == want_t || qt.contains(&want_t) || want_t.contains(&qt);
+        if !title_ok {
+            return false;
+        }
+        if want_a.is_empty() {
+            return true;
+        }
+        item.get("artists")
+            .and_then(|a| a.as_array())
+            .is_some_and(|arr| {
+                arr.iter().any(|ar| {
+                    ar.get("name")
+                        .and_then(|s| s.as_str())
+                        .map(normalize_match)
+                        .is_some_and(|na| na == want_a || na.contains(&want_a) || want_a.contains(&na))
+                })
+            })
+    };
+
+    // 1. Cek item aktif di `queue[index]` lebih dulu
+    if let Some(idx) = cur_idx {
+        if let Some(item) = queue.get(idx) {
+            if matches_track(item) {
+                if let Some(id) = item.get("id").and_then(|s| s.as_str()) {
+                    return Some(id.to_string());
+                }
+            }
+        }
+    }
+    // 2. Cari di seluruh antrean Aeri (jika `index` di app.ron belum sempat di-flush)
+    for item in queue {
+        if matches_track(item) {
+            if let Some(id) = item.get("id").and_then(|s| s.as_str()) {
+                return Some(id.to_string());
+            }
+        }
+    }
+    // 3. Fallback cocok judul saja
+    for item in queue {
+        let qt = item
+            .get("title")
+            .and_then(|s| s.as_str())
+            .map(normalize_match)
+            .unwrap_or_default();
+        if !qt.is_empty() && !want_t.is_empty() && (qt == want_t || qt.contains(&want_t) || want_t.contains(&qt)) {
+            if let Some(id) = item.get("id").and_then(|s| s.as_str()) {
+                return Some(id.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn extract_ron_string_field(ron: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{key}\": \"");
+    let start = ron.find(&needle)? + needle.len();
+    let bytes = ron.as_bytes();
+    let mut out = String::new();
+    let mut i = start;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'\\' && i + 1 < bytes.len() {
+            match bytes[i + 1] {
+                b'"' => out.push('"'),
+                b'\\' => out.push('\\'),
+                b'n' => out.push('\n'),
+                b't' => out.push('\t'),
+                b'r' => out.push('\r'),
+                other => out.push(other as char),
+            }
+            i += 2;
+        } else if b == b'"' {
+            return Some(out);
+        } else {
+            let ch = ron[i..].chars().next()?;
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    None
+}
+
+fn normalize_match(s: &str) -> String {
+    s.trim()
+        .to_lowercase()
+        .replace(['　', '・', '‐', '–', '—'], " ")
+}
+
+/// Fallback ringan konversi Hiragana/Katakana ke Romaji Hepburn (dipakai hanya saat sumber
+/// lirik non-Aeri tidak menyediakan field `romanization` dan baris hanya berisi kana).
+fn kana_fallback_romaji(s: &str) -> Option<String> {
+    let has_kana = s
+        .chars()
+        .any(|c| ('\u{3040}'..='\u{30FF}').contains(&c));
+    let has_kanji = s
+        .chars()
+        .any(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c));
+    if !has_kana || has_kanji {
+        return None;
+    }
+    // Normalisasi Katakana ke Hiragana agar satu tabel cukup
+    let chars: Vec<char> = s
+        .chars()
+        .map(|c| {
+            if ('\u{30A1}'..='\u{30F6}').contains(&c) {
+                char::from_u32(c as u32 - 0x60).unwrap_or(c)
+            } else {
+                c
+            }
+        })
+        .collect();
+    let mut out = String::with_capacity(chars.len() * 2);
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == 'っ' {
+            if let Some(next_rom) = chars.get(i + 1).and_then(|&nc| hira_one(nc)) {
+                if let Some(first) = next_rom.chars().next() {
+                    out.push(first);
+                }
+            }
+            i += 1;
+            continue;
+        }
+        if c == 'ー' {
+            if let Some(last) = out.chars().last() {
+                out.push(last);
+            }
+            i += 1;
+            continue;
+        }
+        if i + 1 < chars.len() {
+            if let Some(dig) = hira_digraph(c, chars[i + 1]) {
+                out.push_str(dig);
+                i += 2;
+                continue;
+            }
+        }
+        if let Some(rom) = hira_one(c) {
+            out.push_str(rom);
+        } else {
+            out.push(c);
+        }
+        i += 1;
+    }
+    Some(out)
+}
+
+fn hira_digraph(a: char, b: char) -> Option<&'static str> {
+    Some(match (a, b) {
+        ('き', 'ゃ') => "kya", ('き', 'ゅ') => "kyu", ('き', 'ょ') => "kyo",
+        ('し', 'ゃ') => "sha", ('し', 'ゅ') => "shu", ('し', 'ょ') => "sho",
+        ('ち', 'ゃ') => "cha", ('ち', 'ゅ') => "chu", ('ち', 'ょ') => "cho",
+        ('に', 'ゃ') => "nya", ('に', 'ゅ') => "nyu", ('に', 'ょ') => "nyo",
+        ('ひ', 'ゃ') => "hya", ('ひ', 'ゅ') => "hyu", ('ひ', 'ょ') => "hyo",
+        ('み', 'ゃ') => "mya", ('み', 'ゅ') => "myu", ('み', 'ょ') => "myo",
+        ('り', 'ゃ') => "rya", ('り', 'ゅ') => "ryu", ('り', 'ょ') => "ryo",
+        ('ぎ', 'ゃ') => "gya", ('ぎ', 'ゅ') => "gyu", ('ぎ', 'ょ') => "gyo",
+        ('じ', 'ゃ') => "ja",  ('じ', 'ゅ') => "ju",  ('じ', 'ょ') => "jo",
+        ('び', 'ゃ') => "bya", ('び', 'ゅ') => "byu", ('び', 'ょ') => "byo",
+        ('ぴ', 'ゃ') => "pya", ('ぴ', 'ゅ') => "pyu", ('ぴ', 'ょ') => "pyo",
+        _ => return None,
+    })
+}
+
+fn hira_one(c: char) -> Option<&'static str> {
+    Some(match c {
+        'あ' | 'ぁ' => "a", 'い' | 'ぃ' => "i", 'う' | 'ぅ' => "u", 'え' | 'ぇ' => "e", 'お' | 'ぉ' => "o",
+        'か' => "ka", 'き' => "ki", 'く' => "ku", 'け' => "ke", 'こ' => "ko",
+        'さ' => "sa", 'し' => "shi", 'す' => "su", 'せ' => "se", 'そ' => "so",
+        'た' => "ta", 'ち' => "chi", 'つ' => "tsu", 'て' => "te", 'と' => "to",
+        'な' => "na", 'に' => "ni", 'ぬ' => "nu", 'ね' => "ne", 'の' => "no",
+        'は' => "ha", 'ひ' => "hi", 'ふ' => "fu", 'へ' => "he", 'ほ' => "ho",
+        'ま' => "ma", 'み' => "mi", 'む' => "mu", 'め' => "me", 'も' => "mo",
+        'や' | 'ゃ' => "ya", 'ゆ' | 'ゅ' => "yu", 'よ' | 'ょ' => "yo",
+        'ら' => "ra", 'り' => "ri", 'る' => "ru", 'れ' => "re", 'ろ' => "ro",
+        'わ' => "wa", 'を' => "o", 'ん' => "n",
+        'が' => "ga", 'ぎ' => "gi", 'ぐ' => "gu", 'げ' => "ge", 'ご' => "go",
+        'ざ' => "za", 'じ' => "ji", 'ず' => "zu", 'ぜ' => "ze", 'ぞ' => "zo",
+        'だ' => "da", 'ぢ' => "ji", 'づ' => "zu", 'で' => "de", 'ど' => "do",
+        'ば' => "ba", 'び' => "bi", 'ぶ' => "bu", 'べ' => "be", 'ぼ' => "bo",
+        'ぱ' => "pa", 'ぴ' => "pi", 'ぷ' => "pu", 'ぺ' => "pe", 'ぽ' => "po",
+        _ => return None,
+    })
+}
+
+pub(crate) fn fmt_us(us: i64) -> String {
     let secs = (us / 1_000_000).max(0);
     format!("{:02}:{:02}", secs / 60, secs % 60)
 }

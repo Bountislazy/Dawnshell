@@ -1,12 +1,13 @@
 use crate::motion;
 use crate::settings::Settings;
 use crate::widgets::avatar::AvatarView;
+use crate::widgets::desktop_widgets_extra as extra;
 use gtk::cairo;
 use gtk::prelude::*;
 use gtk::{
-    gdk, glib, Align, Application, ApplicationWindow, Box, Button, EventControllerKey, Fixed,
-    GestureClick, GestureDrag, Image, Label, Orientation, Overlay, ProgressBar, Revealer,
-    RevealerTransitionType, TextView,
+    gdk, gio, glib, Align, Application, ApplicationWindow, Box, Button, EventControllerKey, Fixed,
+    GestureDrag, Grid, Image, Label, Orientation, Overlay, Overflow, PolicyType, ProgressBar,
+    Revealer, RevealerTransitionType, ScrolledWindow, TextView,
 };
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use serde::{Deserialize, Serialize};
@@ -14,29 +15,43 @@ use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WidgetKind {
     Clock,
-    Battery,
     Usage,
+    Tasks,
+    Media,
+    Focus,
     Calendar,
-    User,
+    Network,
+    Weather,
+    Lyrics,
+    Battery,
+    Visualizer,
     Notes,
+    User,
     Uptime,
     Cloud,
 }
 
 impl WidgetKind {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 15] = [
         Self::Clock,
-        Self::Battery,
         Self::Usage,
+        Self::Tasks,
+        Self::Media,
+        Self::Focus,
         Self::Calendar,
-        Self::User,
+        Self::Network,
+        Self::Weather,
+        Self::Lyrics,
+        Self::Battery,
+        Self::Visualizer,
         Self::Notes,
+        Self::User,
         Self::Uptime,
         Self::Cloud,
     ];
@@ -44,11 +59,18 @@ impl WidgetKind {
     pub fn label(self) -> &'static str {
         match self {
             Self::Clock => "Jam",
-            Self::Battery => "Baterai",
-            Self::Usage => "CPU & RAM",
+            Self::Usage => "System Hub",
+            Self::Tasks => "Quick Tasks",
+            Self::Media => "Now Playing",
+            Self::Focus => "Focus Session",
             Self::Calendar => "Kalender",
-            Self::User => "Profil",
+            Self::Network => "Jaringan",
+            Self::Weather => "Cuaca",
+            Self::Lyrics => "Synced Lyrics",
+            Self::Battery => "Baterai",
+            Self::Visualizer => "Visualizer",
             Self::Notes => "Catatan",
+            Self::User => "Profil",
             Self::Uptime => "Uptime",
             Self::Cloud => "Cloud",
         }
@@ -57,14 +79,27 @@ impl WidgetKind {
     pub fn icon(self) -> &'static str {
         match self {
             Self::Clock => "preferences-system-time-symbolic",
-            Self::Battery => "battery-good-symbolic",
             Self::Usage => "utilities-system-monitor-symbolic",
+            Self::Tasks => "emblem-ok-symbolic",
+            Self::Media => "multimedia-player-symbolic",
+            Self::Focus => "alarm-symbolic",
             Self::Calendar => "x-office-calendar-symbolic",
-            Self::User => "avatar-default-symbolic",
+            Self::Network => "network-wireless-symbolic",
+            Self::Weather => "weather-few-clouds-symbolic",
+            Self::Lyrics => "audio-x-generic-symbolic",
+            Self::Battery => "battery-good-symbolic",
+            Self::Visualizer => "media-eq-symbolic",
             Self::Notes => "accessories-text-editor-symbolic",
-            Self::Uptime => "preferences-system-time-symbolic",
+            Self::User => "avatar-default-symbolic",
+            Self::Uptime => "document-open-recent-symbolic",
             Self::Cloud => "folder-remote-symbolic",
         }
+    }
+
+    /// Widget dengan kontrol klik/ketik langsung di desktop (diizinkan menerima pointer
+    /// pada area kotaknya sendiri saat mode normal, sementara area lain tetap click-through).
+    pub fn is_interactive(self) -> bool {
+        matches!(self, Self::Tasks | Self::Focus | Self::Media | Self::Notes)
     }
 }
 
@@ -79,7 +114,29 @@ pub struct WidgetInstance {
     #[serde(default)]
     pub style: u8,
     #[serde(default)]
+    pub width: Option<i32>,
+    #[serde(default)]
+    pub height: Option<i32>,
+    #[serde(default)]
+    pub rotation_deg: f64,
+    #[serde(default)]
     pub text: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum DragMode {
+    Move { sx: f64, sy: f64 },
+    Resize {
+        sx: f64,
+        sy: f64,
+        sw: f64,
+        sh: f64,
+        rot_rad: f64,
+        top: bool,
+        bottom: bool,
+        left: bool,
+        right: bool,
+    },
 }
 
 fn default_scale() -> f64 {
@@ -87,11 +144,11 @@ fn default_scale() -> f64 {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct WidgetStore {
+pub(crate) struct WidgetStore {
     #[serde(default = "default_true")]
-    enabled: bool,
+    pub(crate) enabled: bool,
     #[serde(default)]
-    items: Vec<WidgetInstance>,
+    pub(crate) items: Vec<WidgetInstance>,
 }
 
 fn default_true() -> bool {
@@ -116,6 +173,9 @@ pub fn default_widgets() -> Vec<WidgetInstance> {
             y: 84.0,
             scale: 1.0,
             style: 0,
+            width: None,
+            height: None,
+            rotation_deg: 0.0,
             text: None,
         },
         WidgetInstance {
@@ -125,6 +185,9 @@ pub fn default_widgets() -> Vec<WidgetInstance> {
             y: 228.0,
             scale: 1.0,
             style: 0,
+            width: None,
+            height: None,
+            rotation_deg: 0.0,
             text: None,
         },
         WidgetInstance {
@@ -134,6 +197,9 @@ pub fn default_widgets() -> Vec<WidgetInstance> {
             y: 228.0,
             scale: 1.0,
             style: 0,
+            width: None,
+            height: None,
+            rotation_deg: 0.0,
             text: None,
         },
     ]
@@ -174,32 +240,75 @@ fn save_store(store: &WidgetStore) {
     }
 }
 
-struct LiveBinding {
-    update: std::boxed::Box<dyn Fn(&LiveMetrics)>,
+pub fn dashboard_preset_widgets(screen_w: f64, screen_h: f64) -> Vec<WidgetInstance> {
+    let w = screen_w.max(1280.0);
+    let h = screen_h.max(760.0);
+    let left_x = 36.0;
+    let right_x = (w - 346.0).max(680.0);
+    let mid_x = ((w - 310.0) * 0.5).clamp(370.0, right_x - 324.0);
+    let make = |id: u64, kind: WidgetKind, x: f64, y: f64, style: u8| WidgetInstance {
+        id,
+        kind,
+        x,
+        y,
+        scale: 1.0,
+        style,
+        width: None,
+        height: None,
+        rotation_deg: 0.0,
+        text: None,
+    };
+    vec![
+        make(1, WidgetKind::Clock, left_x, 54.0, 1),
+        make(2, WidgetKind::Usage, left_x, 282.0, 0),
+        make(3, WidgetKind::Tasks, left_x, 428.0, 0),
+        make(4, WidgetKind::Media, left_x, (h - 270.0).max(588.0), 0),
+        make(5, WidgetKind::Weather, mid_x, (h * 0.44).clamp(320.0, 440.0), 0),
+        make(6, WidgetKind::Focus, right_x, 56.0, 0),
+        make(7, WidgetKind::Calendar, right_x, 184.0, 0),
+        make(8, WidgetKind::Network, right_x, 396.0, 0),
+        make(9, WidgetKind::Lyrics, right_x, (h - 266.0).max(500.0), 0),
+    ]
 }
 
-struct LiveMetrics {
-    time_hm: String,
-    time_h: String,
-    time_m: String,
-    date_full: String,
-    day_num: String,
-    month_name: String,
-    weekday_name: String,
-    hour_f: f64,
-    min_f: f64,
-    sec_f: f64,
-    sec_frac: f64,
-    cpu_pct: i32,
-    ram_pct: i32,
-    bat_pct: Option<(i32, bool)>,
-    uptime: String,
+pub(crate) struct LiveBinding {
+    pub(crate) update: std::boxed::Box<dyn Fn(&LiveMetrics)>,
+}
+
+pub(crate) struct LiveMetrics {
+    pub(crate) time_hm: String,
+    pub(crate) time_h: String,
+    pub(crate) time_m: String,
+    pub(crate) date_full: String,
+    pub(crate) day_num: String,
+    pub(crate) month_name: String,
+    pub(crate) weekday_name: String,
+    pub(crate) month_year: String,
+    pub(crate) week_num: i32,
+    pub(crate) day_of_year: i32,
+    pub(crate) hour_f: f64,
+    pub(crate) min_f: f64,
+    pub(crate) sec_f: f64,
+    pub(crate) sec_frac: f64,
+    pub(crate) cpu_pct: i32,
+    pub(crate) ram_pct: i32,
+    pub(crate) ram_used_gb: f64,
+    pub(crate) disk_pct: i32,
+    pub(crate) cpu_temp_c: Option<i32>,
+    pub(crate) net_rx_bps: f64,
+    pub(crate) net_tx_bps: f64,
+    pub(crate) net_online: bool,
+    pub(crate) bat_pct: Option<(i32, bool)>,
+    pub(crate) uptime: String,
 }
 
 #[derive(Default)]
 struct CpuPrev {
     total: u64,
     idle: u64,
+    net_rx: u64,
+    net_tx: u64,
+    net_at: Option<Instant>,
 }
 
 const SCALE_STEPS: [f64; 6] = [0.75, 0.88, 1.0, 1.15, 1.30, 1.45];
@@ -213,10 +322,18 @@ fn scale_step_index(scale: f64) -> usize {
         .unwrap_or(2)
 }
 
-fn apply_scale_class(widget: &Box, scale: f64) {
+fn apply_scale_class(widget: &impl IsA<gtk::Widget>, scale: f64) {
     let idx = scale_step_index(scale);
     for i in 0..SCALE_STEPS.len() {
         motion::set_class(widget, &format!("dw-scale-{i}"), i == idx);
+    }
+}
+
+fn apply_rotation_class(widget: &impl IsA<gtk::Widget>, deg: f64) {
+    let snapped = ((deg / 15.0).round() * 15.0).rem_euclid(360.0) as i32;
+    let active = if snapped == 360 { 0 } else { snapped };
+    for step in (0..360).step_by(15) {
+        motion::set_class(widget, &format!("dw-rot-{step}"), step == active);
     }
 }
 
@@ -227,6 +344,50 @@ fn apply_scale_class(widget: &Box, scale: f64) {
 ///   toolbar mengambang di atas (`Tambah`, `Gaya`, `− / +`, `Hapus`, `Selesai`) terpisah dari area deselect
 /// - **0 subprocess**: baca langsung `/proc/stat`, `/proc/meminfo`, `/proc/uptime`, `/sys/class/power_supply`
 /// - **1 timer gabungan ringan** tiap 2 detik.
+struct WidgetEntry {
+    id: u64,
+    wrapper: Box,
+    clip_scroll: RefCell<Option<ScrolledWindow>>,
+    scale_wrap: Box,
+    inner: Box,
+    explicit_h: Rc<Cell<Option<i32>>>,
+}
+
+impl WidgetEntry {
+    /// Bungkus `scale_wrap` ke dalam `ScrolledWindow(External)` hanya saat widget diberi
+    /// ukuran eksplisit (`width`/`height` > 0), agar widget ukuran default tidak pernah
+    /// kolaps ke 0x0 di dalam `gtk::Fixed` namun tetap bisa di-resize bebas mengecil/membesar!
+    fn ensure_clip_scroll(&self, editing: bool) {
+        if self.clip_scroll.borrow().is_some() {
+            return;
+        }
+        self.wrapper.remove(&self.scale_wrap);
+        let sc = ScrolledWindow::builder()
+            .hscrollbar_policy(PolicyType::External)
+            .vscrollbar_policy(PolicyType::External)
+            .propagate_natural_width(false)
+            .propagate_natural_height(false)
+            .kinetic_scrolling(false)
+            .overflow(Overflow::Hidden)
+            .hexpand(true)
+            .vexpand(true)
+            .can_target(!editing)
+            .child(&self.scale_wrap)
+            .css_classes(["dw-clip-scroll"])
+            .build();
+        self.wrapper.append(&sc);
+        *self.clip_scroll.borrow_mut() = Some(sc);
+    }
+
+    fn set_content_targetable(&self, targetable: bool) {
+        if let Some(sc) = self.clip_scroll.borrow().as_ref() {
+            sc.set_can_target(targetable);
+        } else {
+            self.scale_wrap.set_can_target(targetable);
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct DesktopWidgets {
     window: ApplicationWindow,
@@ -235,14 +396,24 @@ pub struct DesktopWidgets {
     toolbar: Box,
     add_revealer: Revealer,
     style_btn: Button,
+    script_btn: Button,
+    script_lbl: Label,
+    align_btn: Button,
+    align_icon: Image,
+    align_lbl: Label,
+    size_pill: Label,
     scale_dn_btn: Button,
     scale_up_btn: Button,
+    back_btn: Button,
+    front_btn: Button,
+    rot_l_btn: Button,
+    rot_r_btn: Button,
     del_btn: Button,
     store: Rc<RefCell<WidgetStore>>,
     selected_id: Rc<Cell<Option<u64>>>,
     editing: Rc<Cell<bool>>,
     bindings: Rc<RefCell<Vec<LiveBinding>>>,
-    widgets_map: Rc<RefCell<Vec<(u64, Box)>>>,
+    widgets_map: Rc<RefCell<Vec<WidgetEntry>>>,
     settings: Rc<RefCell<Settings>>,
     cpu_prev: Rc<RefCell<CpuPrev>>,
     dirty_notes: Rc<Cell<bool>>,
@@ -312,21 +483,74 @@ impl DesktopWidgets {
         };
 
         let add_btn = make_tool_btn("list-add-symbolic", "Tambah", None);
+        let preset_btn = make_tool_btn("view-grid-symbolic", "Preset", None);
         let style_btn = make_tool_btn("object-flip-horizontal-symbolic", "Gaya", None);
+        let script_lbl = Label::new(Some(settings.borrow().lyrics_script.short_label()));
+        let script_inner = Box::new(Orientation::Horizontal, 6);
+        script_inner.append(&Image::builder().icon_name("preferences-desktop-locale-symbolic").pixel_size(14).build());
+        script_inner.append(&script_lbl);
+        let script_btn = Button::builder()
+            .child(&script_inner)
+            .can_focus(false)
+            .visible(false)
+            .tooltip_text("Ganti skrip lirik Aeri: Kanji / Romaji / Keduanya")
+            .css_classes(["dw-tool-btn"])
+            .build();
+
+        let init_align = settings.borrow().lyrics_align;
+        let align_icon = Image::builder()
+            .icon_name(init_align.icon())
+            .pixel_size(14)
+            .build();
+        let align_lbl = Label::new(Some(init_align.label()));
+        let align_inner = Box::new(Orientation::Horizontal, 6);
+        align_inner.append(&align_icon);
+        align_inner.append(&align_lbl);
+        let align_btn = Button::builder()
+            .child(&align_inner)
+            .can_focus(false)
+            .visible(false)
+            .tooltip_text("Ganti perataan teks lirik: Kiri / Tengah / Kanan")
+            .css_classes(["dw-tool-btn"])
+            .build();
+
+        let size_pill = Label::builder()
+            .label("")
+            .visible(false)
+            .css_classes(["dw-size-pill"])
+            .build();
         let scale_dn_btn = make_tool_btn("zoom-out-symbolic", "−", None);
         let scale_up_btn = make_tool_btn("zoom-in-symbolic", "+", None);
+        let back_btn = make_tool_btn("go-bottom-symbolic", "Belakang", None);
+        let front_btn = make_tool_btn("go-top-symbolic", "Depan", None);
+        let rot_l_btn = make_tool_btn("object-rotate-left-symbolic", "↺", None);
+        let rot_r_btn = make_tool_btn("object-rotate-right-symbolic", "↻", None);
         let del_btn = make_tool_btn("user-trash-symbolic", "Hapus", Some("danger"));
         let done_btn = make_tool_btn("object-select-symbolic", "Selesai", Some("primary"));
 
+        preset_btn.set_tooltip_text(Some("Terapkan tata letak dashboard lengkap (Jam, System Hub, Tasks, Media, Cuaca, Focus, Kalender, Jaringan, Lirik)"));
+        back_btn.set_tooltip_text(Some("Kirim ke belakang layer widget lain"));
+        front_btn.set_tooltip_text(Some("Bawa ke depan layer widget lain"));
+        rot_l_btn.set_tooltip_text(Some("Putar kiri 15°"));
+        rot_r_btn.set_tooltip_text(Some("Putar kanan 15°"));
+
         toolbar.append(&add_btn);
+        toolbar.append(&preset_btn);
         toolbar.append(&style_btn);
+        toolbar.append(&script_btn);
+        toolbar.append(&align_btn);
+        toolbar.append(&size_pill);
         toolbar.append(&scale_dn_btn);
         toolbar.append(&scale_up_btn);
+        toolbar.append(&back_btn);
+        toolbar.append(&front_btn);
+        toolbar.append(&rot_l_btn);
+        toolbar.append(&rot_r_btn);
         toolbar.append(&del_btn);
         toolbar.append(&done_btn);
         root_overlay.add_overlay(&toolbar);
 
-        // Popup menu pilih widget baru
+        // Popup menu pilih widget baru (Grid rapi 5 kolom agar tidak melebar keluar layar)
         let add_revealer = Revealer::builder()
             .transition_type(RevealerTransitionType::SlideDown)
             .transition_duration(180)
@@ -336,10 +560,11 @@ impl DesktopWidgets {
             .margin_top(100)
             .can_target(true)
             .build();
-        let add_menu = Box::builder()
-            .orientation(Orientation::Horizontal)
-            .spacing(6)
-            .css_classes(["dw-add-menu"])
+        let add_menu = Grid::builder()
+            .column_spacing(6)
+            .row_spacing(6)
+            .column_homogeneous(true)
+            .css_classes(["dw-add-menu", "dw-add-grid"])
             .build();
         add_revealer.set_child(Some(&add_menu));
         root_overlay.add_overlay(&add_revealer);
@@ -353,8 +578,18 @@ impl DesktopWidgets {
             toolbar,
             add_revealer: add_revealer.clone(),
             style_btn: style_btn.clone(),
+            script_btn: script_btn.clone(),
+            script_lbl: script_lbl.clone(),
+            align_btn: align_btn.clone(),
+            align_icon: align_icon.clone(),
+            align_lbl: align_lbl.clone(),
+            size_pill: size_pill.clone(),
             scale_dn_btn: scale_dn_btn.clone(),
             scale_up_btn: scale_up_btn.clone(),
+            back_btn: back_btn.clone(),
+            front_btn: front_btn.clone(),
+            rot_l_btn: rot_l_btn.clone(),
+            rot_r_btn: rot_r_btn.clone(),
             del_btn: del_btn.clone(),
             store,
             selected_id: Rc::new(Cell::new(None)),
@@ -376,15 +611,15 @@ impl DesktopWidgets {
             window.connect_default_width_notify(move |_| d2.update_input_region());
         }
 
-        // Isi tombol daftar widget di menu "+ Tambah"
-        for kind in WidgetKind::ALL {
+        // Isi tombol daftar widget di menu "+ Tambah" (Grid 5 kolom x 3 baris)
+        for (idx, kind) in WidgetKind::ALL.iter().copied().enumerate() {
             let btn = make_tool_btn(kind.icon(), kind.label(), None);
             let d = dw.clone();
             btn.connect_clicked(move |_| {
                 d.add_widget(kind);
                 d.add_revealer.set_reveal_child(false);
             });
-            add_menu.append(&btn);
+            add_menu.attach(&btn, (idx % 5) as i32, (idx / 5) as i32, 1, 1);
         }
 
         // Toolbar handlers (terpisah dari `fixed`, sehingga klik toolbar tidak pernah membatalkan pilihan!)
@@ -396,7 +631,38 @@ impl DesktopWidgets {
         }
         {
             let d = dw.clone();
+            preset_btn.connect_clicked(move |_| {
+                d.add_revealer.set_reveal_child(false);
+                d.apply_dashboard_preset();
+            });
+        }
+        {
+            let d = dw.clone();
             style_btn.connect_clicked(move |_| d.cycle_selected_style());
+        }
+        {
+            let d = dw.clone();
+            script_btn.connect_clicked(move |_| d.cycle_lyrics_script());
+        }
+        {
+            let d = dw.clone();
+            align_btn.connect_clicked(move |_| d.cycle_lyrics_align());
+        }
+        {
+            let d = dw.clone();
+            back_btn.connect_clicked(move |_| d.move_selected_layer(false));
+        }
+        {
+            let d = dw.clone();
+            front_btn.connect_clicked(move |_| d.move_selected_layer(true));
+        }
+        {
+            let d = dw.clone();
+            rot_l_btn.connect_clicked(move |_| d.nudge_selected_rotation(-15.0));
+        }
+        {
+            let d = dw.clone();
+            rot_r_btn.connect_clicked(move |_| d.nudge_selected_rotation(15.0));
         }
         {
             let d = dw.clone();
@@ -415,25 +681,30 @@ impl DesktopWidgets {
             done_btn.connect_clicked(move |_| d.set_edit_mode(false));
         }
 
-        // Drag & pilih widget **DI `fixed` (koordinat statis layar)** — 100% BEBAS FLICKER!
+        // Drag, pilih, & resize widget **DI `fixed` (Capture phase, koordinat statis layar)** —
+        // tombol interaktif di dalam widget tidak pernah mencuri event saat mode Redactor!
         {
-            let drag = GestureDrag::builder().button(1).build();
-            let active_drag: Rc<Cell<Option<(u64, f64, f64)>>> = Rc::new(Cell::new(None));
+            let drag = GestureDrag::builder()
+                .button(1)
+                .propagation_phase(gtk::PropagationPhase::Capture)
+                .build();
+            let active_drag: Rc<Cell<Option<(u64, DragMode)>>> = Rc::new(Cell::new(None));
             let did_move = Rc::new(Cell::new(false));
             {
                 let d = dw.clone();
                 let ad = active_drag.clone();
                 let dm = did_move.clone();
-                drag.connect_drag_begin(move |_, x, y| {
+                drag.connect_drag_begin(move |gesture, x, y| {
                     if !d.editing.get() {
                         ad.set(None);
                         return;
                     }
+                    gesture.set_state(gtk::EventSequenceState::Claimed);
                     d.add_revealer.set_reveal_child(false);
                     dm.set(false);
-                    if let Some((wid, sx, sy)) = d.hit_test_widget(x, y) {
+                    if let Some((wid, mode)) = d.hit_test_drag_mode(x, y) {
                         d.select(Some(wid));
-                        ad.set(Some((wid, sx, sy)));
+                        ad.set(Some((wid, mode)));
                     } else {
                         d.select(None);
                         ad.set(None);
@@ -445,24 +716,123 @@ impl DesktopWidgets {
                 let ad = active_drag.clone();
                 let dm = did_move.clone();
                 drag.connect_drag_update(move |_, ox, oy| {
-                    let Some((wid, sx, sy)) = ad.get() else {
+                    let Some((wid, mode)) = ad.get() else {
                         return;
                     };
                     if ox.abs() > 2.0 || oy.abs() > 2.0 {
                         dm.set(true);
                     }
-                    let max_x = (d.fixed.width() as f64 - 80.0).max(0.0);
-                    let max_y = (d.fixed.height() as f64 - 48.0).max(0.0);
-                    // Snap rapi ke grid 12px dalam koordinat statis layar
-                    let nx = (((sx + ox) / 12.0).round() * 12.0).clamp(0.0, max_x);
-                    let ny = (((sy + oy) / 12.0).round() * 12.0).clamp(0.0, max_y);
+                    match mode {
+                        DragMode::Move { sx, sy } => {
+                            let max_x = (d.fixed.width() as f64 - 80.0).max(0.0);
+                            let max_y = (d.fixed.height() as f64 - 44.0).max(0.0);
+                            // Snap rapi ke grid 8px dalam koordinat statis layar
+                            let nx = (((sx + ox) / 8.0).round() * 8.0).clamp(0.0, max_x);
+                            let ny = (((sy + oy) / 8.0).round() * 8.0).clamp(0.0, max_y);
 
-                    if let Some((_, wrap)) = d.widgets_map.borrow().iter().find(|(id, _)| *id == wid) {
-                        d.fixed.move_(wrap, nx, ny);
-                    }
-                    if let Some(it) = d.store.borrow_mut().items.iter_mut().find(|i| i.id == wid) {
-                        it.x = nx;
-                        it.y = ny;
+                            if let Some(entry) =
+                                d.widgets_map.borrow().iter().find(|e| e.id == wid)
+                            {
+                                d.fixed.move_(&entry.wrapper, nx, ny);
+                            }
+                            if let Some(it) =
+                                d.store.borrow_mut().items.iter_mut().find(|i| i.id == wid)
+                            {
+                                it.x = nx;
+                                it.y = ny;
+                            }
+                        }
+                        DragMode::Resize {
+                            sx,
+                            sy,
+                            sw,
+                            sh,
+                            rot_rad,
+                            top,
+                            bottom,
+                            left,
+                            right,
+                        } => {
+                            let min_w = 110.0;
+                            let min_h = 44.0;
+                            let max_screen_w = (d.fixed.width() as f64).max(320.0);
+                            let max_screen_h = (d.fixed.height() as f64).max(240.0);
+
+                            // Proyeksikan delta pointer ke sumbu lokal widget (agar resize natural saat diputar)
+                            let cos_r = (-rot_rad).cos();
+                            let sin_r = (-rot_rad).sin();
+                            let lox = ox * cos_r - oy * sin_r;
+                            let loy = ox * sin_r + oy * cos_r;
+
+                            let mut nw = sw;
+                            let mut nh = sh;
+                            let mut d_left = 0.0;
+                            let mut d_right = 0.0;
+                            let mut d_top = 0.0;
+                            let mut d_bottom = 0.0;
+
+                            if right {
+                                nw = (sw + lox).clamp(min_w, max_screen_w);
+                                d_right = nw - sw;
+                            }
+                            if left {
+                                nw = (sw - lox).clamp(min_w, max_screen_w);
+                                d_left = -(nw - sw);
+                            }
+                            if bottom {
+                                nh = (sh + loy).clamp(min_h, max_screen_h);
+                                d_bottom = nh - sh;
+                            }
+                            if top {
+                                nh = (sh - loy).clamp(min_h, max_screen_h);
+                                d_top = -(nh - sh);
+                            }
+
+                            // Pertahankan sisi berlawanan tetap terkunci di koordinat layar
+                            let local_shift_x = (d_left + d_right) * 0.5;
+                            let local_shift_y = (d_top + d_bottom) * 0.5;
+                            let cos_f = rot_rad.cos();
+                            let sin_f = rot_rad.sin();
+                            let world_shift_x = local_shift_x * cos_f - local_shift_y * sin_f;
+                            let world_shift_y = local_shift_x * sin_f + local_shift_y * cos_f;
+
+                            let old_cx = sx + sw * 0.5;
+                            let old_cy = sy + sh * 0.5;
+                            let new_cx = old_cx + world_shift_x;
+                            let new_cy = old_cy + world_shift_y;
+                            let nx = (new_cx - nw * 0.5).clamp(0.0, (max_screen_w - min_w).max(0.0));
+                            let ny = (new_cy - nh * 0.5).clamp(0.0, (max_screen_h - min_h).max(0.0));
+
+                            let iw = nw.round() as i32;
+                            let ih = nh.round() as i32;
+                            let mut height_changed = false;
+                            if let Some(entry) =
+                                d.widgets_map.borrow().iter().find(|e| e.id == wid)
+                            {
+                                // Aktifkan ScrolledWindow(External) dengan ukuran eksplisit `iw x ih`
+                                // agar widget bebas diperkecil maupun diperbesar tanpa batas natural GTK4!
+                                entry.ensure_clip_scroll(d.editing.get());
+                                entry.inner.set_size_request(-1, -1);
+                                apply_scale_class(&entry.scale_wrap, 1.0);
+                                entry.wrapper.set_size_request(iw, ih);
+                                height_changed = entry.explicit_h.replace(Some(ih)) != Some(ih);
+                                d.fixed.move_(&entry.wrapper, nx, ny);
+                            }
+                            if let Some(it) =
+                                d.store.borrow_mut().items.iter_mut().find(|i| i.id == wid)
+                            {
+                                it.x = nx;
+                                it.y = ny;
+                                it.scale = 1.0;
+                                it.width = Some(iw);
+                                it.height = Some(ih);
+                            }
+                            d.size_pill.set_label(&format!("{iw}×{ih}"));
+                            d.size_pill.set_visible(true);
+                            if height_changed {
+                                d.update_all_live();
+                            }
+                        }
                     }
                 });
             }
@@ -477,24 +847,38 @@ impl DesktopWidgets {
                 });
             }
             fixed.add_controller(drag);
-        }
 
-        // Klik sederhana di ruang kosong `fixed` menutup menu "+ Tambah" & deselect
-        {
-            let d = dw.clone();
-            let click = GestureClick::builder().button(1).build();
-            click.connect_pressed(move |_, _, x, y| {
-                if !d.editing.get() {
+            // Ubah kursor otomatis saat hover tepi widget (resize) atau tengah widget (geser)
+            let motion_ctrl = gtk::EventControllerMotion::new();
+            motion_ctrl.set_propagation_phase(gtk::PropagationPhase::Capture);
+            let d_cur = dw.clone();
+            motion_ctrl.connect_motion(move |_, x, y| {
+                if !d_cur.editing.get() {
+                    d_cur.fixed.set_cursor_from_name(None);
                     return;
                 }
-                d.add_revealer.set_reveal_child(false);
-                if let Some((wid, _, _)) = d.hit_test_widget(x, y) {
-                    d.select(Some(wid));
-                } else {
-                    d.select(None);
-                }
+                let cursor = match d_cur.hit_test_drag_mode(x, y) {
+                    Some((_, DragMode::Move { .. })) => Some("grab"),
+                    Some((
+                        _,
+                        DragMode::Resize {
+                            top,
+                            bottom,
+                            left,
+                            right,
+                            ..
+                        },
+                    )) => Some(match (top, bottom, left, right) {
+                        (true, _, true, _) | (_, true, _, true) => "nwse-resize",
+                        (true, _, _, true) | (_, true, true, _) => "nesw-resize",
+                        (true, _, _, _) | (_, true, _, _) => "ns-resize",
+                        _ => "ew-resize",
+                    }),
+                    None => None,
+                };
+                d_cur.fixed.set_cursor_from_name(cursor);
             });
-            fixed.add_controller(click);
+            fixed.add_controller(motion_ctrl);
         }
 
         // Esc untuk simpan & keluar dari Redactor mode
@@ -541,8 +925,9 @@ impl DesktopWidgets {
     }
 
     /// Update input region Wayland:
-    /// - Mode normal (`!editing`): kosong (0x0) sehingga seluruh klik kanan/kiri langsung menembus ke desktop!
     /// - Mode Redactor (`editing`): penuh seluruh layar agar semua widget & toolbar bisa diklik/digeser.
+    /// - Mode normal (`!editing`): hanya gabungan bounding-box widget interaktif (`Tasks`, `Focus`, `Media`, `Notes`)
+    ///   sehingga tombol Play/Pause & checklist bekerja langsung di desktop sementara seluruh area kosong tetap 100% click-through!
     fn update_input_region(&self) {
         let Some(native) = self.window.native() else {
             return;
@@ -557,21 +942,95 @@ impl DesktopWidgets {
             let full = cairo::Region::create_rectangle(&rect);
             surface.set_input_region(&full);
         } else {
-            let empty = cairo::Region::create();
-            surface.set_input_region(&empty);
+            let region = cairo::Region::create();
+            let store = self.store.borrow();
+            let mut has_interactive = false;
+            for entry in self.widgets_map.borrow().iter() {
+                let Some(it) = store.items.iter().find(|i| i.id == entry.id) else {
+                    continue;
+                };
+                if !it.kind.is_interactive() {
+                    continue;
+                }
+                if let Some(b) = entry.wrapper.compute_bounds(&self.window) {
+                    let rw = b.width().ceil() as i32;
+                    let rh = b.height().ceil() as i32;
+                    if rw > 4 && rh > 4 {
+                        let rect = cairo::RectangleInt::new(
+                            b.x().floor().max(0.0) as i32,
+                            b.y().floor().max(0.0) as i32,
+                            rw,
+                            rh,
+                        );
+                        let _ = region.union_rectangle(&rect);
+                        has_interactive = true;
+                    }
+                }
+            }
+            surface.set_input_region(&region);
+            self.window.set_keyboard_mode(if has_interactive {
+                KeyboardMode::OnDemand
+            } else {
+                KeyboardMode::None
+            });
         }
     }
 
-    fn hit_test_widget(&self, x: f64, y: f64) -> Option<(u64, f64, f64)> {
-        let pt = gtk::graphene::Point::new(x as f32, y as f32);
-        // Cek dari widget teratas (paling akhir di list = z-order paling depan)
-        for (wid, wrap) in self.widgets_map.borrow().iter().rev() {
-            if let Some(bounds) = wrap.compute_bounds(&self.fixed) {
-                if bounds.contains_point(&pt) {
-                    if let Some(it) = self.store.borrow().items.iter().find(|i| i.id == *wid) {
-                        return Some((*wid, it.x, it.y));
+    fn hit_test_drag_mode(&self, x: f64, y: f64) -> Option<(u64, DragMode)> {
+        const EDGE_PX: f64 = 16.0;
+        let store = self.store.borrow();
+        for entry in self.widgets_map.borrow().iter().rev() {
+            let Some(it) = store.items.iter().find(|i| i.id == entry.id) else {
+                continue;
+            };
+            // Selalu gunakan ukuran render aktual `wrapper` agar tepi resize 100% cocok dengan kotak visual!
+            let live_w = entry.wrapper.width() as f64;
+            let live_h = entry.wrapper.height() as f64;
+            let sw = if live_w > 20.0 {
+                live_w
+            } else {
+                it.width.map(|v| v as f64).unwrap_or(160.0)
+            };
+            let sh = if live_h > 20.0 {
+                live_h
+            } else {
+                it.height.map(|v| v as f64).unwrap_or(64.0)
+            };
+            let rot_rad = it.rotation_deg.to_radians();
+            let cx = it.x + sw * 0.5;
+            let cy = it.y + sh * 0.5;
+
+            // Putar balik posisi pointer ke ruang lokal widget sebelum dirotasi
+            let dx = x - cx;
+            let dy = y - cy;
+            let cos_r = (-rot_rad).cos();
+            let sin_r = (-rot_rad).sin();
+            let lx = dx * cos_r - dy * sin_r + sw * 0.5;
+            let ly = dx * sin_r + dy * cos_r + sh * 0.5;
+
+            if lx >= -8.0 && lx <= sw + 8.0 && ly >= -8.0 && ly <= sh + 8.0 {
+                let edge_x = EDGE_PX.min(sw * 0.28);
+                let edge_y = EDGE_PX.min(sh * 0.30);
+                let left = lx <= edge_x;
+                let right = lx >= sw - edge_x;
+                let top = ly <= edge_y;
+                let bottom = ly >= sh - edge_y;
+                let mode = if top || bottom || left || right {
+                    DragMode::Resize {
+                        sx: it.x,
+                        sy: it.y,
+                        sw,
+                        sh,
+                        rot_rad,
+                        top,
+                        bottom,
+                        left,
+                        right,
                     }
-                }
+                } else {
+                    DragMode::Move { sx: it.x, sy: it.y }
+                };
+                return Some((entry.id, mode));
             }
         }
         None
@@ -588,6 +1047,9 @@ impl DesktopWidgets {
         motion::set_class(&self.root_overlay, "editing", edit);
         self.toolbar.set_visible(edit);
         self.add_revealer.set_reveal_child(false);
+        for entry in self.widgets_map.borrow().iter() {
+            entry.set_content_targetable(!edit);
+        }
 
         if edit {
             self.window.set_layer(Layer::Overlay);
@@ -595,6 +1057,7 @@ impl DesktopWidgets {
             self.window.set_visible(true);
             self.window.present();
             self.update_input_region();
+            self.update_all_live();
             let this = self.clone();
             glib::idle_add_local_once(move || this.update_input_region());
         } else {
@@ -604,6 +1067,7 @@ impl DesktopWidgets {
             self.window.set_layer(Layer::Bottom);
             self.window.set_keyboard_mode(KeyboardMode::None);
             self.update_input_region();
+            self.update_all_live();
             self.sync_visibility();
         }
     }
@@ -633,6 +1097,20 @@ impl DesktopWidgets {
         self.sync_visibility();
     }
 
+    pub fn apply_dashboard_preset(&self) {
+        let w = (self.window.width() as f64).max(1536.0);
+        let h = (self.window.height() as f64).max(960.0);
+        {
+            let mut st = self.store.borrow_mut();
+            st.items = dashboard_preset_widgets(w, h);
+            st.enabled = true;
+            save_store(&st);
+        }
+        self.selected_id.set(None);
+        self.rebuild();
+        self.sync_visibility();
+    }
+
     pub fn refresh_theme_and_avatar(&self) {
         self.rebuild();
     }
@@ -645,12 +1123,47 @@ impl DesktopWidgets {
     fn select(&self, id: Option<u64>) {
         self.selected_id.set(id);
         let has_sel = id.is_some();
+        let is_lyrics = id.is_some_and(|sel_id| {
+            self.store
+                .borrow()
+                .items
+                .iter()
+                .any(|i| i.id == sel_id && i.kind == WidgetKind::Lyrics)
+        });
         self.style_btn.set_sensitive(has_sel);
+        self.script_btn.set_visible(is_lyrics);
+        self.align_btn.set_visible(is_lyrics);
+        if is_lyrics {
+            let s = self.settings.borrow();
+            self.script_lbl.set_label(s.lyrics_script.short_label());
+            self.align_icon.set_icon_name(Some(s.lyrics_align.icon()));
+            self.align_lbl.set_label(s.lyrics_align.label());
+        }
+        if let Some(sel_id) = id {
+            if let Some(entry) = self.widgets_map.borrow().iter().find(|e| e.id == sel_id) {
+                let w = entry.wrapper.width();
+                let h = entry.wrapper.height();
+                if w > 0 && h > 0 {
+                    self.size_pill.set_label(&format!("{w}×{h}"));
+                    self.size_pill.set_visible(true);
+                } else {
+                    self.size_pill.set_visible(false);
+                }
+            } else {
+                self.size_pill.set_visible(false);
+            }
+        } else {
+            self.size_pill.set_visible(false);
+        }
         self.scale_dn_btn.set_sensitive(has_sel);
         self.scale_up_btn.set_sensitive(has_sel);
+        self.back_btn.set_sensitive(has_sel);
+        self.front_btn.set_sensitive(has_sel);
+        self.rot_l_btn.set_sensitive(has_sel);
+        self.rot_r_btn.set_sensitive(has_sel);
         self.del_btn.set_sensitive(has_sel);
-        for (wid, container) in self.widgets_map.borrow().iter() {
-            motion::set_class(container, "selected", Some(*wid) == id);
+        for entry in self.widgets_map.borrow().iter() {
+            motion::set_class(&entry.wrapper, "selected", Some(entry.id) == id);
         }
     }
 
@@ -674,6 +1187,17 @@ impl DesktopWidgets {
                 y: 168.0 + offset,
                 scale: 1.0,
                 style: 0,
+                width: if kind == WidgetKind::Lyrics {
+                    Some(360)
+                } else {
+                    None
+                },
+                height: if kind == WidgetKind::Lyrics {
+                    Some(136)
+                } else {
+                    None
+                },
+                rotation_deg: 0.0,
                 text: if kind == WidgetKind::Notes {
                     Some("Tulis catatan singkat di sini...".to_string())
                 } else {
@@ -695,6 +1219,8 @@ impl DesktopWidgets {
             if let Some(item) = st.items.iter_mut().find(|i| i.id == id) {
                 let max = match item.kind {
                     WidgetKind::Clock => 4,
+                    WidgetKind::Calendar => 3,
+                    WidgetKind::Visualizer => crate::widgets::visualizer::VISUALIZER_STYLE_COUNT,
                     _ => 2,
                 };
                 item.style = (item.style + 1) % max;
@@ -705,24 +1231,124 @@ impl DesktopWidgets {
         self.select(Some(id));
     }
 
+    fn cycle_lyrics_script(&self) {
+        let next = {
+            let mut s = self.settings.borrow_mut();
+            s.lyrics_script = s.lyrics_script.next();
+            s.save();
+            s.lyrics_script
+        };
+        self.script_lbl.set_label(next.short_label());
+        self.update_all_live();
+    }
+
+    fn cycle_lyrics_align(&self) {
+        let next = {
+            let mut s = self.settings.borrow_mut();
+            s.lyrics_align = s.lyrics_align.next();
+            s.save();
+            s.lyrics_align
+        };
+        self.align_icon.set_icon_name(Some(next.icon()));
+        self.align_lbl.set_label(next.label());
+        self.update_all_live();
+    }
+
     fn nudge_selected_scale(&self, step_delta: isize) {
         let Some(id) = self.selected_id.get() else {
             return;
         };
-        let new_scale = {
+        let (new_scale, resized) = {
             let mut st = self.store.borrow_mut();
             let Some(item) = st.items.iter_mut().find(|i| i.id == id) else {
                 return;
             };
-            let idx = (scale_step_index(item.scale) as isize + step_delta)
-                .clamp(0, (SCALE_STEPS.len() - 1) as isize) as usize;
-            item.scale = SCALE_STEPS[idx];
-            let s = item.scale;
-            save_store(&st);
-            s
+            if let (Some(w), Some(h)) = (item.width, item.height) {
+                let factor = if step_delta > 0 { 1.12 } else { 0.89 };
+                let nw = ((w as f64 * factor).round() as i32).clamp(110, 1400);
+                let nh = ((h as f64 * factor).round() as i32).clamp(44, 860);
+                item.width = Some(nw);
+                item.height = Some(nh);
+                item.scale = 1.0;
+                save_store(&st);
+                (1.0, Some((nw, nh)))
+            } else {
+                let idx = (scale_step_index(item.scale) as isize + step_delta)
+                    .clamp(0, (SCALE_STEPS.len() - 1) as isize) as usize;
+                item.scale = SCALE_STEPS[idx];
+                let s = item.scale;
+                save_store(&st);
+                (s, None)
+            }
         };
-        if let Some((_, wrap)) = self.widgets_map.borrow().iter().find(|(wid, _)| *wid == id) {
-            apply_scale_class(wrap, new_scale);
+        if let Some(entry) = self.widgets_map.borrow().iter().find(|e| e.id == id) {
+            if let Some((nw, nh)) = resized {
+                entry.ensure_clip_scroll(self.editing.get());
+                entry.inner.set_size_request(-1, -1);
+                apply_scale_class(&entry.scale_wrap, 1.0);
+                entry.wrapper.set_size_request(nw, nh);
+                entry.explicit_h.set(Some(nh));
+                self.size_pill.set_label(&format!("{nw}×{nh}"));
+                self.size_pill.set_visible(true);
+            } else {
+                apply_scale_class(&entry.scale_wrap, new_scale);
+            }
+        }
+        if resized.is_some() {
+            self.update_all_live();
+        }
+    }
+
+    /// Geser posisi z-order widget terpilih: `forward = true` ke depan (paling atas), `false` ke belakang.
+    fn move_selected_layer(&self, forward: bool) {
+        let Some(id) = self.selected_id.get() else {
+            return;
+        };
+        let moved = {
+            let mut st = self.store.borrow_mut();
+            if let Some(pos) = st.items.iter().position(|i| i.id == id) {
+                let len = st.items.len();
+                if forward && pos + 1 < len {
+                    let item = st.items.remove(pos);
+                    st.items.push(item);
+                    save_store(&st);
+                    true
+                } else if !forward && pos > 0 {
+                    let item = st.items.remove(pos);
+                    st.items.insert(0, item);
+                    save_store(&st);
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        };
+        if moved {
+            self.rebuild();
+            self.select(Some(id));
+        }
+    }
+
+    /// Putar widget terpilih dalam kelipatan `15°` (wrap `0..360°`).
+    fn nudge_selected_rotation(&self, delta_deg: f64) {
+        let Some(id) = self.selected_id.get() else {
+            return;
+        };
+        let new_rot = {
+            let mut st = self.store.borrow_mut();
+            let Some(item) = st.items.iter_mut().find(|i| i.id == id) else {
+                return;
+            };
+            let snapped = ((item.rotation_deg + delta_deg) / 15.0).round() * 15.0;
+            item.rotation_deg = snapped.rem_euclid(360.0);
+            let r = item.rotation_deg;
+            save_store(&st);
+            r
+        };
+        if let Some(entry) = self.widgets_map.borrow().iter().find(|e| e.id == id) {
+            apply_rotation_class(&entry.wrapper, new_rot);
         }
     }
 
@@ -749,29 +1375,60 @@ impl DesktopWidgets {
 
         let items = self.store.borrow().items.clone();
         for inst in items {
-            let (wrapper, binding) = self.build_widget_instance(&inst);
-            apply_scale_class(&wrapper, inst.scale);
-            self.fixed.put(&wrapper, inst.x, inst.y);
-            self.widgets_map.borrow_mut().push((inst.id, wrapper));
+            let (entry, binding) = self.build_widget_instance(&inst);
+            self.fixed.put(&entry.wrapper, inst.x, inst.y);
+            self.widgets_map.borrow_mut().push(entry);
             if let Some(b) = binding {
                 self.bindings.borrow_mut().push(b);
             }
         }
         self.select(self.selected_id.get());
         self.update_all_live();
+        let this = self.clone();
+        glib::idle_add_local_once(move || this.update_input_region());
     }
 
-    fn build_widget_instance(&self, inst: &WidgetInstance) -> (Box, Option<LiveBinding>) {
+    fn build_widget_instance(&self, inst: &WidgetInstance) -> (WidgetEntry, Option<LiveBinding>) {
         let wrapper = Box::builder()
             .orientation(Orientation::Vertical)
             .css_classes(["dw-item"])
             .build();
+        let explicit_h = Rc::new(Cell::new(inst.height));
 
         let (inner, binding) = match inst.kind {
             WidgetKind::Clock => build_clock_face(inst.style),
             WidgetKind::Battery => build_battery_face(inst.style),
-            WidgetKind::Usage => build_usage_face(inst.style),
-            WidgetKind::Calendar => build_calendar_face(inst.style),
+            WidgetKind::Usage => extra::build_system_hub_face(inst.style),
+            WidgetKind::Tasks => (
+                extra::build_tasks_face(
+                    inst.id,
+                    inst.text.clone(),
+                    inst.style,
+                    self.store.clone(),
+                    self.dirty_notes.clone(),
+                ),
+                None,
+            ),
+            WidgetKind::Media => extra::build_media_face(inst.style),
+            WidgetKind::Focus => extra::build_focus_face(inst.style),
+            WidgetKind::Calendar => match inst.style {
+                0 => extra::build_calendar_week_face(
+                    inst.id,
+                    inst.text.clone(),
+                    self.store.clone(),
+                    self.dirty_notes.clone(),
+                ),
+                1 => build_calendar_face(0),
+                _ => build_calendar_face(1),
+            },
+            WidgetKind::Network => extra::build_network_face(inst.style),
+            WidgetKind::Weather => extra::build_weather_face(inst.style),
+            WidgetKind::Lyrics => extra::build_lyrics_face(
+                inst.style,
+                self.settings.clone(),
+                self.editing.clone(),
+                explicit_h.clone(),
+            ),
             WidgetKind::User => (build_user_face(&self.settings.borrow(), inst.style), None),
             WidgetKind::Notes => (
                 build_notes_face(
@@ -784,9 +1441,74 @@ impl DesktopWidgets {
             ),
             WidgetKind::Uptime => build_uptime_face(inst.style),
             WidgetKind::Cloud => build_cloud_face(),
+            WidgetKind::Visualizer => (
+                crate::widgets::visualizer::build_visualizer_face(
+                    inst.style,
+                    inst.width,
+                    inst.height,
+                ),
+                None,
+            ),
         };
-        wrapper.append(&inner);
-        (wrapper, binding)
+        inner.set_hexpand(true);
+        inner.set_vexpand(true);
+        inner.set_halign(Align::Fill);
+        inner.set_valign(Align::Fill);
+
+        let has_custom_size = inst.width.is_some() || inst.height.is_some();
+        if has_custom_size {
+            let w = inst.width.unwrap_or(280).max(110);
+            let h = inst.height.unwrap_or(96).max(44);
+            inner.set_size_request(-1, -1);
+            wrapper.set_size_request(w, h);
+        }
+
+        // Rotasi dipasang di wrapper luar (.dw-item) agar area/outline seleksi ikut berputar presisi.
+        apply_rotation_class(&wrapper, inst.rotation_deg);
+        let scale_wrap = Box::builder()
+            .orientation(Orientation::Vertical)
+            .hexpand(true)
+            .vexpand(true)
+            .halign(Align::Fill)
+            .valign(Align::Fill)
+            .can_target(!self.editing.get())
+            .css_classes(["dw-scale-wrap"])
+            .build();
+        apply_scale_class(&scale_wrap, if has_custom_size { 1.0 } else { inst.scale });
+        scale_wrap.append(&inner);
+
+        // Hanya bungkus dengan ScrolledWindow(External) jika punya ukuran kustom eksplisit;
+        // jika tidak, pasang `scale_wrap` langsung agar tidak kolaps ke 0x0 di dalam `gtk::Fixed`!
+        let clip_scroll = if has_custom_size {
+            let sc = ScrolledWindow::builder()
+                .hscrollbar_policy(PolicyType::External)
+                .vscrollbar_policy(PolicyType::External)
+                .propagate_natural_width(false)
+                .propagate_natural_height(false)
+                .kinetic_scrolling(false)
+                .overflow(Overflow::Hidden)
+                .hexpand(true)
+                .vexpand(true)
+                .can_target(!self.editing.get())
+                .child(&scale_wrap)
+                .css_classes(["dw-clip-scroll"])
+                .build();
+            wrapper.append(&sc);
+            RefCell::new(Some(sc))
+        } else {
+            wrapper.append(&scale_wrap);
+            RefCell::new(None)
+        };
+
+        let entry = WidgetEntry {
+            id: inst.id,
+            wrapper,
+            clip_scroll,
+            scale_wrap,
+            inner,
+            explicit_h,
+        };
+        (entry, binding)
     }
 
     fn start_timer(&self) {
@@ -1114,67 +1836,6 @@ fn build_battery_face(style: u8) -> (Box, Option<LiveBinding>) {
     (card, Some(binding))
 }
 
-fn build_usage_face(style: u8) -> (Box, Option<LiveBinding>) {
-    if style == 1 {
-        let row = Box::builder()
-            .orientation(Orientation::Horizontal)
-            .spacing(12)
-            .css_classes(["dw-card"])
-            .build();
-        let val = Label::builder()
-            .label("CPU --%  •  RAM --%")
-            .css_classes(["dw-sub"])
-            .build();
-        row.append(&val);
-        let binding = LiveBinding {
-            update: std::boxed::Box::new(move |m| {
-                val.set_label(&format!("CPU {}%  •  RAM {}%", m.cpu_pct, m.ram_pct));
-            }),
-        };
-        return (row, Some(binding));
-    }
-
-    let card = Box::builder()
-        .orientation(Orientation::Vertical)
-        .spacing(6)
-        .width_request(196)
-        .css_classes(["dw-card"])
-        .build();
-    card.append(
-        &Label::builder()
-            .label("SISTEM")
-            .halign(Align::Start)
-            .css_classes(["dw-title"])
-            .build(),
-    );
-    let cpu_lbl = Label::builder()
-        .label("CPU --%")
-        .halign(Align::Start)
-        .css_classes(["dw-sub"])
-        .build();
-    let cpu_bar = ProgressBar::builder().css_classes(["dw-bar"]).build();
-    let ram_lbl = Label::builder()
-        .label("RAM --%")
-        .halign(Align::Start)
-        .css_classes(["dw-sub"])
-        .build();
-    let ram_bar = ProgressBar::builder().css_classes(["dw-bar"]).build();
-    card.append(&cpu_lbl);
-    card.append(&cpu_bar);
-    card.append(&ram_lbl);
-    card.append(&ram_bar);
-
-    let binding = LiveBinding {
-        update: std::boxed::Box::new(move |m| {
-            cpu_lbl.set_label(&format!("CPU {}%", m.cpu_pct));
-            cpu_bar.set_fraction((m.cpu_pct as f64 / 100.0).clamp(0.0, 1.0));
-            ram_lbl.set_label(&format!("RAM {}%", m.ram_pct));
-            ram_bar.set_fraction((m.ram_pct as f64 / 100.0).clamp(0.0, 1.0));
-        }),
-    };
-    (card, Some(binding))
-}
-
 fn build_calendar_face(style: u8) -> (Box, Option<LiveBinding>) {
     if style == 1 {
         let row = Box::builder()
@@ -1454,7 +2115,7 @@ fn read_live_metrics(cpu_prev: &mut CpuPrev, is_24h: bool) -> LiveMetrics {
         .as_ref()
         .map(|d| (d.hour() as f64, d.minute() as f64, d.second() as f64))
         .unwrap_or_default();
-    let (time_hm, time_h, time_m, date_full, day_num, month_name, weekday_name) = match dt {
+    let (time_hm, time_h, time_m, date_full, day_num, month_name, weekday_name, month_year, week_num, day_of_year) = match dt {
         Some(d) => (
             d.format(if is_24h { "%H:%M" } else { "%I:%M %p" })
                 .map(|s| s.to_string())
@@ -1477,12 +2138,20 @@ fn read_live_metrics(cpu_prev: &mut CpuPrev, is_24h: bool) -> LiveMetrics {
             d.format("%A")
                 .map(|s| s.to_string())
                 .unwrap_or_default(),
+            d.format("%B %Y")
+                .map(|s| s.to_string())
+                .unwrap_or_default(),
+            d.week_of_year(),
+            d.day_of_year(),
         ),
         None => Default::default(),
     };
 
     let cpu_pct = read_cpu_pct(cpu_prev);
-    let ram_pct = read_ram_pct();
+    let (ram_pct, ram_used_gb) = read_ram_usage();
+    let disk_pct = read_disk_pct();
+    let cpu_temp_c = read_cpu_temp();
+    let (net_rx_bps, net_tx_bps, net_online) = read_net_rate(cpu_prev);
     let bat_pct = read_bat_quick();
     let uptime = read_uptime();
 
@@ -1494,12 +2163,21 @@ fn read_live_metrics(cpu_prev: &mut CpuPrev, is_24h: bool) -> LiveMetrics {
         day_num,
         month_name,
         weekday_name,
+        month_year,
+        week_num,
+        day_of_year,
         hour_f,
         min_f,
         sec_f,
         sec_frac: sec_f / 60.0,
         cpu_pct,
         ram_pct,
+        ram_used_gb,
+        disk_pct,
+        cpu_temp_c,
+        net_rx_bps,
+        net_tx_bps,
+        net_online,
         bat_pct,
         uptime,
     }
@@ -1534,9 +2212,9 @@ fn read_cpu_pct(prev: &mut CpuPrev) -> i32 {
         .clamp(0.0, 100.0) as i32
 }
 
-fn read_ram_pct() -> i32 {
+fn read_ram_usage() -> (i32, f64) {
     let Ok(txt) = fs::read_to_string("/proc/meminfo") else {
-        return 0;
+        return (0, 0.0);
     };
     let mut total = 0u64;
     let mut avail = 0u64;
@@ -1548,11 +2226,107 @@ fn read_ram_pct() -> i32 {
         }
     }
     if total == 0 {
+        return (0, 0.0);
+    }
+    let used = total.saturating_sub(avail);
+    let pct = ((used as f64 / total as f64) * 100.0).round().clamp(0.0, 100.0) as i32;
+    let used_gb = used as f64 / 1_048_576.0;
+    (pct, used_gb)
+}
+
+fn read_disk_pct() -> i32 {
+    let file = gio::File::for_path("/");
+    let Ok(info) = file.query_filesystem_info(
+        "filesystem::size,filesystem::used",
+        gio::Cancellable::NONE,
+    ) else {
+        return 0;
+    };
+    let size = info.attribute_uint64("filesystem::size");
+    let used = info.attribute_uint64("filesystem::used");
+    if size == 0 {
         return 0;
     }
-    (((total.saturating_sub(avail)) as f64 / total as f64) * 100.0)
-        .round()
-        .clamp(0.0, 100.0) as i32
+    ((used as f64 / size as f64) * 100.0).round().clamp(0.0, 100.0) as i32
+}
+
+fn read_cpu_temp() -> Option<i32> {
+    if let Ok(rd) = fs::read_dir("/sys/class/hwmon") {
+        let mut fallback: Option<i32> = None;
+        for entry in rd.flatten() {
+            let p = entry.path();
+            let name = fs::read_to_string(p.join("name"))
+                .unwrap_or_default()
+                .trim()
+                .to_ascii_lowercase();
+            let temp = fs::read_to_string(p.join("temp1_input"))
+                .ok()
+                .and_then(|v| v.trim().parse::<f64>().ok())
+                .map(|m| (m / 1000.0).round() as i32)
+                .filter(|&c| (5..=125).contains(&c));
+            if let Some(c) = temp {
+                if name.contains("coretemp") || name.contains("k10temp") || name.contains("zenpower") || name.contains("cpu") {
+                    return Some(c);
+                }
+                if fallback.is_none() {
+                    fallback = Some(c);
+                }
+            }
+        }
+        if fallback.is_some() {
+            return fallback;
+        }
+    }
+    fs::read_to_string("/sys/class/thermal/thermal_zone0/temp")
+        .ok()
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .map(|m| (m / 1000.0).round() as i32)
+        .filter(|&c| (5..=125).contains(&c))
+}
+
+fn read_net_rate(prev: &mut CpuPrev) -> (f64, f64, bool) {
+    let mut rx_total = 0u64;
+    let mut tx_total = 0u64;
+    let mut online = false;
+    if let Ok(txt) = fs::read_to_string("/proc/net/dev") {
+        for line in txt.lines().skip(2) {
+            let Some((iface_raw, rest)) = line.split_once(':') else {
+                continue;
+            };
+            let iface = iface_raw.trim();
+            if iface == "lo" || iface.starts_with("docker") || iface.starts_with("veth") || iface.starts_with("virbr") {
+                continue;
+            }
+            if fs::read_to_string(format!("/sys/class/net/{iface}/operstate"))
+                .map(|s| s.trim() == "up")
+                .unwrap_or(false)
+            {
+                online = true;
+            }
+            let cols: Vec<u64> = rest
+                .split_whitespace()
+                .filter_map(|v| v.parse().ok())
+                .collect();
+            if cols.len() >= 9 {
+                rx_total = rx_total.saturating_add(cols[0]);
+                tx_total = tx_total.saturating_add(cols[8]);
+            }
+        }
+    }
+    let now = Instant::now();
+    let (rx_bps, tx_bps) = if let Some(prev_at) = prev.net_at {
+        let dt = now.duration_since(prev_at).as_secs_f64().max(0.2);
+        (
+            rx_total.saturating_sub(prev.net_rx) as f64 / dt,
+            tx_total.saturating_sub(prev.net_tx) as f64 / dt,
+        )
+    } else {
+        (0.0, 0.0)
+    };
+    prev.net_rx = rx_total;
+    prev.net_tx = tx_total;
+    prev.net_at = Some(now);
+    (rx_bps, tx_bps, online)
 }
 
 fn read_bat_quick() -> Option<(i32, bool)> {

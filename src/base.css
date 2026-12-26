@@ -49,6 +49,40 @@ window.csd:backdrop {
     box-shadow: none;
     border-radius: 0;
     border: none;
+    font-family: "Ubuntu", "Red Hat Display", sans-serif;
+}
+
+/* Hierarki tipografi DawnShell:
+   - Display / Heading / Hero : Red Hat Display
+   - UI Body / Kontrol        : Ubuntu
+   - Mono / Angka / Timer     : Spline Sans Mono */
+.popup-title,
+.cc-greeting,
+.cc-eyebrow,
+.cc-mon-big,
+.battery-hero-pct,
+.calendar-day-num,
+.music-title,
+.sp-hero-title,
+.sp-title,
+.boot-greet-title,
+.launcher-app-name,
+.lock-time,
+.dw-clock-time,
+.dw-clock-hh,
+.dw-clock-mm {
+    font-family: "Red Hat Display", "Ubuntu", sans-serif;
+}
+
+.clock-time,
+.clock-date,
+.cc-mon-val,
+.cc-mon-pill,
+.cc-mon-stat-v,
+.osd-value,
+.osd-v-value,
+.music-time {
+    font-family: "Spline Sans Mono", monospace;
 }
 
 button,

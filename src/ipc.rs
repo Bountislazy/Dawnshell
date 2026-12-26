@@ -211,6 +211,7 @@ fn hypr_dispatch(expr: &str) {
     });
 }
 
+#[allow(dead_code)]
 fn hypr_keyword(key: &str, value: &str) {
     let (key, value) = (key.to_string(), value.to_string());
     thread::spawn(move || {
@@ -286,6 +287,20 @@ pub fn switch_workspace(id: i32, output: Option<String>) {
             obj.insert("output".to_string(), Value::String(out));
         }
     }
+    let _ = action_sender().send(req);
+}
+
+/// Pindah ke workspace berikutnya atau sebelumnya (mis. via scroll roda mouse di kapsul workspace)
+pub fn cycle_workspace(next: bool) {
+    if is_hyprland() {
+        let dir = if next { "+1" } else { "-1" };
+        hypr_dispatch(&format!("workspace e{dir}"));
+        return;
+    }
+    let req = json!({
+        "cmd": "action",
+        "action": if next { "workspace-next" } else { "workspace-previous" }
+    });
     let _ = action_sender().send(req);
 }
 

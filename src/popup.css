@@ -1,6 +1,8 @@
-/* Popup Attached to Bar: Slide murni via GTK4 Revealer + latar vector Cairo */
+/* Popup Attached & Detached: Single Morphing Host (Cairo shape + VSync frame clock) */
+.popup-host-window,
 .popup-clip,
-.popup-shape {
+.popup-shape,
+.popup-page {
     background: transparent;
     background-color: transparent;
 }
@@ -47,12 +49,12 @@
     transform: translateY(0px) scale(1.0);
     opacity: 1.0;
     transition:
-        transform 340ms cubic-bezier(0.16, 1, 0.3, 1),
-        opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
+        transform 420ms cubic-bezier(0.38, 1.21, 0.22, 1),
+        opacity 180ms cubic-bezier(0.34, 0.8, 0.34, 1);
 }
 
 .popup-header {
-    padding-bottom: 10px;
+    padding-bottom: 8px;
     margin-bottom: 2px;
     border-bottom: none;
 }
@@ -60,7 +62,7 @@
 .popup-title {
     color: var(--text);
     font-weight: 700;
-    font-size: 14px;
+    font-size: 13px;
     letter-spacing: -0.1px;
 }
 
@@ -79,8 +81,8 @@
     border: none;
     color: var(--subtext);
     padding: 0;
-    min-height: 28px;
-    min-width: 28px;
+    min-height: 26px;
+    min-width: 26px;
     border-radius: 999px;
     transition:
         background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -121,7 +123,7 @@
     box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.14),
         0 12px 36px rgba(0, 0, 0, 0.38);
-    font-family: "SF Pro Text", "Inter", "Cantarell", sans-serif;
+    font-family: "Ubuntu", "Red Hat Display", sans-serif;
 }
 .popup-container.detached.macos label { color: rgba(255, 255, 255, 0.92); }
 .popup-container.detached.macos .popup-title { color: #ffffff; font-size: 13px; }
@@ -134,7 +136,21 @@
 .popup-container.detached.from-bottom { transform: translateY(18px) scale(0.93); }
 .popup-container.detached.from-top.open,
 .popup-container.detached.from-bottom.open {
-    transition: transform 460ms cubic-bezier(0.34, 1.45, 0.64, 1), opacity 220ms ease;
+    transition: transform 420ms cubic-bezier(0.38, 1.21, 0.22, 1), opacity 180ms cubic-bezier(0.34, 0.8, 0.34, 1);
+}
+
+/* Latar, bayangan, & posisi kartu morph digambar utuh oleh Cairo + VSync frame clock */
+.popup-container.popup-morph-card.detached,
+.popup-container.popup-morph-card.detached.macos,
+.popup-container.popup-morph-card.detached.from-top,
+.popup-container.popup-morph-card.detached.from-bottom {
+    background-color: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    opacity: 1.0;
+    transform: none;
+    transition: none;
 }
 .popup-icon-btn { transition: background-color 220ms ease, color 220ms ease, transform 280ms cubic-bezier(0.34,1.56,0.64,1); }
 .popup-icon-btn:hover { transform: translateY(-2px) scale(1.12); }
@@ -150,3 +166,12 @@
 }
 .profile-key { color: var(--muted); font-size: 11.5px; font-weight: 700; }
 .profile-val { color: var(--text); font-size: 11.5px; font-weight: 600; }
+
+/* Kartu profil: grid modern 2 kolom */
+.profile-cell {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+.profile-cell .profile-key { font-size: 9px; letter-spacing: 1.2px; }
+.profile-cell .profile-val { font-size: 12px; font-weight: 600; }

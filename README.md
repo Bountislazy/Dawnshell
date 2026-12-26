@@ -1,8 +1,8 @@
-# DawnShell
+# DawnShell `v0.2.0`
 
 **English** | [Bahasa Indonesia](README.id.md)
 
-Wayland desktop shell built in Rust with GTK4, gtk4-layer-shell, and Cairo for **Umbriel**.
+Wayland desktop shell built in Rust with GTK4, `gtk4-layer-shell`, and Cairo for **Umbriel**.
 
 ## Screenshots
 
@@ -14,23 +14,18 @@ Wayland desktop shell built in Rust with GTK4, gtk4-layer-shell, and Cairo for *
 
 ## Features
 
-- Status bar (frame and transparent `macOS` mode with uniform white widgets, top/bottom) with fluid spring hover/press animations
-- 3D Orbital popups for Audio, Network, Calendar, and Battery (toggleable with classic view) — a glowing sun core, twinkling starfield, and depth-scaled planets on a tilted orbit
-- Control Center (centered or right sidebar, draggable tiles, media player, power menu) that auto-scales with display scale so nothing falls off-screen at 110–150% scale. In `macOS` bar mode it becomes a compact floating glass card under the bar (matching every popup card and the live workspace overview); in Frame/full-bar mode it stays a full-height panel that morphs fluidly into the bar without covering it
-- Left sidebar overview (`Alt+Tab`) with cached workspace screenshots via `grim`
-- Static & live wallpaper picker (`Mod+W`) with grid, slanted carousel, and Wallhaven search, plus matugen-generated dynamic color themes
-- Auto-hiding dock with selectable styles for every theme: **Classic** (attached), **Glossy** (floating sheen), **Pill** (capsule), **Glass**, and **Minimal**
-- Cloudflare WARP widget (`1.1.1.1`) with battery-style card, WARP / WARP+DoH / DNS-only modes, and one-tap connect
-- Music popup with EasyEffects 10-band EQ — preset switching morphs each band with an electric sweep — and synced lyrics from LRCLIB (with title cleanup and plain-lyrics fallback)
-- Settings for Display & Input: touchpad natural scroll and display scale (80–150%) applied live through Umbriel
-- Optional AI agent widget (Anthropic API via `ANTHROPIC_API_KEY`, or a local Ollama model)
-- App launcher (`Mod`), lockscreen, desktop widgets, screenshot/recorder (`Print` / `Mod+Shift+S`), Google Drive backup (`rclone`), and 20 themes
+- **Single Morphing Bar Popout Host & Motion System:** All bar popups (`Control Center`, `Wi-Fi`, `Battery`, `Audio`, `Music`, `Calendar`, `Profile`, `WARP`, `Cloud`) share one continuous morphing layer-shell host with dynamic Cairo concave ears, Material 3 Expressive spatial/effects curves, VSync tick animations, and Cairo radial ripple feedback
+- **Status Bar & Workspaces:** Frame and transparent `macOS` bar modes (top/bottom, compact, auto-hide, toggleable reserve space), elastic trailing-pill workspaces with mouse-wheel switching, native `gio::DBus` Now Playing capsule (full UTF-8 CJK/emoji support), and 3D Orbital popups toggleable from Settings
+- **Redesigned Control Center (1.25× Ready):** Flush right-attached popout under the bar with segmented `Controls` / `Overview` / `Monitor` tabs, GIF/image Wi-Fi hero card, 8 crisp quick toggles with chained-option indicators, unified 3-slider card (Volume, Microphone, Brightness), 5 uniform power buttons with `HeatHold` press-and-hold safety, and a Task Manager–style **Monitor** tab (live CPU area chart + Memory, Network, Battery, Uptime cards)
+- **15 Interactive Desktop Widgets & Redactor:** Drag, freely resize (shrink & expand all 4 sides/corners), rotate (`15°`), reorder z-layers, switch styles, or apply the 1-click **Dashboard Preset**:
+  - **Clock** (4 styles), **System Hub** (CPU / RAM / Disk + live temp), **Quick Tasks** (interactive checklist), **Now Playing + Dual-Wave Visualizer**, **Focus Session** (Pomodoro timer), **Calendar Week + Agenda**, **Live Network Speed**, **Weather** (4-hour forecast), **Synced Lyrics** (transparent text-only or card, height-adaptive 1–11 lines, Left/Center/Right alignment, and **Kanji / Romaji / Both** directly synced from **Aeri (`ytm-rs`)** cache or LRCLIB), **Battery**, **5-Style Music Visualizer** (60/120 FPS PipeWire FFT), **Notes**, **Profile**, **Uptime**, and **Cloud**
+- **Seamless Edge-Attached OSD:** Flush left-edge Cairo concave-ear vertical card for Volume & Brightness (`% → anti-aliased liquid bar → icon`) and centered flat-tonal horizontal pill for Keyboard Backlight, Airplane Mode, and Notifications
+- **Horizontal Music Player & EQ:** 2-column popup with spinning vinyl art, EasyEffects 10-band EQ with electric morph sweep, and synced lyrics (Aeri + LRCLIB)
+- **Wallpaper Picker & Themes:** Static & live video wallpaper picker (`Mod+W`, grid & slanted carousel, Wallhaven search, cover/contain/fill framing, auto-pause when covered), **Matugen** dynamic wallpaper theming, plus curated palettes (`Nord`, `Slate Amber`, `Tokyo`, `Mocha`, light themes, etc.) and `Red Hat Display` / `Ubuntu` / `Spline Sans Mono` typography
+- **Polished Modular Settings:** Live search (`Ctrl+F` / `/`), Display & Input (Umbriel fractional scaling `80–150%`, natural scroll, tap-to-click), Widget Desktop manager, Dock (`Classic`, `Glossy`, `Pill`, `Glass`, `Minimal`), Bar, Launcher, Lockscreen, Capture, Kitty/Fastfetch sync, Cloud Backup (`Google Drive`, `Nextcloud`, `Dropbox`), and Zotero
+- **Desktop Essentials:** App launcher (`Mod`), workspace overview (`Alt+Tab` / `Mod+O`), workspace strip, clipboard manager (`Mod+V`), cheatsheet (`Mod+/`), lockscreen, screenshot & screen recorder (`Print` / `Mod+Shift+S`) with floating Recording OSD, boot greeting, and depth-black rounded screen corners
 
-- Cloud backup widget with three platforms — **Google Drive, Nextcloud, Dropbox** — API-key login with validation, tutorial info per platform, sync on demand
-- Profile card in the bar showing laptop & user specs; depth-black rounded screen corners like a real rounded monitor
-- Screenshot/recording OSD notifications, dock that grows upward from the screen edge, and glass popup cards that stay readable on light matugen wallpapers
-
-## Install (Arch / CachyOS)
+## Install (Arch / CachyOS / Void Linux)
 
 ```bash
 git clone https://github.com/Bountislazy/Dawnshell.git
@@ -39,18 +34,20 @@ chmod +x install.sh
 ./install.sh
 ```
 
-Then log out and select **`Umbriel (DawnShell)`** in your display manager.
-
-Make sure `~/.local/bin` is in your `$PATH`.
+Then log out and select **`Umbriel (DawnShell)`** in your display manager. Make sure `~/.local/bin` is in your `$PATH`.
 
 ## Keybindings
 
 | Key | Action |
 |---|---|
 | `Mod` | App Launcher |
+| `Mod + 1..9` | Switch to workspace `1..9` (auto-creates if missing) |
+| `Mod + Shift + 1..9` | Move focused window to workspace `1..9` |
 | `Mod + W` | Wallpaper Picker |
-| `Alt + Tab` | Workspace Overview (hold `Alt` + tap `Tab` to switch) |
-| `Print` / `Mod + Shift + S` | Screenshot & Recorder |
+| `Alt + Tab` / `Mod + O` | Workspace Overview |
+| `Mod + V` | Clipboard History |
+| `Mod + /` | Keybindings Cheatsheet |
+| `Print` / `Mod + Shift + S` | Screenshot & Screen Recorder |
 | `XF86Audio*` / `XF86MonBrightness*` | Volume & Brightness OSD |
 
 ## Development
@@ -64,5 +61,5 @@ CARGO_BUILD_JOBS=2 cargo build --release
 ## Credits
 
 - **Umbriel** by **Noctalia** — Wayland compositor powering this shell
-- **Monolith** — inspiration and reference for layout, motion, and control center design
-- **Serpantinum** — inspiration for themes, slanted wallpaper picker, lockscreen, desktop widgets, and music player design
+- **Caelestia** & **iNiR** — inspiration for continuous bar popout morphing, Material 3 Expressive motion, HeatHold, and flat-tonal UI design
+- **Monolith** & **Serpantinum** — inspiration for layout, themes, slanted wallpaper picker, lockscreen, desktop widgets, and music player design

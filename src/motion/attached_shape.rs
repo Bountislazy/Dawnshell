@@ -20,6 +20,7 @@ pub enum AttachEdge {
 }
 
 /// Posisi horizontal popup terhadap layar, dideteksi otomatis dari posisi widget pemicu di bar.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DockSide {
     /// Menempel tepi kiri layar (rounded keluar di sisi kanan-bar & tepi kiri layar).
@@ -31,6 +32,7 @@ pub enum DockSide {
 }
 
 /// Hasil kalkulasi posisi otomatis popup berdasarkan posisi widget pemicu di bar.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AutoPlacement {
     pub side: DockSide,
@@ -40,6 +42,7 @@ pub struct AutoPlacement {
 
 /// Tentukan `DockSide` & margin secara otomatis dari posisi widget pemicu (`trigger_x`, `trigger_w`)
 /// di dalam bar selebar `bar_w` untuk kartu popup selebar `card_w`.
+#[allow(dead_code)]
 pub fn compute_placement(trigger_x: f32, trigger_w: f32, bar_w: f32, card_w: f32) -> AutoPlacement {
     if bar_w <= 1.0 {
         return AutoPlacement {
@@ -102,6 +105,15 @@ pub fn content_margins_with(
     (start, end, top, bottom)
 }
 
+/// Smoothstep Hermite 0..1 untuk transisi radius telinga & sudut tanpa patah.
+pub fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
+    if (edge1 - edge0).abs() <= f64::EPSILON {
+        return if x >= edge1 { 1.0 } else { 0.0 };
+    }
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 /// Lapisan latar vector Cairo untuk popup & dock menempel tepi: menggambar kartu + rounded kedalam
 /// + rounded keluar (concave fillet) dalam satu path utuh tanpa garis sambungan internal.
 #[derive(Clone)]
@@ -110,9 +122,11 @@ pub struct AttachedShape {
     edge: Rc<Cell<AttachEdge>>,
     side: Rc<Cell<DockSide>>,
     ear_r: f64,
+    ear_scale: Rc<Cell<f64>>,
 }
 
 impl AttachedShape {
+    #[allow(dead_code)]
     pub fn new(edge: AttachEdge, initial_side: DockSide) -> Self {
         Self::with_radii(edge, initial_side, EAR_RADIUS, CARD_RADIUS)
     }
@@ -125,6 +139,7 @@ impl AttachedShape {
     ) -> Self {
         let edge = Rc::new(Cell::new(initial_edge));
         let side = Rc::new(Cell::new(initial_side));
+        let ear_scale = Rc::new(Cell::new(1.0_f64));
         let area = DrawingArea::new();
         area.set_can_target(false);
         area.set_hexpand(true);
@@ -135,6 +150,7 @@ impl AttachedShape {
 
         let edge_draw = edge.clone();
         let side_draw = side.clone();
+        let scale_draw = ear_scale.clone();
         area.set_draw_func(move |_, cr, width, height| {
             draw_shape(
                 cr,
@@ -142,7 +158,7 @@ impl AttachedShape {
                 height as f64,
                 edge_draw.get(),
                 side_draw.get(),
-                ear_r,
+                ear_r * scale_draw.get().clamp(0.0, 1.0),
                 card_r,
             );
         });
@@ -160,15 +176,27 @@ impl AttachedShape {
             edge,
             side,
             ear_r,
+            ear_scale,
         }
     }
 
+    #[allow(dead_code)]
+    pub fn set_ear_scale(&self, scale: f64) {
+        let clamped = scale.clamp(0.0, 1.0);
+        if (self.ear_scale.get() - clamped).abs() > 0.002 {
+            self.ear_scale.set(clamped);
+            self.area.queue_draw();
+        }
+    }
+
+    #[allow(dead_code)]
     pub fn set_edge(&self, edge: AttachEdge) {
         if self.edge.replace(edge) != edge {
             self.area.queue_draw();
         }
     }
 
+    #[allow(dead_code)]
     pub fn set_side(&self, side: DockSide) {
         if self.side.get() != side {
             self.side.set(side);
@@ -176,6 +204,7 @@ impl AttachedShape {
         }
     }
 
+    #[allow(dead_code)]
     pub fn content_margins(&self) -> (i32, i32, i32, i32) {
         content_margins_with(
             self.edge.get(),
@@ -246,6 +275,159 @@ fn draw_shape(
     let _ = cr.restore();
 }
 
+/// Gambar kartu popout dinamis yang menempel ke bar dan bisa me-morph posisi/ukuran
+/// secara mulus (adaptasi liquid blob & dynamic corner-fill Caelestia dalam Cairo murni):
+/// - `bx, bw, bh`: kotak bodi kartu (tidak termasuk telinga concave luar)
+/// - `stage_h`: tinggi total canvas (dipakai untuk pencerminan `AttachEdge::Bottom`)
+/// - `ear_left`, `ear_right`: radius telinga concave atas-kiri/kanan yang menempel ke bar
+/// - `edge_ear_left`, `edge_ear_right`: radius telinga concave tepi kiri/kanan layar
+#[allow(clippy::too_many_arguments)]
+pub fn draw_morph_attached(
+    cr: &cairo::Context,
+    bx: f64,
+    bw: f64,
+    bh: f64,
+    stage_h: f64,
+    edge: AttachEdge,
+    ear_left: f64,
+    ear_right: f64,
+    edge_ear_left: f64,
+    edge_ear_right: f64,
+    card_r: f64,
+) {
+    if bw < 6.0 || bh < 2.0 {
+        return;
+    }
+
+    let el = ear_left.clamp(0.0, EAR_RADIUS).min(bh * 0.48).min(bw * 0.30);
+    let er = ear_right.clamp(0.0, EAR_RADIUS).min(bh * 0.48).min(bw * 0.30);
+    let bl_ear = edge_ear_left.clamp(0.0, EAR_RADIUS).min(bh * 0.45);
+    let br_ear = edge_ear_right.clamp(0.0, EAR_RADIUS).min(bh * 0.45);
+
+    let bl_blend = (bl_ear / EAR_RADIUS.max(1.0)).clamp(0.0, 1.0);
+    let br_blend = (br_ear / EAR_RADIUS.max(1.0)).clamp(0.0, 1.0);
+    let max_cr = (bw * 0.42).min(bh * 0.48);
+    let r_bl = (card_r * (1.0 - bl_blend)).min(max_cr).max(0.0);
+    let r_br = (card_r * (1.0 - br_blend)).min(max_cr).max(0.0);
+
+    let _ = cr.save();
+    cr.set_operator(cairo::Operator::Over);
+    if edge == AttachEdge::Bottom {
+        cr.translate(0.0, stage_h);
+        cr.scale(1.0, -1.0);
+    }
+
+    cr.new_path();
+    cr.move_to(bx - el, 0.0);
+    cr.line_to(bx + bw + er, 0.0);
+
+    // Telinga concave kanan atas (menempel ke bar)
+    if er > 0.4 {
+        cr.arc_negative(bx + bw + er, er, er, -FRAC_PI_2, PI);
+    }
+
+    // Sisi kanan + sudut kanan bawah (concave ke tepi layar kanan ATAU convex rounded)
+    if br_ear > 0.4 {
+        cr.line_to(bx + bw, bh + br_ear);
+        cr.arc_negative(bx + bw - br_ear, bh + br_ear, br_ear, 0.0, -FRAC_PI_2);
+    } else if r_br > 0.4 {
+        cr.line_to(bx + bw, bh - r_br);
+        cr.arc(bx + bw - r_br, bh - r_br, r_br, 0.0, FRAC_PI_2);
+    } else {
+        cr.line_to(bx + bw, bh);
+    }
+
+    // Sisi bawah + sudut kiri bawah (concave ke tepi layar kiri ATAU convex rounded)
+    if bl_ear > 0.4 {
+        cr.line_to(bx + bl_ear, bh);
+        cr.arc_negative(bx + bl_ear, bh + bl_ear, bl_ear, -FRAC_PI_2, PI);
+    } else if r_bl > 0.4 {
+        cr.line_to(bx + r_bl, bh);
+        cr.arc(bx + r_bl, bh - r_bl, r_bl, FRAC_PI_2, PI);
+    } else {
+        cr.line_to(bx, bh);
+    }
+
+    // Sisi kiri + telinga concave kiri atas (menempel ke bar)
+    cr.line_to(bx, el);
+    if el > 0.4 {
+        cr.arc_negative(bx - el, el, el, 0.0, -FRAC_PI_2);
+    }
+    cr.close_path();
+
+    let (fill_rgb, _) = theme_rgb();
+    stroke_soft_shadow(cr);
+
+    cr.set_source_rgba(fill_rgb.0, fill_rgb.1, fill_rgb.2, 1.0);
+    let _ = cr.fill();
+    let _ = cr.restore();
+}
+
+/// Gambar kartu popout mengambang (mode Detached: macOS / Island / Pill) dengan morph mulus.
+pub fn draw_morph_detached(
+    cr: &cairo::Context,
+    bx: f64,
+    by: f64,
+    bw: f64,
+    bh: f64,
+    radius: f64,
+    macos: bool,
+    opacity: f64,
+) {
+    if bw < 6.0 || bh < 6.0 || opacity <= 0.01 {
+        return;
+    }
+    let r = radius.min(bw * 0.5).min(bh * 0.5).max(2.0);
+    let trace = |cr: &cairo::Context| {
+        cr.new_path();
+        cr.arc(bx + bw - r, by + r, r, -FRAC_PI_2, 0.0);
+        cr.arc(bx + bw - r, by + bh - r, r, 0.0, FRAC_PI_2);
+        cr.arc(bx + r, by + bh - r, r, FRAC_PI_2, PI);
+        cr.arc(bx + r, by + r, r, PI, 3.0 * FRAC_PI_2);
+        cr.close_path();
+    };
+
+    let _ = cr.save();
+    cr.set_operator(cairo::Operator::Over);
+
+    // Bayangan lembut multi-lapis
+    for (dy, lw, a) in [(4.0, 12.0, 0.06), (2.0, 6.0, 0.09), (1.0, 2.5, 0.12)] {
+        let _ = cr.save();
+        cr.translate(0.0, dy);
+        trace(cr);
+        cr.set_source_rgba(0.0, 0.0, 0.0, a * opacity);
+        cr.set_line_width(lw);
+        let _ = cr.stroke();
+        let _ = cr.restore();
+    }
+
+    trace(cr);
+    if macos {
+        cr.set_source_rgba(28.0 / 255.0, 28.0 / 255.0, 32.0 / 255.0, 0.84 * opacity);
+    } else {
+        let (fill_rgb, _) = theme_rgb();
+        cr.set_source_rgba(fill_rgb.0, fill_rgb.1, fill_rgb.2, opacity);
+    }
+    let _ = cr.fill();
+
+    // Hairline sheen atas tipis (atau border halus kaca untuk mode macOS)
+    if macos {
+        trace(cr);
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.16 * opacity);
+        cr.set_line_width(1.0);
+        let _ = cr.stroke();
+    } else {
+        cr.new_path();
+        cr.move_to(bx + r, by + 0.5);
+        cr.line_to(bx + bw - r, by + 0.5);
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.07 * opacity);
+        cr.set_line_width(1.0);
+        let _ = cr.stroke();
+    }
+
+    let _ = cr.restore();
+}
+
 /// Bentuk kanonik `Top + Right`:
 /// - Atas-kiri: rounded keluar menyatu ke tepi bawah bar
 /// - Bawah-kiri: rounded kedalam (convex)
@@ -270,28 +452,12 @@ fn draw_corner_docked(cr: &cairo::Context, w: f64, h: f64, ear: f64, cr_r: f64) 
     cr.close_path();
 
     // 1. Bayangan lembut keluar mengikuti kontur kartu (tertutup rapi oleh fill di bagian dalam)
-    let (fill_rgb, border_rgb) = theme_rgb();
+    let (fill_rgb, _) = theme_rgb();
     stroke_soft_shadow(cr);
 
-    // 2. Isi penuh (termasuk kedua telinga concave)
+    // 2. Isi penuh (termasuk kedua telinga concave) menyatu mulus dengan bar tanpa outline putus
     cr.set_source_rgba(fill_rgb.0, fill_rgb.1, fill_rgb.2, 1.0);
     let _ = cr.fill();
-
-    // 2. Garis tepi 1px kontinu di sisi terbuka
-    let o = 0.5;
-    let r_card = (cr_r - o).max(1.0);
-    let r_ear = ear + o;
-
-    cr.new_path();
-    cr.arc_negative(w - ear - 1.0, h, r_ear, 0.0, -FRAC_PI_2);
-    cr.line_to(x_card + cr_r, y_card_bot - o);
-    cr.arc(x_card + cr_r, y_card_bot - cr_r, r_card, FRAC_PI_2, PI);
-    cr.line_to(x_card + o, ear + 1.0);
-    cr.arc_negative(0.0, ear + 1.0, r_ear, 0.0, -FRAC_PI_2);
-
-    cr.set_source_rgba(border_rgb.0, border_rgb.1, border_rgb.2, 1.0);
-    cr.set_line_width(1.0);
-    let _ = cr.stroke();
 }
 
 /// Bentuk kanonik `Top + Center` (dicerminkan vertikal untuk `Bottom + Center` seperti Dock):
@@ -319,35 +485,17 @@ fn draw_center_docked(cr: &cairo::Context, w: f64, h: f64, ear: f64, cr_r: f64) 
     cr.close_path();
 
     // 1. Bayangan lembut keluar mengikuti kontur kartu (tertutup rapi oleh fill di bagian dalam)
-    let (fill_rgb, border_rgb) = theme_rgb();
+    let (fill_rgb, _) = theme_rgb();
     stroke_soft_shadow(cr);
 
-    // 2. Isi penuh (termasuk kedua telinga concave)
+    // 2. Isi penuh (termasuk kedua telinga concave) menyatu mulus dengan bar tanpa outline putus
     cr.set_source_rgba(fill_rgb.0, fill_rgb.1, fill_rgb.2, 1.0);
     let _ = cr.fill();
-
-    // 2. Garis tepi 1px kontinu di sisi kanan, bawah, dan kiri
-    let o = 0.5;
-    let r_card = (cr_r - o).max(1.0);
-    let r_ear = ear + o;
-
-    cr.new_path();
-    cr.arc_negative(w, ear + 1.0, r_ear, -FRAC_PI_2, PI);
-    cr.line_to(x_r - o, h - cr_r);
-    cr.arc(x_r - cr_r, h - cr_r, r_card, 0.0, FRAC_PI_2);
-    cr.line_to(x_l + cr_r, h - o);
-    cr.arc(x_l + cr_r, h - cr_r, r_card, FRAC_PI_2, PI);
-    cr.line_to(x_l + o, ear + 1.0);
-    cr.arc_negative(0.0, ear + 1.0, r_ear, 0.0, -FRAC_PI_2);
-
-    cr.set_source_rgba(border_rgb.0, border_rgb.1, border_rgb.2, 1.0);
-    cr.set_line_width(1.0);
-    let _ = cr.stroke();
 }
 
 /// Stroke 3 lapis transparan tipis sebelum fill agar bayangan luar halus menempel pada kontur vector.
 fn stroke_soft_shadow(cr: &cairo::Context) {
-    for (width, alpha) in [(6.0, 0.05), (3.5, 0.08), (1.8, 0.11)] {
+    for (width, alpha) in [(9.0, 0.06), (5.0, 0.09), (2.5, 0.12)] {
         cr.set_source_rgba(0.0, 0.0, 0.0, alpha);
         cr.set_line_width(width);
         let _ = cr.stroke_preserve();
@@ -369,6 +517,15 @@ mod tests {
         let center = compute_placement(920.0, 80.0, 1920.0, 300.0);
         assert_eq!(center.side, DockSide::Center);
         assert!((center.left_margin - 792).abs() <= 1);
+    }
+
+    #[test]
+    fn smoothstep_is_bounded_and_smooth() {
+        assert!((smoothstep(0.0, 0.4, -0.2) - 0.0).abs() < 1e-6);
+        assert!((smoothstep(0.0, 0.4, 0.0) - 0.0).abs() < 1e-6);
+        assert!((smoothstep(0.0, 0.4, 0.2) - 0.5).abs() < 1e-6);
+        assert!((smoothstep(0.0, 0.4, 0.4) - 1.0).abs() < 1e-6);
+        assert!((smoothstep(0.0, 0.4, 1.0) - 1.0).abs() < 1e-6);
     }
 
     #[test]

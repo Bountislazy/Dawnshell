@@ -464,8 +464,30 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         &sw_orb_net,
     );
     orb_blob.add_row(&r_orb_net);
-
     body.append(&orb_blob.container);
+
+    // 5. Widget Bar Tambahan
+    body.append(&section_heading("Widget Bar Tambahan"));
+    let mut extra_blob = SettingsBlob::new();
+
+    let sw_warp = make_synced_switch(ctx, |s| s.warp_enabled, |s, v| s.warp_enabled = v);
+    let (r_warp, _) = build_row(ctx, &scroller, RowSpec {
+        tab_id: ID, tab_title: TITLE, section: "Widget Bar Tambahan",
+        icon: "network-vpn-symbolic", title: "Widget WARP",
+        desc: "Tampilkan tombol Cloudflare WARP VPN di status bar.",
+        keywords: "warp vpn cloudflare off matikan widget",
+    }, &sw_warp);
+    extra_blob.add_row(&r_warp);
+    let sw_cloud = make_synced_switch(ctx, |s| s.cloud_enabled, |s, v| s.cloud_enabled = v);
+    let (r_cloud, _) = build_row(ctx, &scroller, RowSpec {
+        tab_id: ID, tab_title: TITLE, section: "Widget Bar Tambahan",
+        icon: "folder-remote-symbolic", title: "Widget Cloud Backup",
+        desc: "Tampilkan tombol cepat sinkronisasi Google Drive di status bar.",
+        keywords: "cloud backup gdrive dropbox nextcloud off matikan widget",
+    }, &sw_cloud);
+    extra_blob.add_row(&r_cloud);
+
+    body.append(&extra_blob.container);
 
     scroller
 }

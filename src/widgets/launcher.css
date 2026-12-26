@@ -1,36 +1,65 @@
-/* App Launcher layar penuh bergaya macOS Launchpad + backdrop blur adaptasi Niri Overview */
+/* App Launcher layar penuh — Launchpad modern + M3 Expressive (Spatial vs Effects) */
 .launcher-root {
     opacity: 0;
-    transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    transform: scale(1.03);
+    transition:
+        opacity 180ms cubic-bezier(0.34, 0.8, 0.34, 1),
+        transform 380ms cubic-bezier(0.38, 1.21, 0.22, 1);
 }
 
 .launcher-root.open {
     opacity: 1;
+    transform: scale(1.0);
 }
 
 .launcher-blur-bg {
-    opacity: 0.72;
+    opacity: 0.78;
 }
 
 .launcher-backdrop {
-    background-image: linear-gradient(
-        180deg,
-        rgba(12, 16, 24, 0.34),
-        rgba(12, 16, 24, 0.54)
-    );
-    padding: 58px 80px 84px 80px;
+    background-image:
+        radial-gradient(ellipse 80% 60% at 50% 42%, rgba(255, 255, 255, 0.05), rgba(10, 14, 22, 0.0) 70%),
+        linear-gradient(
+            180deg,
+            rgba(10, 14, 22, 0.42),
+            rgba(10, 14, 22, 0.64)
+        );
+    padding: 52px 76px 72px 76px;
 }
 
+/* Search Pill — frosted tonal + hairline sheen + focus elevation */
 .launcher-search-pill {
-    background-color: rgba(255, 255, 255, 0.12);
-    border: 1px solid rgba(255, 255, 255, 0.22);
+    background-color: rgba(24, 28, 36, 0.56);
+    border: none;
     border-radius: 999px;
-    padding: 4px 14px;
-    min-height: 36px;
+    padding: 5px 16px;
+    min-height: 44px;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+        0 8px 28px rgba(0, 0, 0, 0.28);
+    transition:
+        background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.launcher-search-pill:focus-within {
+    background-color: rgba(28, 32, 42, 0.72);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.20),
+        inset 0 0 0 1.5px var(--accent),
+        0 12px 34px rgba(0, 0, 0, 0.34);
+    transform: translateY(-1px);
 }
 
 .launcher-search-icon {
-    color: rgba(236, 239, 244, 0.78);
+    color: rgba(236, 239, 244, 0.80);
+    transition: color 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.launcher-search-pill:focus-within .launcher-search-icon {
+    color: var(--accent);
 }
 
 entry.launcher-search-input,
@@ -42,83 +71,114 @@ entry.launcher-search-input:focus-within {
     border: none;
     box-shadow: none;
     outline: none;
-    color: #eceff4;
-    font-size: 13px;
-    caret-color: #eceff4;
+    color: #f4f6fa;
+    font-size: 13.5px;
+    font-weight: 500;
+    letter-spacing: 0.1px;
+    caret-color: var(--accent);
     padding: 0;
-    min-height: 24px;
+    min-height: 26px;
 }
 
 entry.launcher-search-input > text > placeholder {
-    color: rgba(236, 239, 244, 0.62);
+    color: rgba(236, 239, 244, 0.56);
+    font-weight: 500;
 }
 
 .launcher-search-clear {
-    background-color: rgba(255, 255, 255, 0.16);
-    color: #eceff4;
+    background-color: rgba(255, 255, 255, 0.14);
+    color: #f4f6fa;
     border: none;
     border-radius: 999px;
-    min-width: 20px;
-    min-height: 20px;
+    min-width: 22px;
+    min-height: 22px;
     padding: 0;
+    transition:
+        background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .launcher-search-clear:hover {
-    background-color: rgba(255, 255, 255, 0.28);
+    background-color: rgba(255, 255, 255, 0.26);
+    transform: scale(1.08);
 }
 
+/* App Tiles — flat tonal, hairline sheen tipis & M3 Expressive spatial lift */
 .launcher-tile {
     background-color: transparent;
     border: none;
-    border-radius: 16px;
-    padding: 10px 8px;
-    transition: background-color 240ms cubic-bezier(0.16, 1, 0.3, 1);
+    border-radius: 18px;
+    padding: 12px 8px 10px 8px;
+    transition:
+        background-color 180ms cubic-bezier(0.34, 0.8, 0.34, 1),
+        box-shadow 180ms cubic-bezier(0.34, 0.8, 0.34, 1),
+        transform 350ms cubic-bezier(0.38, 1.21, 0.22, 1);
 }
 
 .launcher-tile:hover {
     background-color: rgba(255, 255, 255, 0.11);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        0 8px 20px rgba(0, 0, 0, 0.22);
+    transform: translateY(-2px) scale(1.03);
 }
 
 .launcher-tile:active {
     background-color: rgba(255, 255, 255, 0.18);
+    transform: scale(0.96);
+    transition-duration: 90ms;
 }
 
 .launcher-icon-frame {
     background-color: transparent;
     border-radius: 18px;
+    transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.launcher-tile:hover .launcher-icon-frame {
+    transform: scale(1.06);
 }
 
 .launcher-app-name {
-    color: #eceff4;
-    font-size: 12px;
-    font-weight: 500;
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+    color: #f4f6fa;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.1px;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.52);
 }
 
 .launcher-empty {
     color: rgba(236, 239, 244, 0.72);
-    font-size: 14px;
+    font-size: 13.5px;
+    font-weight: 600;
 }
 
+/* Pagination dots — dot aktif melebar menjadi kapsul aksen */
 .launcher-dots {
-    min-height: 16px;
+    min-height: 18px;
+    background-color: rgba(20, 24, 32, 0.38);
+    border-radius: 999px;
+    padding: 5px 10px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .launcher-dot {
-    background-color: rgba(236, 239, 244, 0.34);
+    background-color: rgba(236, 239, 244, 0.32);
     border: none;
     border-radius: 999px;
-    min-width: 8px;
-    min-height: 8px;
+    min-width: 7px;
+    min-height: 7px;
     padding: 0;
-    transition: background-color 240ms cubic-bezier(0.16, 1, 0.3, 1);
+    transition:
+        background-color 180ms cubic-bezier(0.34, 0.8, 0.34, 1),
+        min-width 380ms cubic-bezier(0.38, 1.21, 0.22, 1);
 }
 
 .launcher-dot:hover {
-    background-color: rgba(236, 239, 244, 0.65);
+    background-color: rgba(236, 239, 244, 0.68);
 }
 
 .launcher-dot.active {
-    background-color: #eceff4;
+    background-color: var(--accent);
+    min-width: 22px;
 }
-

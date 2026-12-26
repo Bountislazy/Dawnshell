@@ -6,14 +6,14 @@
 
 .music-title {
     color: var(--text);
-    font-size: 19px;
+    font-size: 14.5px;
     font-weight: 800;
-    letter-spacing: -0.3px;
+    letter-spacing: -0.2px;
 }
 
 .music-artist {
     color: var(--subtext);
-    font-size: 12.5px;
+    font-size: 11.5px;
     font-weight: 600;
 }
 
@@ -22,8 +22,8 @@
     color: var(--subtext);
     border: none;
     border-radius: 999px;
-    padding: 2px 9px;
-    font-size: 10.5px;
+    padding: 2px 8px;
+    font-size: 9.5px;
     font-weight: 700;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
@@ -38,9 +38,9 @@
     background-color: transparent;
     color: var(--subtext);
     border: none;
-    border-radius: 12px;
-    min-width: 36px;
-    min-height: 36px;
+    border-radius: 10px;
+    min-width: 32px;
+    min-height: 32px;
     padding: 0;
     transition:
         background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -55,9 +55,9 @@
 .music-transport-btn.play {
     background-color: var(--accent);
     color: var(--on-accent);
-    min-width: 42px;
-    min-height: 42px;
-    border-radius: 13px;
+    min-width: 38px;
+    min-height: 38px;
+    border-radius: 12px;
 }
 
 .music-transport-btn.play:hover {
@@ -77,9 +77,9 @@
     background-color: transparent;
     color: var(--subtext);
     border: none;
-    border-radius: 11px;
-    padding: 5px 16px;
-    font-size: 11.5px;
+    border-radius: 10px;
+    padding: 4px 12px;
+    font-size: 11px;
     font-weight: 700;
     transition:
         background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -121,7 +121,7 @@
 
 /* Equalizer 10-band */
 scale.eq-scale {
-    min-height: 126px;
+    min-height: 92px;
 }
 
 scale.eq-scale > trough {
@@ -161,9 +161,9 @@ scale.eq-scale > trough > slider {
     background-color: var(--surface);
     color: var(--subtext);
     border: none;
-    border-radius: 13px;
-    padding: 5px 8px;
-    font-size: 10.5px;
+    border-radius: 11px;
+    padding: 4px 6px;
+    font-size: 10px;
     font-weight: 700;
     transition:
         background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -204,6 +204,7 @@ scale.eq-scale > trough > slider {
 
 .music-divider {
     background-color: var(--border);
+    min-width: 1px;
     min-height: 1px;
 }
 
@@ -222,10 +223,9 @@ scale.eq-scale > trough > slider {
     transform: scale(0.94);
 }
 .eq-preset-btn.active {
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.14),
-        0 0 14px rgba(136, 192, 208, 0.35);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 scale.eq-scale > trough > highlight {
-    box-shadow: 0 0 8px rgba(136, 192, 208, 0.45);
+    box-shadow: none;
 }
+.popup-music label { font-feature-settings: "tnum" 1; }

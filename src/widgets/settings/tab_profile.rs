@@ -110,7 +110,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     let path_entry = Entry::builder()
         .placeholder_text("~/Pictures/foto.png")
         .width_chars(24)
-        .css_classes(["sp-search-pill"])
+        .css_classes(["sp-entry"])
         .build();
     let load_path_btn = Button::builder()
         .label("Muat")
@@ -147,7 +147,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         )
         .width_chars(22)
         .valign(Align::Center)
-        .css_classes(["sp-search-pill"])
+        .css_classes(["sp-entry"])
         .build();
 
     let (r_name, _) = build_row(
