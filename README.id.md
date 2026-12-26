@@ -28,7 +28,7 @@ Desktop shell Wayland berbasis Rust dengan GTK4, `gtk4-layer-shell`, dan Cairo u
 
 ## Instalasi (Arch / CachyOS / Void Linux)
 
-DawnShell dilengkapi **installer menu interaktif** (`install.sh`) agar Anda bisa mengatur terminal, profil config Umbriel, preset widget desktop, tema ikon, serta fitur opsional sebelum instalasi—sekaligus memenuhi seluruh kebutuhan shell secara otomatis: dependensi inti Wayland/GTK4/PipeWire, font lengkap (`Red Hat Display`, `Ubuntu`, `Spline Sans Mono`, `JetBrainsMono Nerd`, `Noto CJK & Emoji`), tema ikon (`YAMIS Monochrome`, `Papirus`, `Adwaita`), sesi login Wayland, dan service sistem.
+DawnShell dilengkapi **installer menu interaktif** (`install.sh`) agar Anda bisa mengatur terminal, profil config Umbriel, preset widget desktop, tema ikon, greeter login (`greetd` + `cage` + **ReGreet** GUI bertema DawnShell, atau `tuigreet`), serta fitur opsional sebelum instalasi—sekaligus memenuhi seluruh kebutuhan shell secara otomatis: dependensi inti Wayland/GTK4/PipeWire, font lengkap + Nerd Symbols (`Red Hat Display`, `Ubuntu`, `Spline Sans Mono`, `JetBrainsMono Nerd`, `Nerd Fonts Symbols`, `Noto CJK & Emoji`), paket ikon & kursor lengkap (`YAMIS Monochrome`, `Papirus`, `Breeze`, `Adwaita` + `Legacy`, kursor `Adwaita`, logo SVG DawnShell), sesi login Wayland, aktivasi greeter otomatis, dan service sistem.
 
 ```bash
 git clone https://github.com/Bountislazy/Dawnshell.git

@@ -52,7 +52,7 @@
       "name": "Files",
       "bin": "rustyfiles",
       "app_id": "rustyfiles",
-      "icon": "rustyfiles",
+      "icon": "system-file-manager",
       "fallback_glyph": "\udb80\ude4b"
     },
     {

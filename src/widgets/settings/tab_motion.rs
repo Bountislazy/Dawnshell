@@ -7,7 +7,7 @@ use gtk::ScrolledWindow;
 
 pub const ID: &str = "motion";
 pub const TITLE: &str = "Animasi";
-pub const ICON: &str = "preferences-desktop-effects-symbolic";
+pub const ICON: &str = "preferences-desktop-appearance-symbolic";
 
 pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     let (scroller, body) = make_tab_page();
@@ -55,7 +55,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             tab_id: ID,
             tab_title: TITLE,
             section: "Efek & Kecepatan",
-            icon: "speedometer-symbolic",
+            icon: "power-profile-performance-symbolic",
             title: "Skala Kecepatan Animasi",
             desc: "0.75x lebih santai agar mudah diamati, 1.0x normal, 1.5x–2.0x lebih gesit.",
             keywords: "speed kecepatan durasi anim_speed lambat normal cepat",

@@ -8,12 +8,14 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN_DIR="$HOME/.local/bin"
+SYS_BIN_DIR="/usr/local/bin"
 FONT_DIR="$HOME/.local/share/fonts"
 ICON_DIR="$HOME/.local/share/icons"
 UMBRIEL_CFG_DIR="$HOME/.config/umbriel"
 UMBRIEL_CFG="$UMBRIEL_CFG_DIR/config.toml"
 DAWNSHELL_CFG_DIR="$HOME/.config/dawnshell"
 SESSION_FILE="/usr/share/wayland-sessions/umbriel-dawnshell.desktop"
+LOGIN_BG_DEST="/usr/share/backgrounds/dawnshell-login.png"
 YAMIS_REPO="https://bitbucket.org/dirn-typo/yet-another-monochrome-icon-set.git"
 YAMIS_NAME="yet-another-monochrome-icon-set"
 
@@ -69,8 +71,9 @@ SELECTED_TERM="${TERM_CHOICE:-kitty}"          # kitty | alacritty | foot | wezt
 CFG_CHOICE="${CONFIG_CHOICE:-full}"            # full | keep | minimal | skip
 WIDGET_PRESET="${WIDGET_PRESET:-dashboard}"    # dashboard | minimal | keep
 ICON_CHOICE="${ICON_CHOICE:-yamis}"            # yamis | papirus | adwaita | skip
+GREETER_CHOICE="${GREETER_CHOICE:-regreet}"    # regreet | tuigreet | skip
 
-OPT_FONTS="${OPT_FONTS:-1}"                    # Red Hat Display, Ubuntu, Spline Sans Mono, JetBrainsMono Nerd, Noto CJK & Emoji
+OPT_FONTS="${OPT_FONTS:-1}"                    # Red Hat Display, Ubuntu, Spline Sans Mono, JetBrainsMono Nerd, Nerd Symbols, Noto CJK & Emoji
 OPT_RUSTYFILES="${OPT_RUSTYFILES:-1}"          # File manager rustyfiles
 OPT_EASYEFFECTS="${OPT_EASYEFFECTS:-1}"        # EasyEffects + LSP plugins (10-band EQ)
 OPT_CAPTURE_PRO="${OPT_CAPTURE_PRO:-1}"        # wf-recorder, satty, tesseract OCR, zbar QR
@@ -89,6 +92,7 @@ apply_preset_full() {
     CFG_CHOICE="full"
     WIDGET_PRESET="dashboard"
     ICON_CHOICE="yamis"
+    GREETER_CHOICE="regreet"
     OPT_FONTS=1
     OPT_RUSTYFILES=1
     OPT_EASYEFFECTS=1
@@ -106,6 +110,7 @@ apply_preset_minimal() {
     CFG_CHOICE="minimal"
     WIDGET_PRESET="minimal"
     ICON_CHOICE="yamis"
+    GREETER_CHOICE="regreet"
     OPT_FONTS=1
     OPT_RUSTYFILES=1
     OPT_EASYEFFECTS=0
@@ -124,7 +129,7 @@ DawnShell Interactive Installer (Arch / CachyOS & Void Linux)
 
 Pemakaian:
   ./install.sh              Buka menu interaktif lengkap sebelum instalasi
-  ./install.sh --check      Cek status dependensi, font, & ikon saat ini (tanpa instal)
+  ./install.sh --check      Cek status dependensi, font, ikon & greeter (tanpa instal)
   ./install.sh --full       Instalasi otomatis profil Lengkap (tanpa menu)
   ./install.sh --minimal    Instalasi otomatis profil Minimal ringan (tanpa menu)
   ./install.sh --yes        Jalankan langsung dengan opsi saat ini (non-interaktif)
@@ -135,6 +140,7 @@ Variabel lingkungan opsional:
   CONFIG_CHOICE=full|keep|minimal|skip
   WIDGET_PRESET=dashboard|minimal|keep
   ICON_CHOICE=yamis|papirus|adwaita|skip
+  GREETER_CHOICE=regreet|tuigreet|skip
   CARGO_BUILD_JOBS=2
 EOF
 }
@@ -206,6 +212,14 @@ cycle_icons() {
     esac
 }
 
+cycle_greeter() {
+    case "$GREETER_CHOICE" in
+        regreet)  GREETER_CHOICE="tuigreet" ;;
+        tuigreet) GREETER_CHOICE="skip" ;;
+        *)        GREETER_CHOICE="regreet" ;;
+    esac
+}
+
 term_label() {
     case "$SELECTED_TERM" in
         kitty)     echo "kitty (rekomendasi - sinkron tema)" ;;
@@ -235,20 +249,39 @@ widget_label() {
 
 icon_label() {
     case "$ICON_CHOICE" in
-        yamis)   echo "YAMIS Monochrome + Papirus + Adwaita" ;;
-        papirus) echo "Papirus + Adwaita" ;;
-        adwaita) echo "Adwaita bawaan GTK4 saja" ;;
+        yamis)   echo "YAMIS + Papirus + Breeze + Adwaita" ;;
+        papirus) echo "Papirus + Breeze + Adwaita" ;;
+        adwaita) echo "Adwaita + Legacy + Breeze" ;;
         *)       echo "Lewati pemasangan ikon" ;;
+    esac
+}
+
+greeter_label() {
+    case "$GREETER_CHOICE" in
+        regreet)  echo "ReGreet + Cage (GUI DawnShell - otomatis)" ;;
+        tuigreet) echo "tuigreet (TUI ringan - otomatis)" ;;
+        *)        echo "Lewati (pakai Display Manager yang ada)" ;;
     esac
 }
 
 check_cmd() {
     local label="$1" bin="$2"
     if command -v "$bin" >/dev/null 2>&1; then
-        printf "  ${C_GRN}✓${C_RST} %-26s ${C_DIM}(%s)${C_RST}\n" "$label" "$(command -v "$bin")"
+        printf "  ${C_GRN}✓${C_RST} %-28s ${C_DIM}(%s)${C_RST}\n" "$label" "$(command -v "$bin")"
     else
-        printf "  ${C_ACC}✗${C_RST} %-26s ${C_DIM}(belum terpasang)${C_RST}\n" "$label"
+        printf "  ${C_ACC}✗${C_RST} %-28s ${C_DIM}(belum terpasang)${C_RST}\n" "$label"
     fi
+}
+
+check_dir_any() {
+    local label="$1"; shift
+    for p in "$@"; do
+        if [ -d "$p" ] || [ -f "$p" ]; then
+            printf "  ${C_GRN}✓${C_RST} %-28s ${C_DIM}(%s)${C_RST}\n" "$label" "$p"
+            return 0
+        fi
+    done
+    printf "  ${C_ACC}✗${C_RST} %-28s ${C_DIM}(akan diinstal)${C_RST}\n" "$label"
 }
 
 has_font() {
@@ -262,9 +295,9 @@ has_font() {
 check_font() {
     local label="$1" query="$2"
     if has_font "$query"; then
-        printf "  ${C_GRN}✓${C_RST} Font %-21s ${C_DIM}(terpasang)${C_RST}\n" "$label"
+        printf "  ${C_GRN}✓${C_RST} Font %-23s ${C_DIM}(terpasang)${C_RST}\n" "$label"
     else
-        printf "  ${C_ACC}✗${C_RST} Font %-21s ${C_DIM}(akan diinstal)${C_RST}\n" "$label"
+        printf "  ${C_ACC}✗${C_RST} Font %-23s ${C_DIM}(akan diinstal)${C_RST}\n" "$label"
     fi
 }
 
@@ -275,9 +308,12 @@ show_system_check() {
     printf "${C_CYN}╚══════════════════════════════════════════════════════════════════╝${C_RST}\n"
     printf "  Distro: ${C_BOLD}%s${C_RST}  |  AUR: ${C_BOLD}%s${C_RST}  |  Init: ${C_BOLD}%s${C_RST}\n\n" "$DISTRO_LABEL" "$AUR_HELPER" "$INIT_SYS"
 
-    printf "${C_BOLD}Inti Shell & Build:${C_RST}\n"
+    printf "${C_BOLD}Inti Shell, Compositor & Greeter:${C_RST}\n"
     check_cmd "Rust / Cargo" cargo
     check_cmd "Umbriel Compositor" umbriel
+    check_cmd "Greeter Daemon (greetd)" greetd
+    check_cmd "ReGreet (GUI Greeter)" regreet
+    check_cmd "Cage (Wayland Kiosk)" cage
     check_cmd "WirePlumber (wpctl)" wpctl
     check_cmd "PipeWire Pulse (pactl)" pactl
     check_cmd "NetworkManager (nmcli)" nmcli
@@ -289,17 +325,19 @@ show_system_check() {
     check_cmd "Screenshot (grim)" grim
     check_cmd "FFmpeg (Live Wallpaper)" ffmpeg
 
-    printf "\n${C_BOLD}Tipografi & Ikon DawnShell:${C_RST}\n"
+    printf "\n${C_BOLD}Tipografi, Ikon, Kursor & Logo DawnShell:${C_RST}\n"
     check_font "Red Hat Display" "Red Hat Display"
     check_font "Ubuntu" "Ubuntu"
     check_font "Spline Sans Mono" "Spline Sans Mono"
     check_font "JetBrainsMono Nerd" "JetBrainsMono"
+    check_font "Symbols Nerd Font" "Symbols Nerd Font"
     check_font "Noto Sans CJK" "Noto Sans CJK"
-    if [ -d "$ICON_DIR/$YAMIS_NAME" ] || [ -d "/usr/share/icons/$YAMIS_NAME" ]; then
-        printf "  ${C_GRN}✓${C_RST} %-26s ${C_DIM}(terpasang)${C_RST}\n" "Ikon YAMIS Monochrome"
-    else
-        printf "  ${C_ACC}✗${C_RST} %-26s ${C_DIM}(akan diinstal)${C_RST}\n" "Ikon YAMIS Monochrome"
-    fi
+    check_dir_any "Ikon YAMIS Monochrome" "$ICON_DIR/$YAMIS_NAME/index.theme" "/usr/share/icons/$YAMIS_NAME/index.theme"
+    check_dir_any "Ikon Papirus-Dark" "/usr/share/icons/Papirus-Dark"
+    check_dir_any "Ikon Breeze-Dark" "/usr/share/icons/breeze-dark"
+    check_dir_any "Ikon Adwaita + Legacy" "/usr/share/icons/AdwaitaLegacy" "/usr/share/icons/Adwaita"
+    check_dir_any "Kursor Adwaita" "/usr/share/icons/Adwaita/cursors"
+    check_dir_any "Wallpaper Login Greeter" "$LOGIN_BG_DEST"
 
     printf "\n${C_BOLD}Modul Opsional:${C_RST}\n"
     check_cmd "RustyFiles" rustyfiles
@@ -330,44 +368,46 @@ run_interactive_menu() {
         printf "${C_CYN}║${C_RST}         ${C_BOLD}DawnShell v0.2.1 - Installer Interaktif${C_RST}                  ${C_CYN}║${C_RST}\n"
         printf "${C_CYN}║${C_RST}  ${C_DIM}%-62s${C_RST}  ${C_CYN}║${C_RST}\n" "Distro: $DISTRO_LABEL | AUR: $AUR_HELPER | Init: $INIT_SYS"
         printf "${C_CYN}╠══════════════════════════════════════════════════════════════════╣${C_RST}\n"
-        printf "${C_CYN}║${C_RST}  ${C_ACC}PENGATURAN UTAMA${C_RST} ${C_DIM}(tekan 1-4 untuk ganti pilihan)${C_RST}                ${C_CYN}║${C_RST}\n"
+        printf "${C_CYN}║${C_RST}  ${C_ACC}PENGATURAN UTAMA${C_RST} ${C_DIM}(tekan 1-5 untuk ganti pilihan)${C_RST}                ${C_CYN}║${C_RST}\n"
         printf "${C_CYN}║${C_RST}   ${C_BOLD}[1]${C_RST} Terminal      : ${C_GRN}%-42s${C_RST} ${C_CYN}║${C_RST}\n" "$(term_label | cut -c1-42)"
         printf "${C_CYN}║${C_RST}   ${C_BOLD}[2]${C_RST} Config Umbriel: ${C_GRN}%-42s${C_RST} ${C_CYN}║${C_RST}\n" "$(cfg_label | cut -c1-42)"
         printf "${C_CYN}║${C_RST}   ${C_BOLD}[3]${C_RST} Preset Widget : ${C_GRN}%-42s${C_RST} ${C_CYN}║${C_RST}\n" "$(widget_label | cut -c1-42)"
         printf "${C_CYN}║${C_RST}   ${C_BOLD}[4]${C_RST} Tema Ikon     : ${C_GRN}%-42s${C_RST} ${C_CYN}║${C_RST}\n" "$(icon_label | cut -c1-42)"
+        printf "${C_CYN}║${C_RST}   ${C_BOLD}[5]${C_RST} Greeter Login : ${C_GRN}%-42s${C_RST} ${C_CYN}║${C_RST}\n" "$(greeter_label | cut -c1-42)"
         printf "${C_CYN}╠══════════════════════════════════════════════════════════════════╣${C_RST}\n"
-        printf "${C_CYN}║${C_RST}  ${C_ACC}PAKET & FITUR${C_RST} ${C_DIM}(tekan 5-9 / a-e untuk aktif/nonaktif)${C_RST}            ${C_CYN}║${C_RST}\n"
-        printf "${C_CYN}║${C_RST}   ${C_BOLD}[5]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_FONTS")" "Font Lengkap (Red Hat, Ubuntu, Spline, Nerd, CJK)"
-        printf "${C_CYN}║${C_RST}   ${C_BOLD}[6]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_RUSTYFILES")" "File Manager RustyFiles"
-        printf "${C_CYN}║${C_RST}   ${C_BOLD}[7]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_EASYEFFECTS")" "Audio Equalizer (EasyEffects + LSP Plugins)"
-        printf "${C_CYN}║${C_RST}   ${C_BOLD}[8]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_CAPTURE_PRO")" "Capture Pro (wf-recorder, satty, OCR, QR)"
-        printf "${C_CYN}║${C_RST}   ${C_BOLD}[9]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_MATUGEN")" "Matugen (Tema Warna Dinamis dari Wallpaper)"
-        printf "${C_CYN}║${C_RST}   ${C_BOLD}[a]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_FASTFETCH")" "Fastfetch (sinkron profil terminal)"
-        printf "${C_CYN}║${C_RST}   ${C_BOLD}[b]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_CLOUD")" "Cloud Backup (rclone: GDrive/Nextcloud/Dropbox)"
-        printf "${C_CYN}║${C_RST}   ${C_BOLD}[c]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_WARP")" "Cloudflare WARP VPN (warp-cli, opsional)"
-        printf "${C_CYN}║${C_RST}   ${C_BOLD}[d]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_NOTIFY")" "Notifikasi & Portal (mako, libnotify, portal-gtk)"
-        printf "${C_CYN}║${C_RST}   ${C_BOLD}[e]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_SESSION")" "Sesi Login Wayland + Aktifkan Service Sistem"
+        printf "${C_CYN}║${C_RST}  ${C_ACC}PAKET & FITUR${C_RST} ${C_DIM}(tekan 6-9 / a-e / g untuk aktif/nonaktif)${C_RST}        ${C_CYN}║${C_RST}\n"
+        printf "${C_CYN}║${C_RST}   ${C_BOLD}[6]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_FONTS")" "Font Lengkap + Nerd Symbols (Red Hat, Ubuntu, CJK)"
+        printf "${C_CYN}║${C_RST}   ${C_BOLD}[7]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_RUSTYFILES")" "File Manager RustyFiles"
+        printf "${C_CYN}║${C_RST}   ${C_BOLD}[8]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_EASYEFFECTS")" "Audio Equalizer (EasyEffects + LSP Plugins)"
+        printf "${C_CYN}║${C_RST}   ${C_BOLD}[9]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_CAPTURE_PRO")" "Capture Pro (wf-recorder, satty, OCR, QR)"
+        printf "${C_CYN}║${C_RST}   ${C_BOLD}[a]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_MATUGEN")" "Matugen (Tema Warna Dinamis dari Wallpaper)"
+        printf "${C_CYN}║${C_RST}   ${C_BOLD}[b]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_FASTFETCH")" "Fastfetch (sinkron profil terminal)"
+        printf "${C_CYN}║${C_RST}   ${C_BOLD}[c]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_CLOUD")" "Cloud Backup (rclone: GDrive/Nextcloud/Dropbox)"
+        printf "${C_CYN}║${C_RST}   ${C_BOLD}[d]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_WARP")" "Cloudflare WARP VPN (warp-cli, opsional)"
+        printf "${C_CYN}║${C_RST}   ${C_BOLD}[e]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_NOTIFY")" "Notifikasi & Portal (mako, libnotify, portal-gtk)"
+        printf "${C_CYN}║${C_RST}   ${C_BOLD}[g]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_SESSION")" "Sesi Login Wayland + Aktifkan Service Sistem"
         printf "${C_CYN}╠══════════════════════════════════════════════════════════════════╣${C_RST}\n"
         printf "${C_CYN}║${C_RST}  ${C_BOLD}[F]${C_RST} Preset Penuh   ${C_BOLD}[M]${C_RST} Preset Minimal   ${C_BOLD}[I]${C_RST} Cek Status Sistem   ${C_CYN}║${C_RST}\n"
         printf "${C_CYN}║${C_RST}  ${C_GRN}${C_BOLD}[S] Mulai Instalasi${C_RST}                           ${C_RED}${C_BOLD}[Q] Batal${C_RST}         ${C_CYN}║${C_RST}\n"
         printf "${C_CYN}╚══════════════════════════════════════════════════════════════════╝${C_RST}\n"
 
-        read -rp "Pilih menu [1-9, a-e, F, M, I, S, Q]: " choice < /dev/tty || choice="q"
+        read -rp "Pilih menu [1-9, a-e, g, F, M, I, S, Q]: " choice < /dev/tty || choice="q"
         case "$choice" in
             1)     cycle_term ;;
             2)     cycle_cfg ;;
             3)     cycle_widgets ;;
             4)     cycle_icons ;;
-            5)     toggle_var OPT_FONTS ;;
-            6)     toggle_var OPT_RUSTYFILES ;;
-            7)     toggle_var OPT_EASYEFFECTS ;;
-            8)     toggle_var OPT_CAPTURE_PRO ;;
-            9)     toggle_var OPT_MATUGEN ;;
-            a|A)   toggle_var OPT_FASTFETCH ;;
-            b|B)   toggle_var OPT_CLOUD ;;
-            c|C)   toggle_var OPT_WARP ;;
-            d|D)   toggle_var OPT_NOTIFY ;;
-            e|E)   toggle_var OPT_SESSION ;;
+            5)     cycle_greeter ;;
+            6)     toggle_var OPT_FONTS ;;
+            7)     toggle_var OPT_RUSTYFILES ;;
+            8)     toggle_var OPT_EASYEFFECTS ;;
+            9)     toggle_var OPT_CAPTURE_PRO ;;
+            a|A)   toggle_var OPT_MATUGEN ;;
+            b|B)   toggle_var OPT_FASTFETCH ;;
+            c|C)   toggle_var OPT_CLOUD ;;
+            d|D)   toggle_var OPT_WARP ;;
+            e|E)   toggle_var OPT_NOTIFY ;;
+            g|G)   toggle_var OPT_SESSION ;;
             f|F)   apply_preset_full ;;
             m|M)   apply_preset_minimal ;;
             i|I)   show_system_check; read -rp "Tekan Enter untuk kembali ke menu..." _ < /dev/tty || true ;;
@@ -379,7 +419,8 @@ run_interactive_menu() {
                 echo "  • Config Umbriel : $(cfg_label)"
                 echo "  • Preset Widget  : $(widget_label)"
                 echo "  • Tema Ikon      : $(icon_label)"
-                echo "  • Font Lengkap   : $([ "$OPT_FONTS" = "1" ] && echo "Ya (Red Hat Display, Ubuntu, Spline Mono, Nerd, CJK)" || echo "Tidak")"
+                echo "  • Greeter Login  : $(greeter_label)"
+                echo "  • Font + Symbols : $([ "$OPT_FONTS" = "1" ] && echo "Ya (Red Hat Display, Ubuntu, Spline Mono, Nerd Symbols, CJK)" || echo "Tidak")"
                 echo "  • Fitur Tambahan : RustyFiles=$OPT_RUSTYFILES EQ=$OPT_EASYEFFECTS CapturePro=$OPT_CAPTURE_PRO Matugen=$OPT_MATUGEN Fastfetch=$OPT_FASTFETCH Cloud=$OPT_CLOUD WARP=$OPT_WARP"
                 echo ""
                 read -rp "Lanjutkan instalasi sekarang? [Y/n]: " confirm < /dev/tty || confirm="y"
@@ -399,7 +440,7 @@ run_interactive_menu() {
 if [ "$NON_INTERACTIVE" -eq 0 ] && [ -t 0 ]; then
     run_interactive_menu
 else
-    info "Mode non-interaktif aktif (Terminal=$SELECTED_TERM, Config=$CFG_CHOICE, Widget=$WIDGET_PRESET, Ikon=$ICON_CHOICE)."
+    info "Mode non-interaktif aktif (Terminal=$SELECTED_TERM, Config=$CFG_CHOICE, Widget=$WIDGET_PRESET, Ikon=$ICON_CHOICE, Greeter=$GREETER_CHOICE)."
 fi
 
 # ------------------------------------------------------------------------------
@@ -431,20 +472,20 @@ install_pkg_optional() {
 }
 
 # ------------------------------------------------------------------------------
-# 6. Pasang Dependensi Inti Shell
+# 6. Pasang Dependensi Inti Shell, GTK4, SVG, & Paket Ikon Dasar
 # ------------------------------------------------------------------------------
-step "1/8 Dependensi Inti Sistem & GTK4"
+step "1/9 Dependensi Inti Sistem, GTK4 & Paket Ikon Dasar"
 
 if [ "$PKG_MGR" = "pacman" ]; then
     info "Memasang paket wajib DawnShell via pacman..."
     sudo pacman -Syu --needed --noconfirm \
-        git base-devel pkgconf rust curl gzip tar xz openssl python sqlite util-linux fontconfig xdg-utils \
-        gtk4 gtk4-layer-shell gdk-pixbuf2 librsvg \
+        git base-devel pkgconf rust curl gzip tar xz openssl python sqlite util-linux fontconfig xdg-utils mesa \
+        gtk4 gtk4-layer-shell gdk-pixbuf2 librsvg gtk-update-icon-cache \
+        adwaita-icon-theme adwaita-icon-theme-legacy adwaita-cursors hicolor-icon-theme papirus-icon-theme breeze-icons \
         pipewire pipewire-pulse wireplumber libnotify \
         ffmpeg gst-plugins-base gst-plugins-good gst-libav grim slurp wl-clipboard brightnessctl \
         networkmanager bluez bluez-utils power-profiles-daemon wlsunset \
         xdg-desktop-portal xdg-desktop-portal-gtk \
-        adwaita-icon-theme hicolor-icon-theme \
         || fail "Gagal memasang paket wajib pacman. Periksa koneksi/mirror Anda."
 
     if [ "$SELECTED_TERM" != "skip" ]; then
@@ -454,13 +495,13 @@ if [ "$PKG_MGR" = "pacman" ]; then
 elif [ "$PKG_MGR" = "xbps" ]; then
     info "Memasang paket wajib DawnShell via xbps-install (Void Linux)..."
     sudo xbps-install -Sy \
-        git base-devel pkg-config rust cargo curl gzip tar xz openssl python3 sqlite util-linux fontconfig xdg-utils \
-        gtk4-devel gtk4-layer-shell-devel librsvg-devel \
+        git base-devel pkg-config rust cargo curl gzip tar xz openssl python3 sqlite util-linux fontconfig xdg-utils mesa-dri \
+        gtk4-devel gtk4-layer-shell-devel librsvg librsvg-devel gdk-pixbuf \
+        adwaita-icon-theme hicolor-icon-theme papirus-icon-theme breeze-icons \
         pipewire wireplumber pulseaudio-utils libnotify \
         ffmpeg gst-plugins-base1 gst-plugins-good1 gst-libav grim slurp wl-clipboard brightnessctl \
         NetworkManager bluez power-profiles-daemon wlsunset elogind \
         xdg-desktop-portal xdg-desktop-portal-gtk \
-        adwaita-icon-theme hicolor-icon-theme \
         || warn "Sebagian paket XBPS tidak ditemukan; proses dilanjutkan..."
 
     if [ "$SELECTED_TERM" != "skip" ]; then
@@ -468,13 +509,13 @@ elif [ "$PKG_MGR" = "xbps" ]; then
         sudo xbps-install -y "$SELECTED_TERM" || warn "Gagal memasang terminal '$SELECTED_TERM'."
     fi
 else
-    warn "Package manager (pacman/xbps) tidak terdeteksi. Pastikan gtk4, gtk4-layer-shell, rust/cargo, pipewire, wireplumber, ffmpeg, grim, slurp, wl-clipboard, dan nmcli sudah terpasang."
+    warn "Package manager (pacman/xbps) tidak terdeteksi. Pastikan gtk4, gtk4-layer-shell, librsvg, adwaita-icon-theme, papirus-icon-theme, breeze-icons, rust/cargo, pipewire, wireplumber, ffmpeg, grim, slurp, wl-clipboard, dan nmcli sudah terpasang."
 fi
 
 # ------------------------------------------------------------------------------
 # 7. Pasang Paket Fitur Opsional Sesuai Pilihan Menu
 # ------------------------------------------------------------------------------
-step "2/8 Komponen & Modul Tambahan"
+step "2/9 Komponen & Modul Tambahan"
 
 if [ "$OPT_NOTIFY" = "1" ]; then
     if ! command -v mako >/dev/null 2>&1 && ! command -v dunst >/dev/null 2>&1; then
@@ -555,20 +596,23 @@ if [ "$OPT_RUSTYFILES" = "1" ]; then
 fi
 
 # ------------------------------------------------------------------------------
-# 8. Font Tipografi Lengkap DawnShell
+# 8. Font Tipografi Lengkap + Nerd Fonts Symbols (untuk Dock/Widget/Terminal)
 # ------------------------------------------------------------------------------
-step "3/8 Tipografi & Font Lengkap"
+step "3/9 Tipografi, Font Lengkap & Nerd Symbols"
 
 if [ "$OPT_FONTS" = "1" ]; then
     if [ "$PKG_MGR" = "pacman" ]; then
-        info "Memasang paket font Ubuntu, JetBrainsMono Nerd, Noto CJK & Emoji..."
+        info "Memasang Ubuntu, JetBrainsMono Nerd, Nerd Fonts Symbols, Noto CJK & Emoji..."
         sudo pacman -S --needed --noconfirm \
-            ttf-ubuntu-font-family ttf-jetbrains-mono-nerd noto-fonts noto-fonts-cjk noto-fonts-emoji \
+            ttf-ubuntu-font-family ttf-jetbrains-mono-nerd \
+            ttf-nerd-fonts-symbols ttf-nerd-fonts-symbols-mono \
+            noto-fonts noto-fonts-cjk noto-fonts-emoji \
             || warn "Sebagian paket font pacman tidak ditemukan."
     elif [ "$PKG_MGR" = "xbps" ]; then
-        info "Memasang paket font Noto CJK & Emoji via XBPS..."
-        sudo xbps-install -y noto-fonts-ttf noto-fonts-cjk noto-fonts-emoji font-ubuntu-ttf 2>/dev/null \
-            || warn "Sebagian paket font XBPS tidak ditemukan; fallback Google Fonts tetap dipasang."
+        info "Memasang paket font Noto CJK, Emoji, Ubuntu & Nerd Symbols via XBPS..."
+        sudo xbps-install -y noto-fonts-ttf noto-fonts-cjk noto-fonts-emoji font-ubuntu-ttf nerd-fonts-symbols-ttf 2>/dev/null \
+            || sudo xbps-install -y noto-fonts-ttf noto-fonts-cjk noto-fonts-emoji 2>/dev/null \
+            || warn "Sebagian paket font XBPS tidak ditemukan; fallback unduhan langsung tetap dijalankan."
     fi
 
     # Pasang Red Hat Display & Spline Sans Mono (Variable TTF resmi Google Fonts)
@@ -576,7 +620,7 @@ if [ "$OPT_FONTS" = "1" ]; then
     dl_font() {
         local url="$1" dest="$2"
         if [ ! -s "$dest" ]; then
-            curl -fsSL --max-time 15 "$url" -o "$dest" || warn "Gagal mengunduh font: $(basename "$dest")"
+            curl -fsSL --retry 2 --max-time 20 "$url" -o "$dest" || warn "Gagal mengunduh font: $(basename "$dest")"
         fi
     }
     info "Memastikan Red Hat Display & Spline Sans Mono terpasang di $FONT_DIR..."
@@ -589,12 +633,12 @@ if [ "$OPT_FONTS" = "1" ]; then
     dl_font "https://raw.githubusercontent.com/google/fonts/main/ofl/splinesansmono/SplineSansMono-Italic%5Bwght%5D.ttf" \
             "$FONT_DIR/spline-sans-mono/SplineSansMono-Italic-Variable.ttf"
 
-    # Fallback JetBrainsMono Nerd Font untuk Void Linux / sistem tanpa paket AUR
+    # Fallback JetBrainsMono Nerd Font (untuk Void / distro tanpa paket AUR)
     if ! has_font "JetBrainsMono"; then
         info "Mengunduh JetBrainsMono Nerd Font ke $FONT_DIR/jetbrains-mono-nerd..."
         mkdir -p "$FONT_DIR/jetbrains-mono-nerd"
         if command -v tar >/dev/null 2>&1; then
-            curl -fsSL --max-time 30 \
+            curl -fsSL --retry 2 --max-time 40 \
                 "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.tar.xz" \
                 -o /tmp/dawnshell-jbm.tar.xz 2>/dev/null \
                 && tar -xf /tmp/dawnshell-jbm.tar.xz -C "$FONT_DIR/jetbrains-mono-nerd" --wildcards '*.ttf' 2>/dev/null \
@@ -603,60 +647,114 @@ if [ "$OPT_FONTS" = "1" ]; then
         fi
     fi
 
+    # Fallback Nerd Fonts Symbols Only (agar glyph Dock/Launcher/Widget tidak pernah jadi kotak)
+    if ! has_font "Symbols Nerd Font"; then
+        info "Mengunduh Nerd Fonts Symbols ke $FONT_DIR/nerd-fonts-symbols..."
+        mkdir -p "$FONT_DIR/nerd-fonts-symbols"
+        if command -v tar >/dev/null 2>&1; then
+            curl -fsSL --retry 2 --max-time 40 \
+                "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/NerdFontsSymbolsOnly.tar.xz" \
+                -o /tmp/dawnshell-nfs.tar.xz 2>/dev/null \
+                && tar -xf /tmp/dawnshell-nfs.tar.xz -C "$FONT_DIR/nerd-fonts-symbols" --wildcards '*.ttf' 2>/dev/null \
+                || warn "Gagal mengunduh fallback Nerd Fonts Symbols."
+            rm -f /tmp/dawnshell-nfs.tar.xz
+        fi
+    fi
+
     fc-cache -f "$FONT_DIR" >/dev/null 2>&1 || true
-    ok "Seluruh font tipografi DawnShell siap (Red Hat Display, Ubuntu, Spline Sans Mono, Nerd, CJK)."
+    ok "Seluruh font tipografi & Nerd Symbols DawnShell siap."
 else
     info "Pemasangan font dilewati sesuai pilihan menu."
 fi
 
 # ------------------------------------------------------------------------------
-# 9. Tema Ikon & Konfigurasi GTK3/GTK4
+# 9. Tema Ikon, Kursor, Logo DawnShell, & Sinkronisasi GTK3/GTK4
 # ------------------------------------------------------------------------------
-step "4/8 Tema Ikon & GTK3/GTK4"
+step "4/9 Tema Ikon, Logo DawnShell & Konfigurasi GTK3/GTK4"
+
+GTK_ICON_NAME="Adwaita"
 
 if [ "$ICON_CHOICE" != "skip" ]; then
-    mkdir -p "$ICON_DIR" "$HOME/.config/gtk-3.0" "$HOME/.config/gtk-4.0"
+    mkdir -p "$ICON_DIR" "$ICON_DIR/hicolor/scalable/apps" "$HOME/.config/gtk-3.0" "$HOME/.config/gtk-4.0"
 
-    if [ "$ICON_CHOICE" = "yamis" ] || [ "$ICON_CHOICE" = "papirus" ]; then
-        install_pkg_optional "papirus-icon-theme" "papirus-icon-theme" "Papirus Icon Theme"
-    fi
-
-    GTK_ICON_NAME="Adwaita"
     if [ "$ICON_CHOICE" = "yamis" ]; then
-        if [ -d "$REPO_DIR/config/icons/$YAMIS_NAME" ]; then
+        if [ -f "$REPO_DIR/config/icons/$YAMIS_NAME/index.theme" ]; then
             info "Menyalin paket ikon YAMIS lokal ke $ICON_DIR..."
-            cp -r "$REPO_DIR/config/icons/$YAMIS_NAME" "$ICON_DIR/"
-        elif [ ! -d "$ICON_DIR/$YAMIS_NAME" ]; then
+            rm -rf "$ICON_DIR/$YAMIS_NAME"
+            cp -r "$REPO_DIR/config/icons/$YAMIS_NAME" "$ICON_DIR/$YAMIS_NAME"
+        elif [ ! -f "$ICON_DIR/$YAMIS_NAME/index.theme" ]; then
             info "Mengkloning YAMIS Monochrome Icon Set ke $ICON_DIR/$YAMIS_NAME..."
+            rm -rf "$ICON_DIR/$YAMIS_NAME"
             git clone --depth 1 "$YAMIS_REPO" "$ICON_DIR/$YAMIS_NAME" \
-                || warn "Gagal clone YAMIS; fallback ke Papirus/Adwaita."
+                || git clone --depth 1 "$YAMIS_REPO" "$ICON_DIR/$YAMIS_NAME" \
+                || warn "Gagal clone YAMIS; fallback ke Papirus-Dark / breeze-dark / Adwaita."
         else
             ok "Ikon YAMIS sudah ada di $ICON_DIR/$YAMIS_NAME."
         fi
-        if [ -d "$ICON_DIR/$YAMIS_NAME" ]; then
+
+        if [ -f "$ICON_DIR/$YAMIS_NAME/index.theme" ]; then
             GTK_ICON_NAME="$YAMIS_NAME"
+            # Pasang juga ke /usr/share/icons agar ReGreet (user greeter) & semua aplikasi dapat membaca YAMIS
+            sudo rm -rf "/usr/share/icons/$YAMIS_NAME"
+            sudo cp -r "$ICON_DIR/$YAMIS_NAME" "/usr/share/icons/$YAMIS_NAME"
+            sudo chmod -R a+rX "/usr/share/icons/$YAMIS_NAME"
             gtk-update-icon-cache -f "$ICON_DIR/$YAMIS_NAME" >/dev/null 2>&1 || true
+            sudo gtk-update-icon-cache -f "/usr/share/icons/$YAMIS_NAME" >/dev/null 2>&1 || true
         elif [ -d "/usr/share/icons/Papirus-Dark" ]; then
             GTK_ICON_NAME="Papirus-Dark"
+        elif [ -d "/usr/share/icons/breeze-dark" ]; then
+            GTK_ICON_NAME="breeze-dark"
         fi
-    elif [ "$ICON_CHOICE" = "papirus" ] && [ -d "/usr/share/icons/Papirus-Dark" ]; then
-        GTK_ICON_NAME="Papirus-Dark"
+    elif [ "$ICON_CHOICE" = "papirus" ]; then
+        if [ -d "/usr/share/icons/Papirus-Dark" ]; then
+            GTK_ICON_NAME="Papirus-Dark"
+        elif [ -d "/usr/share/icons/breeze-dark" ]; then
+            GTK_ICON_NAME="breeze-dark"
+        fi
     fi
 
+    # Pasang Logo SVG DawnShell ke hicolor (lokal + sistem)
+    if [ -f "$REPO_DIR/config/assets/dawnshell-logo.svg" ]; then
+        cp "$REPO_DIR/config/assets/dawnshell-logo.svg" "$ICON_DIR/hicolor/scalable/apps/dawnshell.svg"
+        sudo mkdir -p /usr/share/icons/hicolor/scalable/apps
+        sudo cp "$REPO_DIR/config/assets/dawnshell-logo.svg" /usr/share/icons/hicolor/scalable/apps/dawnshell.svg
+        sudo chmod 644 /usr/share/icons/hicolor/scalable/apps/dawnshell.svg
+    fi
+
+    # Perbarui cache ikon & loader SVG gdk-pixbuf agar ikon widget/SVG tidak gagal render di VM baru
+    gtk-update-icon-cache -f "$ICON_DIR/hicolor" >/dev/null 2>&1 || true
+    sudo gtk-update-icon-cache -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+    sudo gtk-update-icon-cache -f /usr/share/icons/Adwaita >/dev/null 2>&1 || true
+    if command -v gdk-pixbuf-query-loaders >/dev/null 2>&1; then
+        sudo gdk-pixbuf-query-loaders --update-cache >/dev/null 2>&1 || true
+    fi
+
+    # Tulis konfigurasi GTK3 & GTK4 (user + system-wide)
     for d in gtk-3.0 gtk-4.0; do
         cat > "$HOME/.config/$d/settings.ini" <<EOF
 [Settings]
 gtk-icon-theme-name=$GTK_ICON_NAME
+gtk-cursor-theme-name=Adwaita
+gtk-font-name=Ubuntu 10
+gtk-application-prefer-dark-theme=1
+EOF
+        sudo mkdir -p "/etc/$d"
+        sudo tee "/etc/$d/settings.ini" >/dev/null <<EOF
+[Settings]
+gtk-icon-theme-name=$GTK_ICON_NAME
+gtk-cursor-theme-name=Adwaita
 gtk-font-name=Ubuntu 10
 gtk-application-prefer-dark-theme=1
 EOF
     done
+
     if command -v gsettings >/dev/null 2>&1; then
         gsettings set org.gnome.desktop.interface icon-theme "$GTK_ICON_NAME" 2>/dev/null || true
+        gsettings set org.gnome.desktop.interface cursor-theme "Adwaita" 2>/dev/null || true
         gsettings set org.gnome.desktop.interface font-name "Ubuntu 10" 2>/dev/null || true
         gsettings set org.gnome.desktop.interface color-scheme "prefer-dark" 2>/dev/null || true
     fi
-    ok "Tema ikon aktif: $GTK_ICON_NAME (GTK3, GTK4, & gsettings disinkronkan)."
+    ok "Tema ikon aktif: $GTK_ICON_NAME + Papirus/Breeze/Adwaita + kursor Adwaita & logo DawnShell siap."
 else
     info "Pemasangan tema ikon dilewati."
 fi
@@ -664,23 +762,26 @@ fi
 # ------------------------------------------------------------------------------
 # 10. Cek / Pasang Compositor Umbriel
 # ------------------------------------------------------------------------------
-step "5/8 Compositor Wayland Umbriel"
+step "5/9 Compositor Wayland Umbriel"
 
 if command -v umbriel >/dev/null 2>&1; then
     ok "Umbriel compositor terdeteksi: $(command -v umbriel)"
 else
     if [ "$PKG_MGR" = "pacman" ]; then
-        info "Umbriel belum terpasang. Mencoba memasang via AUR ($AUR_HELPER)..."
-        aur_install umbriel || warn "Tidak dapat memasang 'umbriel' otomatis. Pasang manual sebelum masuk sesi Wayland."
+        info "Umbriel belum terpasang. Mencoba memasang via pacman / AUR ($AUR_HELPER)..."
+        sudo pacman -S --needed --noconfirm umbriel 2>/dev/null \
+            || aur_install umbriel 2>/dev/null \
+            || aur_install umbriel-git 2>/dev/null \
+            || warn "Tidak dapat memasang 'umbriel' otomatis. Pasang 'umbriel' (repo CachyOS / AUR) sebelum masuk sesi Wayland."
     else
         warn "Umbriel belum terpasang. Di Void Linux, build/pasang 'umbriel' secara manual terlebih dahulu."
     fi
 fi
 
 # ------------------------------------------------------------------------------
-# 11. Build Release DawnShell & Pasang Binary
+# 11. Build Release DawnShell & Pasang Binary (User + System /usr/local/bin)
 # ------------------------------------------------------------------------------
-step "6/8 Build DawnShell (Release) & Pemasangan Binary"
+step "6/9 Build DawnShell (Release) & Pemasangan Binary"
 
 cd "$REPO_DIR"
 info "Menjalankan cargo build --release (CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2})..."
@@ -691,20 +792,38 @@ mkdir -p "$BIN_DIR"
 install -m 755 "$REPO_DIR/target/release/dawnshell" "$BIN_DIR/dawnshell"
 cat > "$BIN_DIR/dawnshell-ctl" <<'EOF'
 #!/bin/sh
-exec "$HOME/.local/bin/dawnshell" "$@"
+if [ -x "$HOME/.local/bin/dawnshell" ]; then
+    exec "$HOME/.local/bin/dawnshell" "$@"
+fi
+exec /usr/local/bin/dawnshell "$@"
 EOF
 chmod 755 "$BIN_DIR/dawnshell-ctl"
-ok "Terpasang: $BIN_DIR/dawnshell dan $BIN_DIR/dawnshell-ctl"
+
+# Pasang juga ke /usr/local/bin agar sesi Wayland dari ReGreet/tuigreet selalu menemukan binary tanpa masalah $PATH
+sudo mkdir -p "$SYS_BIN_DIR"
+sudo install -m 755 "$REPO_DIR/target/release/dawnshell" "$SYS_BIN_DIR/dawnshell"
+sudo install -m 755 "$BIN_DIR/dawnshell-ctl" "$SYS_BIN_DIR/dawnshell-ctl"
+ok "Terpasang: $BIN_DIR/dawnshell & $SYS_BIN_DIR/dawnshell (+ dawnshell-ctl)"
 
 # Hentikan instance lama agar binary baru aktif saat reload
 pkill -x dawnshell 2>/dev/null || true
 
 # ------------------------------------------------------------------------------
-# 12. Konfigurasi Umbriel, Settings DawnShell, & Preset Desktop Widgets
+# 12. Konfigurasi Umbriel, Settings DawnShell, Wallpaper Default & Preset Widget
 # ------------------------------------------------------------------------------
-step "7/8 Konfigurasi Umbriel & Preset Widget"
+step "7/9 Konfigurasi Umbriel, Settings & Preset Widget"
 
-mkdir -p "$UMBRIEL_CFG_DIR" "$DAWNSHELL_CFG_DIR" "$DAWNSHELL_CFG_DIR/icons"
+mkdir -p "$UMBRIEL_CFG_DIR" "$DAWNSHELL_CFG_DIR" "$DAWNSHELL_CFG_DIR/icons" "$HOME/Pictures/Wallpapers"
+
+# Salin wallpaper bawaan jika folder Pictures/Wallpapers masih kosong (VM / instalasi baru)
+DEFAULT_WALL_PATH=""
+if [ -f "$REPO_DIR/config/regreet/dawnshell-login.png" ]; then
+    if [ -z "$(find "$HOME/Pictures/Wallpapers" -maxdepth 1 -type f 2>/dev/null | head -n 1)" ]; then
+        cp "$REPO_DIR/config/regreet/dawnshell-login.png" "$HOME/Pictures/Wallpapers/dawnshell-night.png"
+        DEFAULT_WALL_PATH="$HOME/Pictures/Wallpapers/dawnshell-night.png"
+        ok "Wallpaper bawaan disalin ke $DEFAULT_WALL_PATH."
+    fi
+fi
 
 TERM_BIND=""
 if [ "$SELECTED_TERM" != "skip" ]; then
@@ -739,10 +858,10 @@ PYEOF
         if [ "$CFG_CHOICE" != "keep" ] || [ ! -f "$DAWNSHELL_CFG_DIR/settings.json" ]; then
             if [ -f "$REPO_DIR/config/settings.json" ]; then
                 cp "$REPO_DIR/config/settings.json" "$DAWNSHELL_CFG_DIR/settings.json"
-                python3 - "$DAWNSHELL_CFG_DIR/settings.json" "$SELECTED_TERM" "$ICON_CHOICE" "$OPT_MATUGEN" "$OPT_FASTFETCH" <<'PYEOF_SYNC'
+                python3 - "$DAWNSHELL_CFG_DIR/settings.json" "$SELECTED_TERM" "$ICON_CHOICE" "$OPT_MATUGEN" "$OPT_FASTFETCH" "$DEFAULT_WALL_PATH" "$HOME/Pictures/Wallpapers" <<'PYEOF_SYNC'
 import json, pathlib, sys
 p = pathlib.Path(sys.argv[1])
-term, icon_choice, opt_matugen, opt_ff = sys.argv[2:6]
+term, icon_choice, opt_matugen, opt_ff, def_wall, wall_dir = sys.argv[2:8]
 d = json.loads(p.read_text())
 if opt_matugen != "1" and d.get("theme") == "wallpaper":
     d["theme"] = "slate_amber"
@@ -751,6 +870,9 @@ if icon_choice == "yamis":
 elif icon_choice in ("papirus", "adwaita"):
     d["icon_mode"] = "app_default"
 d["fastfetch_enabled"] = (opt_ff == "1")
+d["wallpaper_dir"] = wall_dir
+if def_wall:
+    d["wallpaper"] = def_wall
 if term not in ("kitty", "skip"):
     d["kitty_sync_theme"] = False
     for app in d.get("pinned_apps", []):
@@ -772,7 +894,6 @@ import json, pathlib, sys
 p = pathlib.Path(sys.argv[1])
 d = json.loads(p.read_text())
 d["live_wallpaper_pause_covered"] = True
-d.pop("wallpaper", None)
 p.write_text(json.dumps(d, indent=2) + "\n")
 PYEOF2
             fi
@@ -782,17 +903,17 @@ PYEOF2
         cat > "$UMBRIEL_CFG" <<EOF
 # Umbriel configuration (generated by DawnShell installer)
 [general]
-autostart = ["$BIN_DIR/dawnshell"]
+autostart = ["$SYS_BIN_DIR/dawnshell"]
 
 [keybinds]
 $TERM_BIND
-"Mod" = { action = "spawn $BIN_DIR/dawnshell-ctl launcher", repeat = false }
-"Mod+W" = { action = "spawn $BIN_DIR/dawnshell-ctl wallpaper", repeat = false }
-"Alt+Tab" = { action = "spawn $BIN_DIR/dawnshell-ctl overview", repeat = false }
-"Mod+V" = { action = "spawn $BIN_DIR/dawnshell-ctl clipboard", repeat = false }
-"Mod+Slash" = { action = "spawn $BIN_DIR/dawnshell-ctl cheatsheet", repeat = false }
-"Print" = { action = "spawn $BIN_DIR/dawnshell-ctl capture", repeat = false }
-"Mod+Shift+S" = { action = "spawn $BIN_DIR/dawnshell-ctl capture", repeat = false }
+"Mod" = { action = "spawn $SYS_BIN_DIR/dawnshell-ctl launcher", repeat = false }
+"Mod+W" = { action = "spawn $SYS_BIN_DIR/dawnshell-ctl wallpaper", repeat = false }
+"Alt+Tab" = { action = "spawn $SYS_BIN_DIR/dawnshell-ctl overview", repeat = false }
+"Mod+V" = { action = "spawn $SYS_BIN_DIR/dawnshell-ctl clipboard", repeat = false }
+"Mod+Slash" = { action = "spawn $SYS_BIN_DIR/dawnshell-ctl cheatsheet", repeat = false }
+"Print" = { action = "spawn $SYS_BIN_DIR/dawnshell-ctl capture", repeat = false }
+"Mod+Shift+S" = { action = "spawn $SYS_BIN_DIR/dawnshell-ctl capture", repeat = false }
 "Mod+1" = "workspace-switch 1 --create"
 "Mod+2" = "workspace-switch 2 --create"
 "Mod+3" = "workspace-switch 3 --create"
@@ -811,11 +932,11 @@ $TERM_BIND
 "Mod+Shift+7" = "window-move-to-workspace 7 --create"
 "Mod+Shift+8" = "window-move-to-workspace 8 --create"
 "Mod+Shift+9" = "window-move-to-workspace 9 --create"
-"XF86AudioRaiseVolume" = { action = "spawn $BIN_DIR/dawnshell-ctl osd vol up", repeat = true, allow_when_locked = true }
-"XF86AudioLowerVolume" = { action = "spawn $BIN_DIR/dawnshell-ctl osd vol down", repeat = true, allow_when_locked = true }
-"XF86AudioMute" = { action = "spawn $BIN_DIR/dawnshell-ctl osd vol mute", repeat = false, allow_when_locked = true }
-"XF86MonBrightnessUp" = { action = "spawn $BIN_DIR/dawnshell-ctl osd brightness up", repeat = true, allow_when_locked = true }
-"XF86MonBrightnessDown" = { action = "spawn $BIN_DIR/dawnshell-ctl osd brightness down", repeat = true, allow_when_locked = true }
+"XF86AudioRaiseVolume" = { action = "spawn $SYS_BIN_DIR/dawnshell-ctl osd vol up", repeat = true, allow_when_locked = true }
+"XF86AudioLowerVolume" = { action = "spawn $SYS_BIN_DIR/dawnshell-ctl osd vol down", repeat = true, allow_when_locked = true }
+"XF86AudioMute" = { action = "spawn $SYS_BIN_DIR/dawnshell-ctl osd vol mute", repeat = false, allow_when_locked = true }
+"XF86MonBrightnessUp" = { action = "spawn $SYS_BIN_DIR/dawnshell-ctl osd brightness up", repeat = true, allow_when_locked = true }
+"XF86MonBrightnessDown" = { action = "spawn $SYS_BIN_DIR/dawnshell-ctl osd brightness down", repeat = true, allow_when_locked = true }
 EOF
         ok "Membuat config Umbriel baru di $UMBRIEL_CFG."
     fi
@@ -827,22 +948,22 @@ else
     info "Konfigurasi Umbriel dilewati."
 fi
 
-# Preset Desktop Widgets
+# Preset Desktop Widgets (koordinat aman untuk resolusi VM 1280x800 hingga 1920x1200)
 WIDGETS_FILE="$DAWNSHELL_CFG_DIR/desktop-widgets.json"
 if [ "$WIDGET_PRESET" = "dashboard" ]; then
     cat > "$WIDGETS_FILE" <<'EOF'
 {
   "enabled": true,
   "items": [
-    { "id": 1, "kind": "clock",    "x": 36.0,   "y": 54.0,  "scale": 1.0, "style": 1, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
-    { "id": 2, "kind": "usage",    "x": 36.0,   "y": 282.0, "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
-    { "id": 3, "kind": "tasks",    "x": 36.0,   "y": 428.0, "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
-    { "id": 4, "kind": "media",    "x": 36.0,   "y": 690.0, "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
-    { "id": 5, "kind": "weather",  "x": 613.0,  "y": 422.0, "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
-    { "id": 6, "kind": "focus",    "x": 1190.0, "y": 56.0,  "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
-    { "id": 7, "kind": "calendar", "x": 1190.0, "y": 184.0, "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
-    { "id": 8, "kind": "network",  "x": 1190.0, "y": 396.0, "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
-    { "id": 9, "kind": "lyrics",   "x": 1190.0, "y": 680.0, "scale": 1.0, "style": 0, "width": 340,  "height": 150,  "rotation_deg": 0.0, "text": null }
+    { "id": 1, "kind": "clock",    "x": 28.0,  "y": 52.0,  "scale": 1.0, "style": 1, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
+    { "id": 2, "kind": "usage",    "x": 28.0,  "y": 274.0, "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
+    { "id": 3, "kind": "tasks",    "x": 28.0,  "y": 414.0, "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
+    { "id": 4, "kind": "media",    "x": 420.0, "y": 52.0,  "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
+    { "id": 5, "kind": "weather",  "x": 420.0, "y": 244.0, "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
+    { "id": 6, "kind": "focus",    "x": 880.0, "y": 52.0,  "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
+    { "id": 7, "kind": "calendar", "x": 880.0, "y": 178.0, "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
+    { "id": 8, "kind": "network",  "x": 880.0, "y": 388.0, "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
+    { "id": 9, "kind": "lyrics",   "x": 880.0, "y": 496.0, "scale": 1.0, "style": 0, "width": 340,  "height": 150,  "rotation_deg": 0.0, "text": null }
   ]
 }
 EOF
@@ -852,9 +973,9 @@ elif [ "$WIDGET_PRESET" = "minimal" ]; then
 {
   "enabled": true,
   "items": [
-    { "id": 1, "kind": "clock",   "x": 48.0,  "y": 64.0,  "scale": 1.0, "style": 1, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
-    { "id": 2, "kind": "usage",   "x": 48.0,  "y": 292.0, "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
-    { "id": 3, "kind": "battery", "x": 376.0, "y": 292.0, "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null }
+    { "id": 1, "kind": "clock",   "x": 36.0,  "y": 56.0,  "scale": 1.0, "style": 1, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
+    { "id": 2, "kind": "usage",   "x": 36.0,  "y": 284.0, "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null },
+    { "id": 3, "kind": "battery", "x": 364.0, "y": 284.0, "scale": 1.0, "style": 0, "width": null, "height": null, "rotation_deg": 0.0, "text": null }
   ]
 }
 EOF
@@ -862,9 +983,131 @@ EOF
 fi
 
 # ------------------------------------------------------------------------------
-# 13. Sesi Login Wayland & Service Sistem
+# 13. Instalasi & Konfigurasi Greeter Otomatis (greetd + ReGreet/Cage atau tuigreet)
 # ------------------------------------------------------------------------------
-step "8/8 Sesi Login Wayland & Service Sistem"
+step "8/9 Instalasi & Konfigurasi Greeter Login ($GREETER_CHOICE)"
+
+GREETER_INSTALLED="none"
+if [ "$GREETER_CHOICE" != "skip" ]; then
+    EFFECTIVE_GREETER="$GREETER_CHOICE"
+
+    if [ "$EFFECTIVE_GREETER" = "regreet" ]; then
+        info "Memasang greetd + cage + ReGreet..."
+        if [ "$PKG_MGR" = "pacman" ]; then
+            sudo pacman -S --needed --noconfirm greetd cage greetd-regreet \
+                || warn "Gagal memasang greetd-regreet via pacman."
+        elif [ "$PKG_MGR" = "xbps" ]; then
+            if ! sudo xbps-install -y greetd cage regreet 2>/dev/null; then
+                warn "Paket 'regreet' belum tersedia di XBPS; beralih otomatis ke 'tuigreet'..."
+                EFFECTIVE_GREETER="tuigreet"
+                sudo xbps-install -y greetd tuigreet || warn "Gagal memasang greetd/tuigreet di Void."
+            fi
+        fi
+    fi
+
+    if [ "$EFFECTIVE_GREETER" = "tuigreet" ]; then
+        info "Memasang greetd + tuigreet..."
+        if [ "$PKG_MGR" = "pacman" ]; then
+            sudo pacman -S --needed --noconfirm greetd greetd-tuigreet \
+                || warn "Gagal memasang greetd-tuigreet via pacman."
+        elif [ "$PKG_MGR" = "xbps" ]; then
+            sudo xbps-install -y greetd tuigreet || warn "Gagal memasang greetd/tuigreet via XBPS."
+        fi
+    fi
+
+    # Pastikan user 'greeter' & direktori log/cache ReGreet tersedia
+    if ! id greeter >/dev/null 2>&1; then
+        sudo useradd -M -G video -s /sbin/nologin greeter 2>/dev/null || true
+    else
+        sudo usermod -aG video greeter 2>/dev/null || true
+    fi
+
+    sudo mkdir -p /etc/greetd /var/log/regreet /var/cache/regreet /usr/share/backgrounds
+    sudo chown -R greeter:greeter /var/log/regreet /var/cache/regreet 2>/dev/null || true
+
+    # Pasang wallpaper login DawnShell
+    if [ -f "$REPO_DIR/config/regreet/dawnshell-login.png" ]; then
+        sudo cp "$REPO_DIR/config/regreet/dawnshell-login.png" "$LOGIN_BG_DEST"
+        sudo chmod 644 "$LOGIN_BG_DEST"
+    elif [ -f "$REPO_DIR/screenshoot/Home.png" ] && [ ! -f "$LOGIN_BG_DEST" ]; then
+        sudo cp "$REPO_DIR/screenshoot/Home.png" "$LOGIN_BG_DEST"
+        sudo chmod 644 "$LOGIN_BG_DEST"
+    fi
+
+    if [ "$EFFECTIVE_GREETER" = "regreet" ] && command -v regreet >/dev/null 2>&1 && command -v cage >/dev/null 2>&1; then
+        sudo tee /etc/greetd/config.toml >/dev/null <<'EOF'
+[terminal]
+vt = 1
+
+[default_session]
+command = "cage -s -m last -- regreet"
+user = "greeter"
+EOF
+
+        if [ "$INIT_SYS" = "runit" ]; then
+            REBOOT_CMD='["loginctl", "reboot"]'
+            POWEROFF_CMD='["loginctl", "poweroff"]'
+        else
+            REBOOT_CMD='["systemctl", "reboot"]'
+            POWEROFF_CMD='["systemctl", "poweroff"]'
+        fi
+
+        sudo tee /etc/greetd/regreet.toml >/dev/null <<EOF
+[background]
+path = "$LOGIN_BG_DEST"
+fit = "Cover"
+
+[GTK]
+application_prefer_dark_theme = true
+cursor_theme_name = "Adwaita"
+icon_theme_name = "$GTK_ICON_NAME"
+font_name = "Ubuntu 11"
+
+[appearance]
+greeting_msg = "Selamat datang kembali"
+
+[commands]
+reboot = $REBOOT_CMD
+poweroff = $POWEROFF_CMD
+EOF
+
+        if [ -f "$REPO_DIR/config/regreet/regreet.css" ]; then
+            sudo cp "$REPO_DIR/config/regreet/regreet.css" /etc/greetd/regreet.css
+        fi
+        sudo chmod 644 /etc/greetd/config.toml /etc/greetd/regreet.toml 2>/dev/null || true
+        [ -f /etc/greetd/regreet.css ] && sudo chmod 644 /etc/greetd/regreet.css
+
+        # Simpan salinan referensi di ~/.config/dawnshell/regreet/
+        mkdir -p "$DAWNSHELL_CFG_DIR/regreet"
+        cp /etc/greetd/config.toml "$DAWNSHELL_CFG_DIR/regreet/greetd-config.toml" 2>/dev/null || true
+        cp /etc/greetd/regreet.toml "$DAWNSHELL_CFG_DIR/regreet/regreet.toml" 2>/dev/null || true
+        [ -f /etc/greetd/regreet.css ] && cp /etc/greetd/regreet.css "$DAWNSHELL_CFG_DIR/regreet/regreet.css" 2>/dev/null || true
+
+        GREETER_INSTALLED="greetd + cage + regreet"
+        ok "Greeter GUI DawnShell (greetd + cage + ReGreet) terkonfigurasi di /etc/greetd/."
+    elif command -v tuigreet >/dev/null 2>&1; then
+        sudo tee /etc/greetd/config.toml >/dev/null <<'EOF'
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --remember --remember-session --sessions /usr/share/wayland-sessions"
+user = "greeter"
+EOF
+        sudo chmod 644 /etc/greetd/config.toml
+        GREETER_INSTALLED="greetd + tuigreet"
+        ok "Greeter TUI (greetd + tuigreet) terkonfigurasi di /etc/greetd/."
+    else
+        warn "Binary greeter (regreet/tuigreet) belum ditemukan; konfigurasi greetd dilewati."
+    fi
+else
+    info "Instalasi greeter dilewati sesuai pilihan menu."
+fi
+
+# ------------------------------------------------------------------------------
+# 14. Sesi Login Wayland & Aktivasi Service Sistem + Greeter
+# ------------------------------------------------------------------------------
+step "9/9 Sesi Login Wayland & Service Sistem"
 
 if [ "$OPT_SESSION" = "1" ]; then
     info "Mendaftarkan sesi Wayland ($SESSION_FILE)..."
@@ -873,11 +1116,12 @@ if [ "$OPT_SESSION" = "1" ]; then
 [Desktop Entry]
 Name=Umbriel (DawnShell)
 Comment=Umbriel Wayland Compositor with DawnShell
-Exec=umbriel -s $BIN_DIR/dawnshell-ctl
+Exec=umbriel -s $SYS_BIN_DIR/dawnshell-ctl
+Icon=dawnshell
 Type=Application
 DesktopNames=Umbriel
 EOF
-    ok "Sesi login 'Umbriel (DawnShell)' terdaftar."
+    ok "Sesi login 'Umbriel (DawnShell)' terdaftar ($SESSION_FILE)."
 
     if [ "$INIT_SYS" = "systemd" ]; then
         info "Mengaktifkan service inti (NetworkManager, bluetooth, power-profiles-daemon)..."
@@ -885,7 +1129,17 @@ EOF
             sudo systemctl enable --now "$svc" >/dev/null 2>&1 || true
         done
         systemctl --user enable --now pipewire pipewire-pulse wireplumber >/dev/null 2>&1 || true
-        ok "Service systemd aktif."
+
+        if [ "$GREETER_INSTALLED" != "none" ]; then
+            info "Menonaktifkan Display Manager lain & mengaktifkan greetd..."
+            for dm in sddm gdm lightdm lxdm ly plasma-login-manager emptty; do
+                sudo systemctl disable "$dm" >/dev/null 2>&1 || true
+            done
+            sudo systemctl enable greetd >/dev/null 2>&1 \
+                && ok "greetd.service diaktifkan (aktif otomatis saat reboot)." \
+                || warn "Gagal mengaktifkan greetd.service secara otomatis."
+        fi
+        ok "Service systemd selesai dikonfigurasi."
     elif [ "$INIT_SYS" = "runit" ]; then
         info "Mengaktifkan service Void Linux (runit)..."
         for svc in dbus NetworkManager bluetoothd power-profiles-daemon; do
@@ -893,6 +1147,15 @@ EOF
                 sudo ln -s "/etc/sv/$svc" "/var/service/" || true
             fi
         done
+        if [ "$GREETER_INSTALLED" != "none" ] && [ -d "/etc/sv/greetd" ]; then
+            for dm in sddm gdm lightdm lxdm ly emptty; do
+                [ -L "/var/service/$dm" ] && sudo rm -f "/var/service/$dm" || true
+            done
+            if [ ! -e "/var/service/greetd" ]; then
+                sudo ln -s "/etc/sv/greetd" "/var/service/" || true
+            fi
+            ok "Service runit greetd aktif (/var/service/greetd)."
+        fi
         ok "Symlink runit selesai diperiksa."
     fi
 else
@@ -905,7 +1168,7 @@ if command -v umbriel >/dev/null 2>&1 && pgrep -x umbriel >/dev/null 2>&1; then
 fi
 
 # ------------------------------------------------------------------------------
-# 14. Ringkasan Akhir
+# 15. Ringkasan Akhir
 # ------------------------------------------------------------------------------
 echo ""
 printf "${C_GRN}╔══════════════════════════════════════════════════════════════════╗${C_RST}\n"
@@ -913,11 +1176,12 @@ printf "${C_GRN}║${C_RST}          ${C_BOLD}Instalasi DawnShell v0.2.1 Selesai
 printf "${C_GRN}╚══════════════════════════════════════════════════════════════════╝${C_RST}\n"
 echo "  • Distro         : $DISTRO_LABEL"
 echo "  • Terminal       : $SELECTED_TERM"
-echo "  • Binary         : $BIN_DIR/dawnshell"
-echo "  • Controller     : $BIN_DIR/dawnshell-ctl"
+echo "  • Binary         : $BIN_DIR/dawnshell (+ $SYS_BIN_DIR/dawnshell)"
+echo "  • Controller     : $SYS_BIN_DIR/dawnshell-ctl"
 echo "  • Config Umbriel : $UMBRIEL_CFG"
 echo "  • Preset Widget  : $WIDGET_PRESET"
-echo "  • Tema Ikon      : $ICON_CHOICE"
+echo "  • Tema Ikon      : $GTK_ICON_NAME (YAMIS/Papirus/Breeze/Adwaita + Nerd Symbols)"
+echo "  • Greeter Login  : $GREETER_INSTALLED"
 echo ""
 
 if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
@@ -927,6 +1191,6 @@ if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
 fi
 
 echo "Langkah selanjutnya:"
-echo "  1. Log out lalu pilih sesi 'Umbriel (DawnShell)' di display manager."
-echo "  2. Atau jalankan langsung di sesi Umbriel sekarang: $BIN_DIR/dawnshell &"
+echo "  1. Reboot (atau log out) -> ReGreet / greeter akan muncul otomatis."
+echo "  2. Pilih sesi 'Umbriel (DawnShell)' lalu login."
 echo "  3. Cek status kesiapan kapan saja dengan: ./install.sh --check"

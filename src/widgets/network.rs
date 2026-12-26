@@ -209,7 +209,7 @@ fn update_ui(button: &Button, icon: &Image, status: NetStatus) {
             icons::apply(
                 icon,
                 &["ethernet", "wired", "wifi"],
-                "network-wired-activated-symbolic",
+                "network-wired-symbolic",
             );
             button.set_tooltip_text(Some("Ethernet Connected"));
         }

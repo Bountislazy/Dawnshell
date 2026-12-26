@@ -218,7 +218,7 @@ impl WallpaperPicker {
             .build();
         stage_meta.append(
             &Image::builder()
-                .icon_name("preferences-desktop-wallpaper")
+                .icon_name("preferences-desktop-wallpaper-symbolic")
                 .pixel_size(16)
                 .css_classes(["wallpick-stage-icon"])
                 .build(),

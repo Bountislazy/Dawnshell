@@ -41,7 +41,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         "Hubungkan",
         "sp-btn-primary",
     );
-    let sync_btn = make_action_button("emblem-synchronizing-symbolic", "Sync Sekarang", "sp-btn");
+    let sync_btn = make_action_button("view-refresh-symbolic", "Sync Sekarang", "sp-btn");
     btn_row.append(&login_btn);
     btn_row.append(&sync_btn);
 
@@ -68,7 +68,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             tab_id: ID,
             tab_title: TITLE,
             section: "Akun Google Drive",
-            icon: "emblem-default-symbolic",
+            icon: "object-select-symbolic",
             title: "Status Terakhir",
             desc: "Kondisi rclone dan hasil sinkronisasi terakhir.",
             keywords: "cloud status sync terakhir",

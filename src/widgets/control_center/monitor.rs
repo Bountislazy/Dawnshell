@@ -223,7 +223,7 @@ pub(super) fn build_monitor_tab() -> (Box, MonitorRefs) {
 
     let cpu_head = Box::new(Orientation::Horizontal, 8);
     cpu_head.set_valign(Align::Center);
-    cpu_head.append(&sym("cpu-symbolic"));
+    cpu_head.append(&sym("computer-symbolic"));
 
     let cpu_title_col = Box::new(Orientation::Vertical, 0);
     cpu_title_col.set_hexpand(true);

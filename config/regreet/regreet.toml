@@ -1,0 +1,16 @@
+[background]
+path = "/usr/share/backgrounds/dawnshell-login.png"
+fit = "Cover"
+
+[GTK]
+application_prefer_dark_theme = true
+cursor_theme_name = "Adwaita"
+icon_theme_name = "yet-another-monochrome-icon-set"
+font_name = "Ubuntu 11"
+
+[appearance]
+greeting_msg = "Selamat datang kembali"
+
+[commands]
+reboot = ["systemctl", "reboot"]
+poweroff = ["systemctl", "poweroff"]

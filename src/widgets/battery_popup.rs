@@ -192,7 +192,7 @@ impl BatteryPopup {
             .valign(Align::Center)
             .css_classes(["battery-hero-icon-wrap"])
             .build();
-        let hero_icon = icons::image(&["battery-100", "battery"], "battery-100-symbolic", 24);
+        let hero_icon = icons::image(&["battery-100", "battery"], "battery-full-symbolic", 24);
         hero_icon.add_css_class("battery-hero-icon");
         hero_icon.set_halign(Align::Center);
         hero_icon.set_valign(Align::Center);
@@ -500,9 +500,25 @@ fn apply_sysfs_only(ui: &UiRefs, snap: &BatterySnapshot) {
     let low = !charging && snap.capacity <= 20;
 
     let bucket = ((snap.capacity + 5) / 10 * 10).clamp(0, 100);
+    let active_theme = gtk::gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d));
+    let pick_battery_icon = |yamis_name: String, adw_name: String, generic: &str| -> String {
+        if let Some(ref t) = active_theme {
+            if t.has_icon(&yamis_name) {
+                return yamis_name;
+            }
+            if t.has_icon(&adw_name) {
+                return adw_name;
+            }
+        }
+        generic.to_string()
+    };
     if charging {
         let exact = format!("battery-{bucket:03}-charging");
-        let fallback = format!("battery-{bucket:03}-charging-symbolic");
+        let fallback = pick_battery_icon(
+            format!("battery-{bucket:03}-charging-symbolic"),
+            format!("battery-level-{bucket}-charging-symbolic"),
+            "battery-full-charging-symbolic",
+        );
         icons::apply(
             &ui.hero_icon,
             &[&exact, "battery-charging", "battery"],
@@ -510,7 +526,18 @@ fn apply_sysfs_only(ui: &UiRefs, snap: &BatterySnapshot) {
         );
     } else {
         let exact = format!("battery-{bucket:03}");
-        let fallback = format!("battery-{bucket:03}-symbolic");
+        let generic = if low {
+            "battery-low-symbolic"
+        } else if bucket >= 90 {
+            "battery-full-symbolic"
+        } else {
+            "battery-good-symbolic"
+        };
+        let fallback = pick_battery_icon(
+            format!("battery-{bucket:03}-symbolic"),
+            format!("battery-level-{bucket}-symbolic"),
+            generic,
+        );
         let level_key = if low { "battery-low" } else { "battery" };
         icons::apply(&ui.hero_icon, &[&exact, level_key, "battery"], &fallback);
     }

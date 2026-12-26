@@ -739,7 +739,7 @@ impl ControlCenter {
         let tab_specs = [
             ("controls", "preferences-other-symbolic", "Controls"),
             ("overview", "view-grid-symbolic", "Overview"),
-            ("monitor", "utilities-system-monitor-symbolic", "Monitor"),
+            ("monitor", "computer-symbolic", "Monitor"),
         ];
         let mut tab_buttons = Vec::new();
         for (id, icon_name, label) in tab_specs {

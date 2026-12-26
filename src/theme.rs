@@ -1164,6 +1164,32 @@ pub fn full_css(id: ThemeId) -> String {
 
 const WIDGET_ICON_THEME: &str = "yet-another-monochrome-icon-set";
 
+fn icon_theme_exists(name: &str) -> bool {
+    let mut dirs = vec![
+        std::path::PathBuf::from("/usr/share/icons"),
+        std::path::PathBuf::from("/usr/local/share/icons"),
+    ];
+    if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+        if !xdg.is_empty() {
+            dirs.insert(0, std::path::PathBuf::from(xdg).join("icons"));
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        dirs.insert(0, std::path::PathBuf::from(&home).join(".local/share/icons"));
+        dirs.insert(0, std::path::PathBuf::from(&home).join(".icons"));
+    }
+    dirs.into_iter().any(|d| d.join(name).join("index.theme").is_file())
+}
+
+fn resolve_widget_icon_theme() -> &'static str {
+    for candidate in [WIDGET_ICON_THEME, "Papirus-Dark", "breeze-dark", "Adwaita"] {
+        if icon_theme_exists(candidate) {
+            return candidate;
+        }
+    }
+    "Adwaita"
+}
+
 fn sync_gtk_settings(id: ThemeId, icon_mode: IconMode) {
     icons::set_app_default_mode(icon_mode == IconMode::AppDefault);
     if gtk::is_initialized() {
@@ -1180,7 +1206,7 @@ fn sync_gtk_settings(id: ThemeId, icon_mode: IconMode) {
             } else {
                 settings.set_gtk_application_prefer_dark_theme(id.is_dark());
             }
-            settings.set_gtk_icon_theme_name(Some(WIDGET_ICON_THEME));
+            settings.set_gtk_icon_theme_name(Some(resolve_widget_icon_theme()));
         }
     }
 }

@@ -79,8 +79,8 @@ impl WidgetKind {
     pub fn icon(self) -> &'static str {
         match self {
             Self::Clock => "preferences-system-time-symbolic",
-            Self::Usage => "utilities-system-monitor-symbolic",
-            Self::Tasks => "emblem-ok-symbolic",
+            Self::Usage => "computer-symbolic",
+            Self::Tasks => "object-select-symbolic",
             Self::Media => "multimedia-player-symbolic",
             Self::Focus => "alarm-symbolic",
             Self::Calendar => "x-office-calendar-symbolic",
@@ -88,7 +88,7 @@ impl WidgetKind {
             Self::Weather => "weather-few-clouds-symbolic",
             Self::Lyrics => "audio-x-generic-symbolic",
             Self::Battery => "battery-good-symbolic",
-            Self::Visualizer => "media-eq-symbolic",
+            Self::Visualizer => "multimedia-volume-control-symbolic",
             Self::Notes => "accessories-text-editor-symbolic",
             Self::User => "avatar-default-symbolic",
             Self::Uptime => "document-open-recent-symbolic",
