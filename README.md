@@ -28,11 +28,16 @@ Wayland desktop shell built in Rust with GTK4, `gtk4-layer-shell`, and Cairo for
 
 ## Install (Arch / CachyOS / Void Linux)
 
+DawnShell ships with an **interactive TUI installer** (`install.sh`) that lets you pick your terminal, Umbriel config profile, desktop widget preset, icon theme, and optional modules before installing—automatically provisioning core Wayland/GTK4/PipeWire dependencies, full UI fonts (`Red Hat Display`, `Ubuntu`, `Spline Sans Mono`, `JetBrainsMono Nerd`, `Noto CJK & Emoji`), icon sets (`YAMIS Monochrome`, `Papirus`, `Adwaita`), Wayland login session, and system services.
+
 ```bash
 git clone https://github.com/Bountislazy/Dawnshell.git
 cd Dawnshell
 chmod +x install.sh
-./install.sh
+./install.sh            # Interactive menu
+./install.sh --check    # Check current dependencies, fonts & icons
+./install.sh --full     # Non-interactive full install
+./install.sh --minimal  # Non-interactive minimal install
 ```
 
 Then log out and select **`Umbriel (DawnShell)`** in your display manager. Make sure `~/.local/bin` is in your `$PATH`.
