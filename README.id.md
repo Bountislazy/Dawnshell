@@ -1,4 +1,4 @@
-# DawnShell `v0.2.0`
+# DawnShell `v0.2.1`
 
 [English](README.md) | **Bahasa Indonesia**
 
