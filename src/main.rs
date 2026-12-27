@@ -11,6 +11,7 @@ mod dock;
 mod easyeffects;
 mod game_mode;
 mod icons;
+mod idle;
 mod ipc;
 mod kitty;
 mod matugen;
@@ -63,6 +64,7 @@ fn main() {
     );
     kitty::apply(&initial_settings);
     easyeffects::ensure_presets_installed();
+    idle::init(&initial_settings);
 
     // `HANDLES_COMMAND_LINE` memungkinkan `dawnshell-ctl wallpaper` (Mod+W),
     // `dawnshell-ctl launcher` (Mod), `dawnshell-ctl control`, `dawnshell-ctl capture`, dan `settings`.
@@ -362,6 +364,7 @@ fn main() {
                         theme::apply_icon_mode(next.icon_mode);
                     }
                     theme::set_font_scale(next.font_scale);
+                    idle::apply_settings(next);
                     motion::set_animations_enabled(next.animations);
                     motion::set_anim_speed(next.anim_speed);
                     capture::set_custom_dirs(
@@ -964,6 +967,45 @@ fn describe_settings_diff(prev: &Settings, next: &Settings) -> Option<(&'static 
     }
     if prev.wallpaper_layout != next.wallpaper_layout {
         return Some(("Layout Wallpaper", format!("Layout: {}", next.wallpaper_layout.label())));
+    }
+    if prev.keep_awake_on_charging != next.keep_awake_on_charging {
+        return Some((
+            "Manajemen Layar",
+            format!(
+                "Tetap menyala saat mengisi daya: {}",
+                on_off(next.keep_awake_on_charging)
+            ),
+        ));
+    }
+    if prev.screen_dim_battery_secs != next.screen_dim_battery_secs {
+        return Some((
+            "Redup Layar (Baterai)",
+            format!("Timeout: {}", idle::format_timeout_label(next.screen_dim_battery_secs)),
+        ));
+    }
+    if prev.screen_sleep_battery_secs != next.screen_sleep_battery_secs {
+        return Some((
+            "Sleep (Baterai)",
+            format!("Timeout: {}", idle::format_timeout_label(next.screen_sleep_battery_secs)),
+        ));
+    }
+    if prev.screen_dim_charging_secs != next.screen_dim_charging_secs {
+        return Some((
+            "Redup Layar (Charging)",
+            format!("Timeout: {}", idle::format_timeout_label(next.screen_dim_charging_secs)),
+        ));
+    }
+    if prev.screen_sleep_charging_secs != next.screen_sleep_charging_secs {
+        return Some((
+            "Sleep (Charging)",
+            format!("Timeout: {}", idle::format_timeout_label(next.screen_sleep_charging_secs)),
+        ));
+    }
+    if prev.screen_dim_percent != next.screen_dim_percent {
+        return Some((
+            "Kecerahan Redup",
+            format!("Target redup layar: {}%", next.screen_dim_percent),
+        ));
     }
     if prev != next {
         return Some(("Pengaturan Diterapkan", "Perubahan disimpan & langsung aktif".to_string()));

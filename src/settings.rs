@@ -334,6 +334,26 @@ fn default_citation_style() -> String {
     "APA".to_string()
 }
 
+fn default_dim_battery_secs() -> u32 {
+    180
+}
+
+fn default_sleep_battery_secs() -> u32 {
+    600
+}
+
+fn default_dim_charging_secs() -> u32 {
+    300
+}
+
+fn default_sleep_charging_secs() -> u32 {
+    1200
+}
+
+fn default_dim_percent() -> u8 {
+    15
+}
+
 /// Konfigurasi modular DawnShell, tersimpan di `~/.config/dawnshell/settings.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -513,6 +533,26 @@ pub struct Settings {
     pub lyrics_script: LyricsScript,
     #[serde(default)]
     pub lyrics_align: LyricsAlign,
+
+    // Manajemen Layar & Daya (Dim Screen & Sleep terpisah untuk Baterai vs Charging)
+    /// Batas waktu idle (detik) sebelum layar diredupkan saat menggunakan baterai (0 = Tidak Pernah).
+    #[serde(default = "default_dim_battery_secs")]
+    pub screen_dim_battery_secs: u32,
+    /// Batas waktu idle (detik) sebelum sleep/suspend saat menggunakan baterai (0 = Tidak Pernah).
+    #[serde(default = "default_sleep_battery_secs")]
+    pub screen_sleep_battery_secs: u32,
+    /// Batas waktu idle (detik) sebelum layar diredupkan saat mengisi daya / AC (0 = Tidak Pernah).
+    #[serde(default = "default_dim_charging_secs")]
+    pub screen_dim_charging_secs: u32,
+    /// Batas waktu idle (detik) sebelum sleep/suspend saat mengisi daya / AC (0 = Tidak Pernah).
+    #[serde(default = "default_sleep_charging_secs")]
+    pub screen_sleep_charging_secs: u32,
+    /// Jika aktif, layar tetap menyala terus saat sedang mengisi daya (abaikan timer dim & sleep charging).
+    #[serde(default)]
+    pub keep_awake_on_charging: bool,
+    /// Target kecerahan (%) saat layar diredupkan (5..=50%).
+    #[serde(default = "default_dim_percent")]
+    pub screen_dim_percent: u8,
 }
 
 impl Default for Settings {
@@ -594,6 +634,12 @@ impl Default for Settings {
             cc_item_scale: 1.0,
             lyrics_script: LyricsScript::Original,
             lyrics_align: LyricsAlign::Center,
+            screen_dim_battery_secs: default_dim_battery_secs(),
+            screen_sleep_battery_secs: default_sleep_battery_secs(),
+            screen_dim_charging_secs: default_dim_charging_secs(),
+            screen_sleep_charging_secs: default_sleep_charging_secs(),
+            keep_awake_on_charging: false,
+            screen_dim_percent: default_dim_percent(),
         }
     }
 }
@@ -621,6 +667,11 @@ impl Settings {
         self.lock_clock_scale = self.lock_clock_scale.clamp(0.7, 1.4);
         self.lock_dim_opacity = self.lock_dim_opacity.clamp(0.15, 0.80);
         self.kitty_padding = self.kitty_padding.clamp(0, 36);
+        self.screen_dim_battery_secs = self.screen_dim_battery_secs.min(14_400);
+        self.screen_sleep_battery_secs = self.screen_sleep_battery_secs.min(14_400);
+        self.screen_dim_charging_secs = self.screen_dim_charging_secs.min(14_400);
+        self.screen_sleep_charging_secs = self.screen_sleep_charging_secs.min(14_400);
+        self.screen_dim_percent = self.screen_dim_percent.clamp(5, 50);
         if self.kitty_font_family.trim().is_empty() {
             self.kitty_font_family = default_kitty_font_family();
         }
@@ -739,6 +790,12 @@ mod tests {
             cc_item_scale: 1.15,
             lyrics_script: LyricsScript::Both,
             lyrics_align: LyricsAlign::Left,
+            screen_dim_battery_secs: 120,
+            screen_sleep_battery_secs: 300,
+            screen_dim_charging_secs: 600,
+            screen_sleep_charging_secs: 1800,
+            keep_awake_on_charging: true,
+            screen_dim_percent: 20,
             wallpaper: Some("/home/bagus/Pictures/nord.png".to_string()),
             wallpaper_dir: Some("/home/bagus/Pictures/Wallpapers".to_string()),
             wallpaper_layout: WallpaperLayout::Slanted,

@@ -1,7 +1,8 @@
 use super::row::{
-    build_row, make_tab_page, section_heading, tab_header, RowSpec, SettingsBlob, SettingsCtx,
+    build_row, make_chip_selector, make_synced_switch, make_tab_page, section_heading, tab_header,
+    RowSpec, SettingsBlob, SettingsCtx,
 };
-use crate::motion;
+use crate::{idle, motion};
 use gtk::prelude::*;
 use gtk::{glib, Align, Box, Button, Label, Orientation, ScrolledWindow, Switch};
 use std::path::PathBuf;
@@ -10,7 +11,7 @@ use std::rc::Rc;
 use std::thread;
 
 pub const ID: &str = "display";
-pub const TITLE: &str = "Display & Input";
+pub const TITLE: &str = "Display & Daya";
 pub const ICON: &str = "video-display-symbolic";
 
 const SCALES: [(&str, f64); 6] = [
@@ -22,11 +23,57 @@ const SCALES: [(&str, f64); 6] = [
     ("150%", 1.5),
 ];
 
+const DIM_BATTERY_OPTS: [(&str, u32); 7] = [
+    ("Off", 0),
+    ("30d", 30),
+    ("1m", 60),
+    ("2m", 120),
+    ("3m", 180),
+    ("5m", 300),
+    ("10m", 600),
+];
+
+const SLEEP_BATTERY_OPTS: [(&str, u32); 6] = [
+    ("Off", 0),
+    ("2m", 120),
+    ("5m", 300),
+    ("10m", 600),
+    ("15m", 900),
+    ("30m", 1800),
+];
+
+const DIM_CHARGING_OPTS: [(&str, u32); 7] = [
+    ("Off", 0),
+    ("1m", 60),
+    ("2m", 120),
+    ("3m", 180),
+    ("5m", 300),
+    ("10m", 600),
+    ("15m", 900),
+];
+
+const SLEEP_CHARGING_OPTS: [(&str, u32); 6] = [
+    ("Off", 0),
+    ("5m", 300),
+    ("10m", 600),
+    ("20m", 1200),
+    ("30m", 1800),
+    ("1j", 3600),
+];
+
+const DIM_PERCENT_OPTS: [(&str, u8); 5] = [
+    ("5%", 5),
+    ("10%", 10),
+    ("15%", 15),
+    ("20%", 20),
+    ("30%", 30),
+];
+
 pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     let (scroller, body) = make_tab_page();
     body.append(&tab_header(
         TITLE,
-        "Skala tampilan monitor dan perilaku touchpad Umbriel. Perubahan diterapkan langsung dan tersimpan permanen.",
+        "Skala monitor, manajemen redup layar & sleep otomatis (baterai vs charging), serta perilaku touchpad.",
     ));
 
     // --- Display scale ---
@@ -111,6 +158,242 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     );
     display_blob.add_row(&r_out);
     body.append(&display_blob.container);
+
+    // --- Manajemen Layar & Daya (Dim Screen & Sleep: Charging vs On Battery) ---
+    body.append(&section_heading("Manajemen Layar & Daya"));
+    let mut power_general_blob = SettingsBlob::new();
+
+    let power_status_pill = Label::builder()
+        .css_classes(["sp-status-pill", "ok"])
+        .build();
+    let (r_power_status, power_status_desc) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Manajemen Layar & Daya",
+            icon: "power-profile-balanced-symbolic",
+            title: "Status Daya Saat Ini",
+            desc: "",
+            keywords: "daya power status baterai charging ac dim redup sleep layar",
+        },
+        &power_status_pill,
+    );
+    power_general_blob.add_row(&r_power_status);
+
+    let sw_keep_awake = make_synced_switch(
+        ctx,
+        |s| s.keep_awake_on_charging,
+        |s, v| s.keep_awake_on_charging = v,
+    );
+    let (r_keep_awake, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Manajemen Layar & Daya",
+            icon: "battery-full-charging-symbolic",
+            title: "Tetap Menyala Saat Mengisi Daya",
+            desc: "Aktif: layar & sistem tetap menyala terus saat charging. Nonaktif: ikuti timer redup & sleep charging di bawah.",
+            keywords: "keep awake tetap menyala charging cas ac tidur sleep dim redup",
+        },
+        &sw_keep_awake,
+    );
+    power_general_blob.add_row(&r_keep_awake);
+
+    let dim_pct_chips = make_chip_selector(
+        ctx,
+        &DIM_PERCENT_OPTS,
+        |s| nearest_u8(s.screen_dim_percent, &DIM_PERCENT_OPTS),
+        |s, v| s.screen_dim_percent = v,
+    );
+    let (r_dim_pct, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Manajemen Layar & Daya",
+            icon: "display-brightness-symbolic",
+            title: "Kecerahan Saat Redup",
+            desc: "Target kecerahan layar ketika timer redup aktif (tidak menerangkan jika layar sudah lebih gelap).",
+            keywords: "dim redup brightness kecerahan layar persen",
+        },
+        &dim_pct_chips,
+    );
+    power_general_blob.add_row(&r_dim_pct);
+    body.append(&power_general_blob.container);
+
+    // --- Mode Mengisi Daya (Charging / AC) ---
+    body.append(&section_heading("Saat Mengisi Daya (Charging / AC)"));
+    let mut charging_blob = SettingsBlob::new();
+
+    let dim_chg_chips = make_chip_selector(
+        ctx,
+        &DIM_CHARGING_OPTS,
+        |s| nearest_u32(s.screen_dim_charging_secs, &DIM_CHARGING_OPTS),
+        |s, v| s.screen_dim_charging_secs = v,
+    );
+    let (r_dim_chg, dim_chg_desc) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Saat Mengisi Daya (Charging / AC)",
+            icon: "display-brightness-symbolic",
+            title: "Redup Layar (Charging)",
+            desc: "Batas waktu tidak aktif sebelum layar meredup saat terhubung ke charger.",
+            keywords: "dim redup layar charging ac cas timeout durasi",
+        },
+        &dim_chg_chips,
+    );
+    charging_blob.add_row(&r_dim_chg);
+
+    let sleep_chg_chips = make_chip_selector(
+        ctx,
+        &SLEEP_CHARGING_OPTS,
+        |s| nearest_u32(s.screen_sleep_charging_secs, &SLEEP_CHARGING_OPTS),
+        |s, v| s.screen_sleep_charging_secs = v,
+    );
+    let (r_sleep_chg, sleep_chg_desc) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Saat Mengisi Daya (Charging / AC)",
+            icon: "weather-clear-night-symbolic",
+            title: "Sleep / Tidur (Charging)",
+            desc: "Batas waktu tidak aktif sebelum sistem masuk mode sleep saat terhubung ke charger.",
+            keywords: "sleep tidur suspend charging ac cas timeout durasi",
+        },
+        &sleep_chg_chips,
+    );
+    charging_blob.add_row(&r_sleep_chg);
+    body.append(&charging_blob.container);
+
+    // --- Mode Baterai (On Battery) ---
+    body.append(&section_heading("Saat Menggunakan Baterai (On Battery)"));
+    let mut battery_blob = SettingsBlob::new();
+
+    let dim_bat_chips = make_chip_selector(
+        ctx,
+        &DIM_BATTERY_OPTS,
+        |s| nearest_u32(s.screen_dim_battery_secs, &DIM_BATTERY_OPTS),
+        |s, v| s.screen_dim_battery_secs = v,
+    );
+    let (r_dim_bat, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Saat Menggunakan Baterai (On Battery)",
+            icon: "battery-good-symbolic",
+            title: "Redup Layar (Baterai)",
+            desc: "Batas waktu tidak aktif sebelum layar meredup saat menggunakan daya baterai.",
+            keywords: "dim redup layar baterai battery timeout durasi hemat daya",
+        },
+        &dim_bat_chips,
+    );
+    battery_blob.add_row(&r_dim_bat);
+
+    let sleep_bat_chips = make_chip_selector(
+        ctx,
+        &SLEEP_BATTERY_OPTS,
+        |s| nearest_u32(s.screen_sleep_battery_secs, &SLEEP_BATTERY_OPTS),
+        |s, v| s.screen_sleep_battery_secs = v,
+    );
+    let (r_sleep_bat, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Saat Menggunakan Baterai (On Battery)",
+            icon: "weather-clear-night-symbolic",
+            title: "Sleep / Tidur (Baterai)",
+            desc: "Batas waktu tidak aktif sebelum sistem masuk mode sleep saat menggunakan daya baterai.",
+            keywords: "sleep tidur suspend baterai battery timeout durasi hemat daya",
+        },
+        &sleep_bat_chips,
+    );
+    battery_blob.add_row(&r_sleep_bat);
+    body.append(&battery_blob.container);
+
+    // Sinkronkan status live daya + sensitivitas baris charging saat keep_awake_on_charging berubah
+    let sync_power_ui: Rc<dyn Fn(&crate::settings::Settings)> = {
+        let pill = power_status_pill.clone();
+        let desc = power_status_desc.clone();
+        let row_dim = r_dim_chg.clone();
+        let row_slp = r_sleep_chg.clone();
+        let d_desc = dim_chg_desc.clone();
+        let s_desc = sleep_chg_desc.clone();
+        Rc::new(move |s| {
+            let mode = idle::current_power_mode();
+            pill.set_label(mode.label());
+            let policy = idle::describe_effective_policy(s, mode);
+            desc.set_label(&format!("Kebijakan aktif: {policy}"));
+            desc.set_visible(true);
+
+            let timers_active = !s.keep_awake_on_charging;
+            row_dim.set_sensitive(timers_active);
+            row_slp.set_sensitive(timers_active);
+            if timers_active {
+                d_desc.set_label(
+                    "Batas waktu tidak aktif sebelum layar meredup saat terhubung ke charger.",
+                );
+                s_desc.set_label(
+                    "Batas waktu tidak aktif sebelum sistem masuk mode sleep saat terhubung ke charger.",
+                );
+            } else {
+                d_desc.set_label(
+                    "Diabaikan sementara karena opsi Tetap Menyala Saat Mengisi Daya sedang aktif.",
+                );
+                s_desc.set_label(
+                    "Diabaikan sementara karena opsi Tetap Menyala Saat Mengisi Daya sedang aktif.",
+                );
+            }
+        })
+    };
+
+    sync_power_ui(&ctx.state.borrow());
+    {
+        let f = sync_power_ui.clone();
+        ctx.on_sync(move |s| f(s));
+    }
+    // Perbarui UI status & sensitivitas segera saat pengguna mengubah toggle / chip di halaman ini
+    {
+        let st = ctx.state.clone();
+        let f = sync_power_ui.clone();
+        sw_keep_awake.connect_active_notify(move |_| {
+            let st_c = st.clone();
+            let f_c = f.clone();
+            glib::idle_add_local_once(move || f_c(&st_c.borrow()));
+        });
+    }
+    for container in [
+        &dim_pct_chips,
+        &dim_chg_chips,
+        &sleep_chg_chips,
+        &dim_bat_chips,
+        &sleep_bat_chips,
+    ] {
+        let mut child = container.first_child();
+        while let Some(w) = child {
+            if let Ok(btn) = w.clone().downcast::<Button>() {
+                let st = ctx.state.clone();
+                let f = sync_power_ui.clone();
+                btn.connect_clicked(move |_| {
+                    f(&st.borrow());
+                });
+            }
+            child = w.next_sibling();
+        }
+    }
 
     // --- Touchpad ---
     body.append(&section_heading("Touchpad"));
@@ -348,4 +631,18 @@ fn set_toml_key(section: &str, key: &str, value: &str) {
     let mut out = lines.join("\n");
     out.push('\n');
     let _ = std::fs::write(&path, out);
+}
+
+fn nearest_u32(val: u32, opts: &[(&str, u32)]) -> u32 {
+    opts.iter()
+        .map(|&(_, v)| v)
+        .min_by_key(|&v| v.abs_diff(val))
+        .unwrap_or(0)
+}
+
+fn nearest_u8(val: u8, opts: &[(&str, u8)]) -> u8 {
+    opts.iter()
+        .map(|&(_, v)| v)
+        .min_by_key(|&v| v.abs_diff(val))
+        .unwrap_or(15)
 }

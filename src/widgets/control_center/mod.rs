@@ -1855,6 +1855,7 @@ impl ControlCenter {
             if let Some(mut child) = slot.take() {
                 let _ = child.kill();
                 let _ = child.wait();
+                crate::idle::set_manual_stay_awake(false);
                 cc_awake.ui.awake_tile.set_state(false, "Off");
             } else {
                 let child = Command::new("systemd-inhibit")
@@ -1872,6 +1873,7 @@ impl ControlCenter {
                     .ok();
                 let active = child.is_some();
                 *slot = child;
+                crate::idle::set_manual_stay_awake(active);
                 cc_awake
                     .ui
                     .awake_tile
