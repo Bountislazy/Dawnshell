@@ -104,9 +104,6 @@ pub fn build(app: &Application) -> ApplicationWindow {
             .build();
         b.connect_clicked(move |btn| {
             let _ = btn;
-            let _ = std::fs::OpenOptions::new().create(true).append(true)
-                .open("/tmp/dawnshell-island.log")
-                .map(|mut f| { use std::io::Write; let _ = writeln!(f, "toggle click: {}", cmd); });
             let _ = std::process::Command::new("sh").arg("-c").arg(cmd).spawn();
         });
         status.append(&b);
@@ -187,9 +184,6 @@ pub fn build(app: &Application) -> ApplicationWindow {
         let viz_in = viz.clone();
         let label_in = label.clone();
         hover.connect_enter(move |_, _, _| {
-            let _ = std::fs::OpenOptions::new().create(true).append(true)
-                .open("/tmp/dawnshell-island.log")
-                .map(|mut f| { use std::io::Write; let _ = writeln!(f, "hover enter"); });
             expanded_in.set(true);
             dash_in.set_visible(true);
             viz_in.set_visible(false);
@@ -281,7 +275,9 @@ pub fn build(app: &Application) -> ApplicationWindow {
                 _ => "Selamat malam",
             };
             label_m.set_label(greet);
-            label_m.set_visible(true);
+            if !expanded_m.get() {
+                label_m.set_visible(true);
+            }
             viz_m.set_visible(false);
             gtk::glib::ControlFlow::Continue
         });
