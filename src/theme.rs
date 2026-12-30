@@ -1068,7 +1068,6 @@ const MODULAR_CSS: &str = concat!(
     "\n",
     include_str!("widgets/audio.css"),
     "\n",
-    include_str!("widgets/orbital.css"),
     "\n",
     include_str!("widgets/battery.css"),
     "\n",

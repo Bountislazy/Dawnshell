@@ -133,8 +133,8 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
                 BarStyle::Transparent => {
                     s.bar_style = BarStyle::Transparent;
                     s.dock_style = DockStyle::Glossy;
-                    s.dock_icon_size = 28;
-                    s.dock_scale = 0.8;
+                    s.dock_icon_size = 32;
+                    s.dock_scale = 0.85;
                     s.dock_auto_hide = true;
                     s.launcher_style = LauncherStyle::Spotlight;
                     s.launcher_blur_backdrop = true;
@@ -378,9 +378,9 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     let (r_analog, _) = build_row(ctx, &scroller, RowSpec {
         tab_id: ID, tab_title: TITLE, section: "Jam di Tengah Bar",
         icon: "preferences-system-time-symbolic",
-        title: "Analog Orbital Mini di Bar",
-        desc: "Jam analog orbital kecil (jarum detik, arc menit, inti aksen) di samping jam digital bar, semua variasi bar.",
-        keywords: "jam analog orbital mini bar clock",
+        title: "Analog Mini di Bar",
+        desc: "Jam analog kecil (jarum detik, arc menit, inti aksen) di samping jam digital bar, semua variasi bar.",
+        keywords: "jam analog mini bar clock",
     }, &sw_analog);
     clock_blob.add_row(&r_analog);
 
@@ -395,98 +395,6 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     clock_blob.add_row(&r_anim);
 
     body.append(&clock_blob.container);
-
-    // 4. Mode Tampilan Popup Orbital (dipusatkan di Settings)
-    body.append(&section_heading("Tampilan Popup Orbital"));
-    let mut orb_blob = SettingsBlob::new();
-
-    let sw_orb_audio = make_synced_switch(
-        ctx,
-        |s| s.orbital_audio,
-        |s, v| s.orbital_audio = v,
-    );
-    let (r_orb_audio, _) = build_row(
-        ctx,
-        &scroller,
-        RowSpec {
-            tab_id: ID,
-            tab_title: TITLE,
-            section: "Tampilan Popup Orbital",
-            icon: "audio-volume-high-symbolic",
-            title: "Orbital Audio",
-            desc: "Gunakan tampilan tata surya orbital untuk popup volume (matikan untuk daftar klasik).",
-            keywords: "orbital audio volume suara klasik popup",
-        },
-        &sw_orb_audio,
-    );
-    orb_blob.add_row(&r_orb_audio);
-
-    let sw_orb_bat = make_synced_switch(
-        ctx,
-        |s| s.orbital_battery,
-        |s, v| s.orbital_battery = v,
-    );
-    let (r_orb_bat, _) = build_row(
-        ctx,
-        &scroller,
-        RowSpec {
-            tab_id: ID,
-            tab_title: TITLE,
-            section: "Tampilan Popup Orbital",
-            icon: "battery-good-symbolic",
-            title: "Orbital Baterai",
-            desc: "Gunakan tampilan orbital untuk popup baterai & profil daya.",
-            keywords: "orbital battery baterai power klasik popup",
-        },
-        &sw_orb_bat,
-    );
-    orb_blob.add_row(&r_orb_bat);
-
-    let sw_orb_cal = make_synced_switch(
-        ctx,
-        |s| s.orbital_calendar,
-        |s, v| s.orbital_calendar = v,
-    );
-    let (r_orb_cal, _) = build_row(
-        ctx,
-        &scroller,
-        RowSpec {
-            tab_id: ID,
-            tab_title: TITLE,
-            section: "Tampilan Popup Orbital",
-            icon: "x-office-calendar-symbolic",
-            title: "Orbital Kalender",
-            desc: "Gunakan tampilan orbital untuk popup jam & kalender.",
-            keywords: "orbital calendar kalender jam klasik popup",
-        },
-        &sw_orb_cal,
-    );
-    orb_blob.add_row(&r_orb_cal);
-
-    let sw_orb_net = make_synced_switch(
-        ctx,
-        |s| s.orbital_wifi,
-        |s, v| {
-            s.orbital_wifi = v;
-            s.orbital_bluetooth = v;
-        },
-    );
-    let (r_orb_net, _) = build_row(
-        ctx,
-        &scroller,
-        RowSpec {
-            tab_id: ID,
-            tab_title: TITLE,
-            section: "Tampilan Popup Orbital",
-            icon: "network-wireless-symbolic",
-            title: "Orbital Wi-Fi & Bluetooth",
-            desc: "Gunakan tampilan orbital ala iNiR untuk popup Wi-Fi & Bluetooth.",
-            keywords: "orbital wifi bluetooth network klasik popup",
-        },
-        &sw_orb_net,
-    );
-    orb_blob.add_row(&r_orb_net);
-    body.append(&orb_blob.container);
 
     // 5. Widget Bar Tambahan
     body.append(&section_heading("Widget Bar Tambahan"));

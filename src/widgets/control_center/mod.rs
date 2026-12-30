@@ -247,7 +247,7 @@ impl QuickTile {
             .build();
 
         let hint = Label::builder()
-            .label("Klik untuk Wi-Fi")
+            .label("Click for Wi-Fi")
             .halign(Align::Start)
             .xalign(0.0)
             .css_classes(["cc-tile-hint"])
@@ -453,6 +453,8 @@ pub(super) struct UiRefs {
     bright_val: Rc<Cell<f64>>,
     bright_wave: DrawingArea,
     bright_pct: Label,
+    bright_adj: Adjustment,
+    bright_pct2: Label,
     media_tag_lbl: Label,
     media_tag_icon: Image,
     media_title: Label,
@@ -793,7 +795,7 @@ impl ControlCenter {
             .child(
                 &Image::builder()
                     .icon_name("document-edit-symbolic")
-                    .pixel_size(13)
+                    .pixel_size(14)
                     .build(),
             )
             .can_focus(false)
@@ -804,7 +806,7 @@ impl ControlCenter {
             .child(
                 &Image::builder()
                     .icon_name("camera-photo-symbolic")
-                    .pixel_size(13)
+                    .pixel_size(14)
                     .build(),
             )
             .can_focus(false)
@@ -815,7 +817,7 @@ impl ControlCenter {
             .child(
                 &Image::builder()
                     .icon_name("window-close-symbolic")
-                    .pixel_size(13)
+                    .pixel_size(14)
                     .build(),
             )
             .can_focus(false)
@@ -847,7 +849,7 @@ impl ControlCenter {
         head_top.append(&greet_col);
         head_top.set_visible(false);
         // Menu util menggantikan Overview: Controls - (menu) - Monitor (ide Bagus)
-        tabs_row.insert_child_after(&util_box, Some(&tab_buttons[0].1));
+        util_box.set_hexpand(true); util_box.set_halign(gtk::Align::End); tabs_row.append(&util_box);
 
         head_row.append(&head_top);
         head_row.append(&time_col);
@@ -902,7 +904,7 @@ impl ControlCenter {
         let awake_tile = QuickTile::new(SVG_AWAKE, "Stay awake", "Off");
         let airplane_tile = QuickTile::new(SVG_AIRPLANE, "Airplane mode", "Off");
         let power_tile = QuickTile::new_chained(SVG_POWER_MODE, "Power mode", "Balanced");
-        let wall_tile = QuickTile::new_chained(SVG_WALLPAPER, "Wallpaper", "Gambar statis");
+        let wall_tile = QuickTile::new_chained(SVG_WALLPAPER, "Wallpaper", "Static image");
         let theme_tile = QuickTile::new_chained(
             SVG_THEME,
             "Theme",
@@ -914,6 +916,10 @@ impl ControlCenter {
         awake_tile.button.add_css_class("tone-green");
         airplane_tile.button.add_css_class("tone-yellow");
         power_tile.button.add_css_class("tone-teal");
+        wifi_tile.button.add_css_class("tile-wifi");
+        power_tile.button.add_css_class("tile-power");
+        theme_tile.button.add_css_class("tile-nav");
+        wall_tile.button.add_css_class("tile-nav");
 
         let (initial_anchor, initial_order) =
             load_tile_layout(settings.borrow().cc_tile_order.as_deref());
@@ -991,10 +997,14 @@ impl ControlCenter {
             build_slider_row("Microphone", "audio-input-microphone-symbolic");
         let (bright_row, bright_val, bright_wave, bright_pct) =
             build_wavy_slider_row("Brightness", SVG_SLIDER);
+        bright_row.set_visible(false);
+        let (bright_pill_row, _bright_icon, bright_adj, bright_scale, bright_pct2) =
+            build_slider_row("Brightness", "display-brightness-symbolic");
 
         sliders_box.append(&vol_row);
         sliders_box.append(&mic_row);
         sliders_box.append(&bright_row);
+        sliders_box.append(&bright_pill_row);
 
         left_col.append(&tiles_fixed);
         left_col.append(&sliders_box);
@@ -1025,7 +1035,7 @@ impl ControlCenter {
             .build();
         let media_tag_icon = Image::builder()
             .icon_name("audio-x-generic-symbolic")
-            .pixel_size(13)
+            .pixel_size(14)
             .build();
         let media_tag_lbl = Label::builder()
             .label("NOTHING PLAYING")
@@ -1464,6 +1474,8 @@ impl ControlCenter {
             bright_val,
             bright_wave,
             bright_pct,
+            bright_adj: bright_adj.clone(),
+            bright_pct2: bright_pct2.clone(),
             media_tag_lbl,
             media_tag_icon,
             media_title,
@@ -2081,6 +2093,18 @@ impl ControlCenter {
             }
         });
 
+        {
+            let ui_b = ui.clone();
+            let tx_b2 = cmd_tx.clone();
+            bright_scale.connect_value_changed(move |sc| {
+                if ui_b.updating_sliders.get() {
+                    return;
+                }
+                let pct = sc.value().round() as i32;
+                ui_b.bright_pct2.set_label(&format!("{pct}%"));
+                let _ = tx_b2.send(ControlCmd::SetBrightness(pct));
+            });
+        }
         let drag_b = GestureDrag::builder().button(1).build();
         let drag_start_x = Rc::new(Cell::new(0.0));
         let bright_last_sent = Rc::new(Cell::new(-1i32));
@@ -2203,7 +2227,7 @@ impl ControlCenter {
         self.set_edit_mode(false);
         self.select_tab(tab);
         self.sync_local_tiles();
-        if self.last_svg_theme.get() != Some(theme::current_id()) {
+        if true {
             self.refresh_all_svgs();
         }
         self.ui.wifi_tile.start_bg_animation();
@@ -2224,7 +2248,11 @@ impl ControlCenter {
         motion::set_class(&self.card, "cc-compact", true);
         motion::set_class(&self.card, "sidebar-mode", false);
         motion::set_class(&self.card, "bar-attached", false);
-        motion::set_class(&self.card, "cc-macos", false);
+        motion::set_class(
+            &self.card,
+            "cc-macos",
+            self.settings.borrow().bar_style == BarStyle::Transparent,
+        );
 
         self.card.set_margin_start(0);
         self.card.set_margin_end(0);
@@ -2238,6 +2266,20 @@ impl ControlCenter {
         self.card.set_vexpand(false);
         self.card.set_width_request(POPOUT_INNER_W);
         self.card.set_height_request(-1);
+
+        // Mode macOS: hero Wi-Fi tanpa gambar latar, kartu putih ringkas
+        let macos = self.settings.borrow().bar_style == BarStyle::Transparent;
+        if let Some(area) = &self.ui.wifi_tile.bg_area {
+            area.set_visible(!macos);
+        }
+        self.ui
+            .wifi_tile
+            .button
+            .set_height_request(if macos { -1 } else { 184 });
+        self.ui
+            .wifi_tile
+            .button
+            .set_overflow(gtk::Overflow::Hidden);
 
         self.head_row.set_orientation(Orientation::Vertical);
         self.head_row.set_spacing(8);
@@ -2312,7 +2354,7 @@ impl ControlCenter {
         self.set_edit_mode(false);
         self.select_tab(tab);
         self.sync_local_tiles();
-        if self.last_svg_theme.get() != Some(theme::current_id()) {
+        if true {
             self.refresh_all_svgs();
         }
 
@@ -3094,7 +3136,7 @@ impl ControlCenter {
         let s = self.settings.borrow();
         let wall_sub = match s.wallpaper.as_deref() {
             Some(p) if is_video_path(Path::new(p)) => "Live video",
-            Some(_) => "Gambar statis",
+            Some(_) => "Static image",
             None => "Tema warna",
         };
         self.ui.wall_tile.set_state(s.wallpaper.is_some(), wall_sub);
@@ -3219,9 +3261,11 @@ fn apply_control_snapshot(ui: &UiRefs, snap: &ControlSnapshot) {
         }));
 
     if let Some(b) = snap.bright_pct {
-        ui.bright_row.set_visible(true);
+        ui.bright_row.set_visible(false);
         ui.bright_val.set((b as f64 / 100.0).clamp(0.0, 1.0));
         ui.bright_pct.set_label(&format!("{b}%"));
+        ui.bright_adj.set_value(b as f64);
+        ui.bright_pct2.set_label(&format!("{b}%"));
         ui.bright_wave.queue_draw();
     } else {
         ui.bright_row.set_visible(false);

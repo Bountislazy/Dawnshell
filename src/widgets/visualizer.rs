@@ -352,13 +352,13 @@ impl VizState {
 /// Membangun face Music Visualizer 5 gaya cantik (full 60/120 FPS VSync fluid):
 /// - `0`: Aurora Bars (mirror pill bars + peak caps melayang)
 /// - `1`: Liquid Wave (3 lapisan ribbon Bézier mengalir)
-/// - `2`: Orbital Ring (spektrum radial 36 spokes + core berdenyut)
+/// - `2`: Aurora Bars (spektrum radial 36 spokes + core berdenyut)
 /// - `3`: Silk Horizon (gelombang simetris dengan pantulan halus)
 /// - `4`: Prism Matrix (grid equalizer LED rounded)
 pub fn build_visualizer_face(style: u8, width: Option<i32>, height: Option<i32>) -> Box {
     let style = style % VISUALIZER_STYLE_COUNT;
     let (def_w, def_h) = match style {
-        2 => (240, 240), // Orbital Ring persegi
+        2 => (240, 240), // Aurora Bars persegi
         4 => (300, 148), // Prism Matrix
         _ => (340, 138), // Aurora / Liquid Wave / Silk Horizon
     };
@@ -469,7 +469,7 @@ fn draw_visualizer(cr: &cairo::Context, w: f64, h: f64, st: &VizState) {
     match st.style {
         0 => draw_aurora_bars(cr, w, h, st, acc, mauve, teal),
         1 => draw_liquid_wave(cr, w, h, st, acc, mauve, teal),
-        2 => draw_orbital_ring(cr, w, h, st, bg, acc, mauve, teal, tx),
+        2 => draw_aurora_bars(cr, w, h, st, acc, mauve, teal),
         3 => draw_silk_horizon(cr, w, h, st, acc, mauve, teal),
         _ => draw_prism_matrix(cr, w, h, st, acc, blue, mauve, teal),
     }
@@ -590,82 +590,6 @@ fn draw_liquid_wave(
     }
 }
 
-/// Gaya 2: Orbital Ring — spektrum radial 36 spokes + core berdenyut mengikuti bass
-#[allow(clippy::too_many_arguments)]
-fn draw_orbital_ring(
-    cr: &cairo::Context,
-    w: f64,
-    h: f64,
-    st: &VizState,
-    bg: (f64, f64, f64),
-    acc: (f64, f64, f64),
-    mauve: (f64, f64, f64),
-    teal: (f64, f64, f64),
-    tx: (f64, f64, f64),
-) {
-    let cx = w * 0.5;
-    let cy = h * 0.5;
-    let min_dim = w.min(h);
-    let base_r = min_dim * 0.25 + st.bass_pulse * 7.0;
-    let max_len = min_dim * 0.21;
-
-    // Halo cahaya luar bernapas mengikuti bass
-    let halo = cairo::RadialGradient::new(cx, cy, base_r * 0.4, cx, cy, base_r + max_len * 0.95);
-    halo.add_color_stop_rgba(0.0, acc.0, acc.1, acc.2, 0.26 * (0.5 + st.bass_pulse));
-    halo.add_color_stop_rgba(0.55, mauve.0, mauve.1, mauve.2, 0.10 * (0.4 + st.energy));
-    halo.add_color_stop_rgba(1.0, acc.0, acc.1, acc.2, 0.0);
-    let _ = cr.set_source(&halo);
-    cr.arc(cx, cy, base_r + max_len * 0.95, 0.0, TAU);
-    let _ = cr.fill();
-
-    // 36 spoke radial simetris berputar perlahan
-    let spokes = 36usize;
-    let rot = st.phase * 0.22;
-    cr.set_line_cap(cairo::LineCap::Round);
-    for i in 0..spokes {
-        let t = i as f64 / spokes as f64;
-        let ang = rot + t * TAU - FRAC_PI_2;
-        let sym = (((t - 0.5).abs() * 2.0) * (BANDS - 1) as f64).round() as usize;
-        let val = st.bars[sym.min(BANDS - 1)];
-        let len = (val * max_len + 4.0).max(4.0);
-        let c = blend3(teal, acc, mauve, t);
-
-        let x0 = cx + base_r * ang.cos();
-        let y0 = cy + base_r * ang.sin();
-        let x1 = cx + (base_r + len) * ang.cos();
-        let y1 = cy + (base_r + len) * ang.sin();
-
-        cr.set_source_rgba(c.0, c.1, c.2, 0.22);
-        cr.set_line_width(7.0);
-        cr.move_to(x0, y0);
-        cr.line_to(x1, y1);
-        let _ = cr.stroke();
-
-        cr.set_source_rgba(c.0, c.1, c.2, 0.95);
-        cr.set_line_width(3.4);
-        cr.move_to(x0, y0);
-        cr.line_to(x1, y1);
-        let _ = cr.stroke();
-    }
-
-    // Core pusat flat tonal
-    cr.set_source_rgba(bg.0, bg.1, bg.2, 0.86);
-    cr.arc(cx, cy, base_r - 4.0, 0.0, TAU);
-    let _ = cr.fill();
-
-    // Cincin aksen tipis
-    cr.set_source_rgba(acc.0, acc.1, acc.2, 0.55 + 0.35 * st.bass_pulse);
-    cr.set_line_width(1.8);
-    cr.arc(cx, cy, base_r - 4.0, 0.0, TAU);
-    let _ = cr.stroke();
-
-    // Titik energi pusat
-    cr.set_source_rgba(tx.0, tx.1, tx.2, 0.85);
-    cr.arc(cx, cy, 4.5 + st.bass_pulse * 4.5, 0.0, TAU);
-    let _ = cr.fill();
-}
-
-/// Gaya 3: Silk Horizon — gelombang simetris penuh dengan pantulan halus
 fn draw_silk_horizon(
     cr: &cairo::Context,
     w: f64,

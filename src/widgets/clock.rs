@@ -128,8 +128,8 @@ fn current_date_time(use_24h: bool, show_seconds: bool) -> (String, String) {
     match glib::DateTime::now_local() {
         Ok(now) => {
             let date = now
-                .format("%-d %b • %a")
-                .map(|s| s.to_string().to_uppercase())
+                .format("%a %b %-d")
+                .map(|s| s.to_string())
                 .unwrap_or_else(|_| "---".to_string());
             let fmt = match (use_24h, show_seconds) {
                 (true, true) => "%H:%M:%S",

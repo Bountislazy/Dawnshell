@@ -1548,7 +1548,7 @@ fn hex_rgb(hex: &str) -> (f64, f64, f64) {
     (b(0), b(2), b(4))
 }
 
-/// Canvas analog orbital: cincin menit, jarum jam/menit/detik, inti matahari
+/// Canvas analog: cincin menit, jarum jam/menit/detik, inti matahari
 /// aksen + bintang deterministik. Digambar ulang 1x/detik (ringan).
 type AnalogState = Rc<Cell<(f64, f64, f64)>>;
 pub(crate) fn build_analog_canvas(size: i32) -> (gtk::DrawingArea, AnalogState) {
@@ -1689,7 +1689,7 @@ fn build_clock_face(style: u8) -> (Box, Option<LiveBinding>) {
             };
             (root, Some(binding))
         }
-        // Gaya 2: kartu glass + analog orbital mini + digital bergulir.
+        // Gaya 2: kartu glass + analog mini + digital bergulir.
         2 => {
             let card = Box::builder()
                 .orientation(Orientation::Horizontal)
@@ -1719,7 +1719,7 @@ fn build_clock_face(style: u8) -> (Box, Option<LiveBinding>) {
             };
             (card, Some(binding))
         }
-        // Gaya 3: analog orbital penuh + digital kecil di bawahnya.
+        // Gaya 3: analog penuh + digital kecil di bawahnya.
         3 => {
             let root = Box::builder()
                 .orientation(Orientation::Vertical)

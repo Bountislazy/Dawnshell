@@ -57,8 +57,9 @@ impl NetworkPopup {
 
         let title = Label::builder()
             .label("Wi-Fi Networks")
-            .halign(gtk::Align::Center)
-            .xalign(0.5)
+            .halign(gtk::Align::Start)
+            .hexpand(true)
+            .xalign(0.0)
             .css_classes(["popup-title"])
             .build();
 
@@ -77,7 +78,8 @@ impl NetworkPopup {
         let footer = Box::builder()
             .orientation(Orientation::Horizontal)
             .spacing(6)
-            .halign(gtk::Align::Center)
+            .halign(gtk::Align::Fill)
+            .hexpand(true)
             .build();
         footer.append(&title);
         footer.append(&refresh_btn);
@@ -442,7 +444,16 @@ fn render_wifi_list(
             .css_classes(["wifi-signal"])
             .build();
 
-        row_box.append(&name_label);
+        if net.in_use {
+            let conn = Label::builder()
+                .label("Connected")
+                .css_classes(["wifi-connected"])
+                .build();
+            row_box.append(&name_label);
+            row_box.append(&conn);
+        } else {
+            row_box.append(&name_label);
+        }
         row_box.append(&sig_label);
         row.set_child(Some(&row_box));
 

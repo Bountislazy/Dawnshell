@@ -582,6 +582,7 @@ pub fn draw_morph_detached(
     bh: f64,
     radius: f64,
     macos: bool,
+    light: bool,
     opacity: f64,
 ) {
     if bw < 6.0 || bh < 6.0 || opacity <= 0.01 {
@@ -600,8 +601,12 @@ pub fn draw_morph_detached(
     let _ = cr.save();
     cr.set_operator(cairo::Operator::Over);
 
-    // Bayangan lembut multi-lapis
-    for (dy, lw, a) in [(4.0, 12.0, 0.06), (2.0, 6.0, 0.09), (1.0, 2.5, 0.12)] {
+    // Bayangan lembut multi-lapis (mode macOS tanpa shadow)
+    for (dy, lw, a) in if macos {
+        [(0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)]
+    } else {
+        [(4.0, 12.0, 0.06), (2.0, 6.0, 0.09), (1.0, 2.5, 0.12)]
+    } {
         let _ = cr.save();
         cr.translate(0.0, dy);
         trace(cr);
@@ -613,7 +618,10 @@ pub fn draw_morph_detached(
 
     trace(cr);
     if macos {
-        cr.set_source_rgba(28.0 / 255.0, 28.0 / 255.0, 32.0 / 255.0, 0.84 * opacity);
+        // Mode macOS: morph transparan, latar digambar kartu itu sendiri
+        cr.set_source_rgba(0.0, 0.0, 0.0, 0.0);
+    } else if light {
+        cr.set_source_rgba(244.0 / 255.0, 244.0 / 255.0, 246.0 / 255.0, 0.92 * opacity);
     } else {
         let (fill_rgb, _) = theme_rgb();
         cr.set_source_rgba(fill_rgb.0, fill_rgb.1, fill_rgb.2, opacity);
@@ -622,6 +630,13 @@ pub fn draw_morph_detached(
 
     // Hairline sheen atas tipis (atau border halus kaca untuk mode macOS)
     if macos {
+        // Tanpa outline luar di mode macOS
+    } else if light {
+        trace(cr);
+        cr.set_source_rgba(0.0, 0.0, 0.0, 0.08 * opacity);
+        cr.set_line_width(1.0);
+        let _ = cr.stroke();
+    } else if macos {
         trace(cr);
         cr.set_source_rgba(1.0, 1.0, 1.0, 0.16 * opacity);
         cr.set_line_width(1.0);

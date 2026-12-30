@@ -159,6 +159,20 @@ pub(super) fn icon_color_for_widget(widget: &impl IsA<gtk::Widget>) -> &'static 
         return pal.red;
     }
     // Quick toggle aktif memakai lingkaran aksen solid -> ikon gelap `on_accent`
+    // Mode macOS: ikon di lingkaran biru aktif/hero harus putih solid
+    {
+        let mut w = widget.clone().upcast::<gtk::Widget>();
+        let mut macos = false;
+        loop {
+            if w.has_css_class("cc-macos") { macos = true; break; }
+            match w.parent() { Some(parent) => w = parent, None => break }
+        }
+        if macos && widget.has_css_class("cc-tile")
+            && (widget.has_css_class("active") || widget.has_css_class("hero"))
+            && !widget.has_css_class("tile-nav") {
+            return "#ffffff";
+        }
+    }
     if widget.has_css_class("active") && widget.has_css_class("cc-tile") && !widget.has_css_class("hero") {
         return pal.on_accent;
     }
@@ -169,11 +183,11 @@ pub(super) fn icon_color_for_widget(widget: &impl IsA<gtk::Widget>) -> &'static 
     {
         return pal.accent;
     }
-    // Kartu kaca gelap macOS: ikon outline putih agar terbaca
+    // Panel frosted terang macOS: ikon gelap agar terbaca
     let mut w = widget.clone().upcast::<gtk::Widget>();
     loop {
         if w.has_css_class("cc-macos") {
-            return "#ffffff";
+            return "#1c1c1e";
         }
         match w.parent() {
             Some(parent) => w = parent,

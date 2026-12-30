@@ -223,3 +223,10 @@
 .calendar-today-btn { background: alpha(var(--accent), 0.14); color: var(--accent); }
 .calendar-today-btn:hover { background: alpha(var(--accent), 0.22); }
 .calendar-nav { background: alpha(var(--surface), 0.85); }
+
+/* Sederhana: satu latar dari kartu popup saja, tanpa bg bertumpuk */
+.calendar-popup { background: transparent; border: none; box-shadow: none; padding: 4px; }
+.calendar-side { background: transparent; border: none; }
+.calendar-grid { background: transparent; border: none; }
+.calendar-nav { background: transparent; border: none; box-shadow: none; }
+.calendar-agenda, .calendar-agenda-row { background: transparent; border: none; }

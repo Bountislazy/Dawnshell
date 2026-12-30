@@ -20,9 +20,6 @@ use crate::widgets::network::NetworkWidget;
 use crate::widgets::network_popup::NetworkPopup;
 use crate::widgets::profile_popup::ProfilePopup;
 use crate::widgets::radial_menu::{RadialAction, RadialMenu};
-use crate::widgets::orbital_popup::{
-    AudioOrbital, BatteryOrbital, CalendarOrbital, NetworkOrbital,
-};
 use crate::widgets::vpn::VpnWidget;
 use crate::widgets::vpn_popup::VpnPopup;
 use crate::widgets::zotero::{ZoteroPopup, ZoteroWidget};
@@ -68,18 +65,14 @@ pub struct BarHandle {
     audio_btn: Button,
     audio_popup: Rc<AudioPopup>,
     audio_stack: gtk::Stack,
-    audio_orbital: Rc<AudioOrbital>,
     battery_btn: Button,
     battery_popup: Rc<BatteryPopup>,
     battery_stack: gtk::Stack,
-    battery_orbital: Rc<BatteryOrbital>,
     calendar_popup: Rc<CalendarPopup>,
     calendar_stack: gtk::Stack,
-    calendar_orbital: Rc<CalendarOrbital>,
     net_btn: Button,
     net_popup: Rc<NetworkPopup>,
     net_stack: gtk::Stack,
-    net_orbital: Rc<NetworkOrbital>,
     avatar: AvatarView,
     profile_popup: Rc<ProfilePopup>,
     profile_settings: Rc<std::cell::RefCell<Settings>>,
@@ -87,6 +80,8 @@ pub struct BarHandle {
     bar_root: CenterBox,
     center_section: Box,
     macos_popup_layout: Rc<Cell<bool>>,
+    app_menu: Box,
+    app_menu_name: Label,
     right_section: Box,
     position: Rc<Cell<crate::settings::BarEdge>>,
     style: Rc<Cell<BarStyle>>,
@@ -103,6 +98,22 @@ pub struct BarHandle {
 }
 
 impl BarHandle {
+    pub fn update_active_app(&self, windows: &[crate::ipc::WindowInfo]) {
+        let name = windows
+            .iter()
+            .find(|w| w.active)
+            .map(|w| {
+                let base = w.app_id.rsplit('.').next().unwrap_or(&w.app_id);
+                let mut c = base.chars();
+                match c.next() {
+                    Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+                    None => "DawnShell".to_string(),
+                }
+            })
+            .unwrap_or_else(|| "DawnShell".to_string());
+        self.app_menu_name.set_label(&name);
+    }
+
     pub fn update_workspaces(&self, workspaces: &[Workspace]) {
         if let Some(active) = workspaces.iter().find(|w| w.focused) {
             self.layout_mode.set_layout(active.layout);
@@ -211,60 +222,36 @@ impl BarHandle {
     pub fn toggle_calendar(&self) {
         self.radial_menu.close();
         let cal = self.calendar_popup.clone();
-        let orb = self.calendar_orbital.clone();
-        let st = self.calendar_stack.clone();
         self.popups
             .toggle_for("calendar", &self.clock.button, &self.bar_root, move || {
-                if st.visible_child_name().as_deref() == Some("orbital") {
-                    orb.refresh();
-                } else {
-                    cal.refresh();
-                }
+                cal.refresh();
             });
     }
 
     pub fn toggle_audio(&self) {
         self.radial_menu.close();
         let aud = self.audio_popup.clone();
-        let orb = self.audio_orbital.clone();
-        let st = self.audio_stack.clone();
         self.popups
             .toggle_for("audio", &self.audio_btn, &self.bar_root, move || {
-                if st.visible_child_name().as_deref() == Some("orbital") {
-                    orb.refresh();
-                } else {
-                    aud.refresh();
-                }
+                aud.refresh();
             });
     }
 
     pub fn toggle_battery(&self) {
         self.radial_menu.close();
         let bat = self.battery_popup.clone();
-        let orb = self.battery_orbital.clone();
-        let st = self.battery_stack.clone();
         self.popups
             .toggle_for("battery", &self.battery_btn, &self.bar_root, move || {
-                if st.visible_child_name().as_deref() == Some("orbital") {
-                    orb.refresh();
-                } else {
-                    bat.refresh();
-                }
+                bat.refresh();
             });
     }
 
     pub fn toggle_wifi(&self) {
         self.radial_menu.close();
         let net = self.net_popup.clone();
-        let orb = self.net_orbital.clone();
-        let st = self.net_stack.clone();
         self.popups
             .toggle_for("wifi", &self.net_btn, &self.bar_root, move || {
-                if st.visible_child_name().as_deref() == Some("orbital") {
-                    orb.refresh();
-                } else {
-                    net.refresh();
-                }
+                net.refresh();
             });
     }
 
@@ -351,6 +338,8 @@ impl BarHandle {
             }
         }
         self.workspaces.set_dot_mode(is_transparent);
+        self.app_menu.set_visible(is_transparent);
+        self.workspaces.container.set_visible(!is_transparent);
         self.avatar.set_path(s.profile_avatar.as_deref());
         *self.profile_settings.borrow_mut() = s.clone();
         self.avatar.area.set_visible(!is_transparent);
@@ -375,32 +364,10 @@ impl BarHandle {
             s.bar_compact || logical_w < 1250,
         );
         motion::set_class(&self.bar_root, "bar-narrow", logical_w < 980);
-        self.layout_mode.button.set_visible(s.bar_show_layout);
+        self.layout_mode.button.set_visible(s.bar_show_layout && !is_transparent);
         self.capture_btn.set_visible(s.bar_show_capture);
         self.clock
             .apply_config(s.clock_show_date, s.clock_24h, s.clock_show_seconds, s.clock_bar_analog, s.clock_animations);
-
-        // Sinkronkan mode tampilan popup [Orbital | Klasik] dari Settings
-        self.audio_stack
-            .set_visible_child_name(if s.orbital_audio { "orbital" } else { "classic" });
-        if !s.orbital_audio {
-            self.audio_orbital.on_close();
-        }
-        self.battery_stack
-            .set_visible_child_name(if s.orbital_battery { "orbital" } else { "classic" });
-        if !s.orbital_battery {
-            self.battery_orbital.on_close();
-        }
-        self.calendar_stack
-            .set_visible_child_name(if s.orbital_calendar { "orbital" } else { "classic" });
-        if !s.orbital_calendar {
-            self.calendar_orbital.on_close();
-        }
-        self.net_stack
-            .set_visible_child_name(if s.orbital_wifi { "orbital" } else { "classic" });
-        if !s.orbital_wifi {
-            self.net_orbital.on_close();
-        }
 
         self.reserve_space.set(s.bar_reserve_space);
         self.set_auto_hide(s.bar_auto_hide);
@@ -620,13 +587,9 @@ where
     let popups = PopupManager::new();
 
     let net_popup = Rc::new(NetworkPopup::new());
-    let net_orbital = Rc::new(NetworkOrbital::new());
     let audio_popup = Rc::new(AudioPopup::new());
-    let audio_orbital = Rc::new(AudioOrbital::new());
     let battery_popup = Rc::new(BatteryPopup::new());
-    let battery_orbital = Rc::new(BatteryOrbital::new());
     let calendar_popup = Rc::new(CalendarPopup::new());
-    let calendar_orbital = Rc::new(CalendarOrbital::new());
     let music_popup = Rc::new(MusicPopup::new());
     let vpn_popup = Rc::new(VpnPopup::new());
     let ai_popup = Rc::new(AiPopup::new());
@@ -635,59 +598,39 @@ where
     let profile_popup = Rc::new(ProfilePopup::new(profile_settings.clone()));
     let cloud_popup = Rc::new(CloudPopup::new());
 
-    // Stack Audio (mode Orbital / Klasik diatur terpusat dari Settings)
+    // Stack Audio
     let audio_stack = gtk::Stack::new();
     audio_stack.set_interpolate_size(true);
     audio_stack.set_hhomogeneous(false);
     audio_stack.set_vhomogeneous(false);
-    audio_stack.add_named(&audio_orbital.content, Some("orbital"));
     audio_stack.add_named(&audio_popup.content, Some("classic"));
-    audio_stack.set_visible_child_name(if initial.orbital_audio {
-        "orbital"
-    } else {
-        "classic"
-    });
+    audio_stack.set_visible_child_name("classic");
 
-    // Stack Baterai (mode Orbital / Klasik diatur terpusat dari Settings)
+    // Stack Baterai
     let battery_stack = gtk::Stack::new();
     battery_stack.set_interpolate_size(true);
     battery_stack.set_hhomogeneous(false);
     battery_stack.set_vhomogeneous(false);
-    battery_stack.add_named(&battery_orbital.content, Some("orbital"));
     battery_stack.add_named(&battery_popup.content, Some("classic"));
-    battery_stack.set_visible_child_name(if initial.orbital_battery {
-        "orbital"
-    } else {
-        "classic"
-    });
+    battery_stack.set_visible_child_name("classic");
 
-    // Stack Kalender (mode Orbital / Klasik diatur terpusat dari Settings)
+    // Stack Kalender
     let calendar_stack = gtk::Stack::new();
     calendar_stack.set_interpolate_size(true);
     // Non-homogeneous: mode yang tidak aktif tidak ikut diukur/dialokasikan,
     // jadi membuka popup tidak membayar layout dua mode sekaligus.
     calendar_stack.set_hhomogeneous(false);
     calendar_stack.set_vhomogeneous(false);
-    calendar_stack.add_named(&calendar_orbital.content, Some("orbital"));
     calendar_stack.add_named(&calendar_popup.content, Some("classic"));
-    calendar_stack.set_visible_child_name(if initial.orbital_calendar {
-        "orbital"
-    } else {
-        "classic"
-    });
+    calendar_stack.set_visible_child_name("classic");
 
-    // Stack Wi-Fi & Bluetooth (mode Orbital / Klasik diatur terpusat dari Settings)
+    // Stack Wi-Fi & Bluetooth
     let net_stack = gtk::Stack::new();
     net_stack.set_interpolate_size(true);
     net_stack.set_hhomogeneous(false);
     net_stack.set_vhomogeneous(false);
-    net_stack.add_named(&net_orbital.content, Some("orbital"));
     net_stack.add_named(&net_popup.content, Some("classic"));
-    net_stack.set_visible_child_name(if initial.orbital_wifi {
-        "orbital"
-    } else {
-        "classic"
-    });
+    net_stack.set_visible_child_name("classic");
 
     popups.register(
         "wifi",
@@ -771,7 +714,40 @@ where
         });
     }
     let layout_widget = LayoutModeWidget::new();
+    // Menu aplikasi ala macOS: nama aplikasi aktif + File/Edit/View/Window/Help
+    let app_menu = Box::builder()
+        .orientation(Orientation::Horizontal)
+        .spacing(14)
+        .valign(Align::Center)
+        .css_classes(["macos-app-menu"])
+        .build();
+    let app_menu_name = Label::builder()
+        .label("DawnShell")
+        .css_classes(["macos-app-name"])
+        .build();
+    app_menu.append(&app_menu_name);
+    for item in ["File", "Edit", "View", "Window", "Help"] {
+        let btn = Button::builder()
+            .label(item)
+            .css_classes(["macos-menu-item", "macos-menu-btn"])
+            .build();
+        if item == "File" {
+            // File membuka file manager default perangkat (mime inode/directory,
+            // di laptop Bagus: Neo), bukan aplikasi yang sedang aktif.
+            btn.connect_clicked(|_| {
+                let home = std::env::var("HOME").unwrap_or_else(|_| "/".to_string());
+                let _ = std::process::Command::new("xdg-open")
+                    .arg(home)
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn();
+            });
+        }
+        app_menu.append(&btn);
+    }
     left_section.append(&radial_menu.trigger);
+    left_section.append(&app_menu);
     left_section.append(&ws_widget.container);
     left_section.append(&layout_widget.button);
     // Section Tengah: Jam & Tanggal (terkunci tepat di tengah layar)
@@ -786,19 +762,11 @@ where
 
     let popups_cal = popups.clone();
     let cal_click = calendar_popup.clone();
-    let cal_orb_click = calendar_orbital.clone();
-    let cal_stack_click = calendar_stack.clone();
     let root_cal = root.clone();
     let clock_widget = ClockWidget::new(move |btn| {
         let cal_refresh = cal_click.clone();
-        let orb_refresh = cal_orb_click.clone();
-        let st = cal_stack_click.clone();
         popups_cal.toggle_for("calendar", btn, &root_cal, move || {
-            if st.visible_child_name().as_deref() == Some("orbital") {
-                orb_refresh.refresh();
-            } else {
-                cal_refresh.refresh();
-            }
+            cal_refresh.refresh();
         });
     });
     center_section.append(&clock_widget.button);
@@ -815,19 +783,11 @@ where
 
     let popups_audio = popups.clone();
     let audio_click = audio_popup.clone();
-    let audio_orb_click = audio_orbital.clone();
-    let audio_stack_click = audio_stack.clone();
     let root_audio = root.clone();
     let audio_widget = AudioWidget::new(move |btn| {
         let audio_refresh = audio_click.clone();
-        let orb_refresh = audio_orb_click.clone();
-        let st = audio_stack_click.clone();
         popups_audio.toggle_for("audio", btn, &root_audio, move || {
-            if st.visible_child_name().as_deref() == Some("orbital") {
-                orb_refresh.refresh();
-            } else {
-                audio_refresh.refresh();
-            }
+            audio_refresh.refresh();
         });
     });
 
@@ -903,37 +863,21 @@ where
 
     let popups_bat = popups.clone();
     let bat_click = battery_popup.clone();
-    let bat_orb_click = battery_orbital.clone();
-    let bat_stack_click = battery_stack.clone();
     let root_bat = root.clone();
     let battery_widget = BatteryWidget::new(move |btn| {
         let bat_refresh = bat_click.clone();
-        let orb_refresh = bat_orb_click.clone();
-        let st = bat_stack_click.clone();
         popups_bat.toggle_for("battery", btn, &root_bat, move || {
-            if st.visible_child_name().as_deref() == Some("orbital") {
-                orb_refresh.refresh();
-            } else {
-                bat_refresh.refresh();
-            }
+            bat_refresh.refresh();
         });
     });
 
     let popups_wifi = popups.clone();
     let net_popup_click = net_popup.clone();
-    let net_orb_click = net_orbital.clone();
-    let net_stack_click = net_stack.clone();
     let root_wifi = root.clone();
     let net_widget = NetworkWidget::new(move |btn| {
         let net_refresh = net_popup_click.clone();
-        let orb_refresh = net_orb_click.clone();
-        let st = net_stack_click.clone();
         popups_wifi.toggle_for("wifi", btn, &root_wifi, move || {
-            if st.visible_child_name().as_deref() == Some("orbital") {
-                orb_refresh.refresh();
-            } else {
-                net_refresh.refresh();
-            }
+            net_refresh.refresh();
         });
     });
 
@@ -1063,17 +1007,13 @@ where
     let ctrl_btn_state = control_btn.clone();
     let cc_state_ref = control_center.clone();
     let clock_btn_state = clock_widget.button.clone();
-    let cal_orb_state = calendar_orbital.clone();
     let audio_btn_state = audio_widget.button.clone();
-    let audio_orb_state = audio_orbital.clone();
     let music_btn_state = music_btn.clone();
     let music_state_ref = music_popup.clone();
     let bat_btn_state = battery_widget.button.clone();
-    let bat_orb_state = battery_orbital.clone();
     let net_btn_state = net_widget.button.clone();
     let vpn_btn_state = vpn_widget.button.clone();
     let zot_btn_state = zotero_widget.button.clone();
-    let net_orb_state = net_orbital.clone();
     let popup_open_flag = popup_open.clone();
     let auto_hide_popup = auto_hide.clone();
     let hidden_popup = hidden.clone();
@@ -1143,14 +1083,8 @@ where
 
         let cal_open = active_page == Some("calendar");
         motion::set_class(&clock_btn_state, "popup-open", cal_open);
-        if !cal_open {
-            cal_orb_state.on_close();
-        }
         let audio_open = active_page == Some("audio");
         motion::set_class(&audio_btn_state, "popup-open", audio_open);
-        if !audio_open {
-            audio_orb_state.on_close();
-        }
         let music_open = active_page == Some("music");
         motion::set_class(&music_btn_state, "popup-open", music_open);
         if !music_open {
@@ -1158,14 +1092,8 @@ where
         }
         let bat_open = active_page == Some("battery");
         motion::set_class(&bat_btn_state, "popup-open", bat_open);
-        if !bat_open {
-            bat_orb_state.on_close();
-        }
         let wifi_open = active_page == Some("wifi");
         motion::set_class(&net_btn_state, "popup-open", wifi_open);
-        if !wifi_open {
-            net_orb_state.on_close();
-        }
         let vpn_open = active_page == Some("vpn");
         motion::set_class(&vpn_btn_state, "popup-open", vpn_open);
         let zot_open = active_page == Some("zotero");
@@ -1259,18 +1187,14 @@ where
         audio_btn: audio_widget.button.clone(),
         audio_popup,
         audio_stack,
-        audio_orbital,
         battery_btn: battery_widget.button.clone(),
         battery_popup,
         battery_stack,
-        battery_orbital,
         calendar_popup,
         calendar_stack,
-        calendar_orbital,
         net_btn: net_widget.button.clone(),
         net_popup,
         net_stack,
-        net_orbital,
         avatar,
         profile_popup,
         profile_settings,
@@ -1278,6 +1202,8 @@ where
         bar_root: root.clone(),
         center_section: center_section.clone(),
         macos_popup_layout: Rc::new(Cell::new(false)),
+        app_menu,
+        app_menu_name,
         right_section: right_section.clone(),
         position: position.clone(),
         style,

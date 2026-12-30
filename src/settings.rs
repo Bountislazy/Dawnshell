@@ -495,17 +495,6 @@ pub struct Settings {
     #[serde(default)]
     pub cc_tile_order: Option<Vec<String>>,
 
-    // Mode tampilan Orbital View untuk Audio, Kalender, Baterai, Wi-Fi, & Bluetooth (default: aktif)
-    #[serde(default = "default_true")]
-    pub orbital_audio: bool,
-    #[serde(default = "default_true")]
-    pub orbital_calendar: bool,
-    #[serde(default = "default_true")]
-    pub orbital_battery: bool,
-    #[serde(default = "default_true")]
-    pub orbital_wifi: bool,
-    #[serde(default = "default_true")]
-    pub orbital_bluetooth: bool,
     // Widget WARP & Cloud: off = tombol hilang + fungsi nonaktif total
     #[serde(default = "default_true")]
     pub warp_enabled: bool,
@@ -708,11 +697,6 @@ impl Default for Settings {
             cc_style: ControlCenterStyle::Center,
             settings_attach_bottom: false,
             cc_tile_order: None,
-            orbital_audio: true,
-            orbital_calendar: true,
-            orbital_battery: true,
-            orbital_wifi: true,
-            orbital_bluetooth: true,
             warp_enabled: true,
             cloud_enabled: true,
             bar_position: BarEdge::Top,
@@ -900,11 +884,6 @@ mod tests {
             cc_style: ControlCenterStyle::Sidebar,
             settings_attach_bottom: true,
             cc_tile_order: Some(vec!["night".to_string(), "theme".to_string()]),
-            orbital_audio: true,
-            orbital_calendar: true,
-            orbital_battery: true,
-            orbital_wifi: true,
-            orbital_bluetooth: true,
             warp_enabled: true,
             cloud_enabled: true,
             bar_position: BarEdge::Bottom,

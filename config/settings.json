@@ -16,11 +16,6 @@
     "airplane",
     "bt"
   ],
-  "orbital_audio": false,
-  "orbital_calendar": false,
-  "orbital_battery": false,
-  "orbital_wifi": false,
-  "orbital_bluetooth": false,
   "bar_position": "top",
   "bar_style": "transparent",
   "bar_show_layout": true,

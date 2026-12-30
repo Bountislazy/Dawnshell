@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-/// Durasi standar (ms) selaras kurva critically-damped Orbital (`cubic-bezier(0.16, 1, 0.3, 1)`):
+/// Durasi standar (ms) selaras kurva heroOut (`cubic-bezier(0.16, 1, 0.3, 1)`):
 /// start responsif lalu meluncur panjang & halus hingga berhenti tanpa sentakan.
 pub const ENTER_MS: u32 = 340;
 pub const EXIT_MS: u32 = 240;

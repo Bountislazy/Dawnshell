@@ -789,7 +789,7 @@ scale.cc-scale > trough > slider {
 
 /* Mode macOS: kartu kaca mengambang ringkas, seragam dengan popup lain */
 .cc-scrim.cc-macos { background-color: transparent; }
-.cc-card.sidebar-mode.cc-macos {
+.cc-card.cc-macos {
     --bg: rgba(255, 255, 255, 0.08);
     --surface: rgba(255, 255, 255, 0.10);
     --surface-hover: rgba(255, 255, 255, 0.16);
@@ -1131,3 +1131,300 @@ scale.cc-scale > trough > slider {
 /* CC macOS: judul bottom-tab disembunyikan (bottom-tab hanya Frame) */
 .cc-card.cc-macos .cc-bottom-footer { opacity: 0; min-height: 0; margin: 0; padding: 0; }
 .cc-card.cc-macos .cc-bottom-footer label { font-size: 0px; }
+
+/* Control Center macOS: frosted terang, kartu putih, ikon lingkaran biru */
+.cc-card.cc-macos {
+    background-color: rgba(235, 245, 255, 0.55);
+    border: 1px solid rgba(255,255,255,0.45);
+    border-radius: 28px;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.28);
+    --text: #1c1c1e;
+    --subtext: rgba(28,28,30,0.62);
+}
+.cc-card.cc-macos label { color: #1c1c1e; }
+.cc-card.cc-macos .cc-tile,
+.cc-card.cc-macos .cc-media-card,
+.cc-card.cc-macos .cc-power-btn {
+    background-color: rgba(255,255,255,0.48);
+    border: 1px solid rgba(255,255,255,0.35);
+    border-radius: 18px;
+    box-shadow: none;
+}
+.cc-card.cc-macos .cc-tile:hover { background-color: rgba(255,255,255,0.62); }
+.cc-card.cc-macos .cc-tile-icon-circle {
+    background-color: #0a84ff;
+    color: #ffffff;
+    border-radius: 999px;
+    min-width: 34px; min-height: 34px;
+}
+.cc-card.cc-macos .cc-tile.active .cc-tile-icon-circle,
+.cc-card.cc-macos .cc-tile.on .cc-tile-icon-circle { background-color: #0a84ff; }
+.cc-card.cc-macos .cc-tile-title { color: #1c1c1e; font-weight: 700; }
+.cc-card.cc-macos .cc-tile-sub { color: rgba(28,28,30,0.62); }
+.cc-card.cc-macos scale trough {
+    min-height: 26px;
+    border-radius: 999px;
+    background-color: rgba(120,140,160,0.35);
+}
+.cc-card.cc-macos scale highlight {
+    border-radius: 999px;
+    background-color: rgba(255,255,255,0.92);
+}
+.cc-card.cc-macos scale slider {
+    min-width: 26px; min-height: 26px;
+    border-radius: 999px;
+    background-color: #ffffff;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+}
+.cc-card.cc-macos .cc-tab { color: rgba(28,28,30,0.65); }
+.cc-card.cc-macos .cc-tab.active { background-color: rgba(255,255,255,0.65); color: #1c1c1e; }
+.cc-card.cc-macos .cc-tile .cc-tile-title { color: #1c1c1e; }
+.cc-card.cc-macos .cc-tile .cc-tile-sub { color: rgba(28,28,30,0.62); }
+.cc-card.cc-macos scale highlight { background-color: rgba(255,255,255,0.95); }
+.cc-card.cc-macos .cc-tab label { color: rgba(28,28,30,0.75); }
+
+/* Perbaikan macOS CC: panel solid frosted, tanpa ungu, tanpa hero gambar */
+.cc-card.cc-macos { background-color: rgba(242, 246, 250, 0.94); }
+.cc-card.cc-macos .cc-tile,
+.cc-card.cc-macos .cc-media-card,
+.cc-card.cc-macos .cc-power-btn { background-color: rgba(255,255,255,0.85); border-color: rgba(0,0,0,0.06); }
+.cc-card.cc-macos .cc-tile.active { border-color: rgba(0,0,0,0.08); box-shadow: none; }
+.cc-card.cc-macos .cc-tile .cc-tile-icon-circle,
+.cc-card.cc-macos .cc-tile.active .cc-tile-icon-circle,
+.cc-card.cc-macos .cc-tile.tone-mauve.active .cc-tile-icon-circle,
+.cc-card.cc-macos .cc-tile.tone-yellow.active .cc-tile-icon-circle,
+.cc-card.cc-macos .cc-tile.tone-green.active .cc-tile-icon-circle { background-color: #0a84ff; color: #ffffff; }
+.cc-card.cc-macos .cc-tile .cc-tile-sub,
+.cc-card.cc-macos .cc-tile.active .cc-tile-sub { color: rgba(28,28,30,0.60); }
+.cc-card.cc-macos .cc-hero-inner { background-image: none; background-color: rgba(255,255,255,0.85); }
+.cc-card.cc-macos scale highlight { background-color: #ffffff; }
+.cc-card.cc-macos scale trough { background-color: rgba(120,130,145,0.35); }
+
+/* macOS CC final: kalahkan aturan cc-popout ungu */
+.cc-card.cc-popout.cc-macos .cc-tile.tone-mauve.active,
+.cc-card.cc-popout.cc-macos .cc-tile.tone-yellow.active,
+.cc-card.cc-popout.cc-macos .cc-tile.tone-green.active,
+.cc-card.cc-popout.cc-macos .cc-tile.tone-teal.active { border-color: rgba(0,0,0,0.08); background-color: rgba(255,255,255,0.85); }
+.cc-card.cc-popout.cc-macos .cc-tile.active .cc-tile-icon-circle { background-color: #0a84ff; color: #ffffff; }
+.cc-card.cc-popout.cc-macos .cc-tile.active .cc-tile-sub,
+.cc-card.cc-popout.cc-macos .cc-tile.active .cc-tile-icon { color: rgba(28,28,30,0.60); }
+.cc-card.cc-popout.cc-macos scale.cc-scale > trough { background-color: rgba(120,130,145,0.35); min-height: 22px; border-radius: 999px; }
+.cc-card.cc-popout.cc-macos scale.cc-scale > trough > highlight { background-color: #ffffff; border-radius: 999px; }
+.cc-card.cc-popout.cc-macos scale.cc-scale > trough > slider { background-color: #ffffff; min-width: 22px; min-height: 22px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,0.25); }
+.cc-card.cc-macos label { color: #1c1c1e; }
+.cc-card.cc-macos .cc-power-btn { color: #1c1c1e; }
+.cc-card.cc-macos .cc-slider-name,
+.cc-card.cc-macos .cc-slider-pct,
+.cc-card.cc-macos .cc-slider-icon { color: #1c1c1e; }
+.cc-card.cc-macos .cc-sliders { background-color: rgba(255,255,255,0.85); border-radius: 18px; }
+.cc-card.cc-macos .cc-power-btn image { color: #1c1c1e; -gtk-icon-style: regular; }
+.cc-card.cc-popout.cc-macos .cc-tile.active { border-color: rgba(0,0,0,0.08); }
+
+/* === Control Center macOS final (mockup Bagus 2026-12-30) === */
+.cc-card.cc-macos {
+    background-color: rgba(246,246,248,0.94);
+    border: 1px solid rgba(0,0,0,0.08);
+    border-radius: 20px;
+    padding: 14px;
+}
+.cc-card.cc-macos .cc-tile,
+.cc-card.cc-macos .cc-sliders,
+.cc-card.cc-macos .cc-media-card {
+    background-color: rgba(255,255,255,0.78);
+    border: 1px solid rgba(0,0,0,0.06);
+    border-radius: 14px;
+    box-shadow: none;
+}
+.cc-card.cc-popout.cc-macos .cc-tile.active { border-color: rgba(0,0,0,0.06); background-color: rgba(255,255,255,0.78); }
+/* Off = abu, On = biru */
+.cc-card.cc-macos .cc-tile .cc-tile-icon-circle {
+    background-color: rgba(120,120,128,0.14);
+    color: #3a3a3c;
+    min-width: 36px; min-height: 36px;
+}
+.cc-card.cc-popout.cc-macos .cc-tile.active .cc-tile-icon-circle {
+    background-color: #007aff;
+    color: #ffffff;
+}
+.cc-card.cc-macos .cc-tile-title { color: #1c1c1e; font-weight: 700; }
+.cc-card.cc-macos .cc-tile-sub,
+.cc-card.cc-popout.cc-macos .cc-tile.active .cc-tile-sub { color: #636366; }
+/* Slider seragam pill */
+.cc-card.cc-macos .cc-slider-name { color: #1c1c1e; font-weight: 600; font-size: 12px; }
+.cc-card.cc-macos .cc-slider-pct { color: #636366; font-size: 12px; }
+.cc-card.cc-macos .cc-slider-icon { color: #3a3a3c; }
+.cc-card.cc-popout.cc-macos scale.cc-scale > trough {
+    min-height: 24px; border-radius: 999px;
+    background-color: rgba(120,120,128,0.16);
+}
+.cc-card.cc-popout.cc-macos scale.cc-scale > trough > highlight {
+    background-color: #ffffff; border-radius: 999px;
+}
+.cc-card.cc-popout.cc-macos scale.cc-scale > trough > slider {
+    min-width: 20px; min-height: 20px; border-radius: 999px;
+    background-color: #ffffff;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.20);
+}
+/* Tombol daya */
+.cc-card.cc-macos .cc-power-btn {
+    background-color: rgba(255,255,255,0.82);
+    border: 1px solid rgba(0,0,0,0.07);
+    border-radius: 12px;
+    min-height: 44px;
+    color: #1c1c1e;
+}
+.cc-card.cc-macos .cc-power-btn:hover { background-color: #ffffff; }
+.cc-card.cc-macos .cc-power-btn image { color: #1c1c1e; }
+/* Header segmented */
+.cc-card.cc-macos .cc-tabs {
+    background-color: rgba(120,120,128,0.12);
+    border-radius: 999px;
+    padding: 3px;
+}
+.cc-card.cc-macos .cc-tab { color: #636366; border-radius: 999px; min-height: 32px; }
+.cc-card.cc-macos .cc-tab.active {
+    background-color: #ffffff; color: #1c1c1e;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+}
+.cc-card.cc-macos .cc-util-wrap { background-color: transparent; border: none; }
+.cc-card.cc-macos .popup-icon-btn { color: #3a3a3c; min-width: 28px; min-height: 28px; }
+.cc-card.cc-popout.cc-macos .cc-sliders .cc-slider-name { color: #1c1c1e; }
+.cc-card.cc-popout.cc-macos .cc-sliders .cc-slider-pct { color: #636366; }
+.cc-card.cc-popout.cc-macos .cc-sliders .cc-slider-icon { color: #3a3a3c; }
+.cc-card.cc-macos .cc-power-btn.danger { background-color: rgba(255,59,48,0.12); color: #ff3b30; }
+/* Mockup persis: hanya Wi-Fi & Power mode biru, nav abu */
+.cc-card.cc-popout.cc-macos .cc-tile.tile-nav.active .cc-tile-icon-circle {
+    background-color: rgba(120,120,128,0.14); color: #3a3a3c;
+}
+.cc-card.cc-macos .cc-tile.hero { background-color: rgba(255,255,255,0.82); }
+.cc-card.cc-macos .cc-tile-title.hero { color: #1c1c1e; }
+
+/* Rounded persis mockup HTML: panel 20, tile 14, segmented 10/8, power 12 */
+.cc-card.cc-macos {
+    border-radius: 20px;
+    background-color: #f4f4f6;
+    border: 1px solid rgba(0,0,0,0.10);
+    box-shadow: 0 20px 50px rgba(0,0,0,0.18);
+}
+.cc-card.cc-macos .cc-tile,
+.cc-card.cc-macos .cc-sliders,
+.cc-card.cc-macos .cc-media-card {
+    border-radius: 14px;
+    background-color: rgba(255,255,255,0.85);
+    border: 1px solid rgba(0,0,0,0.06);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+}
+.cc-card.cc-macos .cc-tabs {
+    border-radius: 10px;
+    background-color: rgba(0,0,0,0.06);
+    border: 1px solid rgba(0,0,0,0.04);
+    padding: 2px;
+}
+.cc-card.cc-macos .cc-tab { border-radius: 8px; min-height: 28px; }
+.cc-card.cc-macos .cc-tab.active { border-radius: 8px; }
+.cc-card.cc-macos .cc-power-btn { border-radius: 12px; min-height: 44px; }
+.cc-card.cc-macos .popup-icon-btn { border-radius: 8px; min-width: 28px; min-height: 28px; }
+.cc-card.cc-macos .cc-tile-icon-circle { border-radius: 999px; min-width: 32px; min-height: 32px; }
+.cc-card.cc-macos .cc-tile.hero .cc-tile-icon-circle { min-width: 36px; min-height: 36px; }
+
+/* Glass: panel tembus blur compositor, kartu kaca di atasnya */
+.cc-card.cc-macos {
+    background-color: rgba(244,244,246,0.68);
+    border: 1px solid rgba(255,255,255,0.55);
+    box-shadow: 0 20px 50px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.65);
+}
+.cc-card.cc-macos .cc-tile,
+.cc-card.cc-macos .cc-sliders,
+.cc-card.cc-macos .cc-media-card,
+.cc-card.cc-macos .cc-power-btn {
+    background-color: rgba(255,255,255,0.52);
+    border: 1px solid rgba(255,255,255,0.55);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04), inset 0 1px 0 rgba(255,255,255,0.60);
+}
+.cc-card.cc-macos .cc-tile:hover,
+.cc-card.cc-macos .cc-power-btn:hover { background-color: rgba(255,255,255,0.72); }
+.cc-card.cc-macos .cc-tabs { background-color: rgba(0,0,0,0.06); }
+.cc-card.cc-macos .cc-tab.active { background-color: rgba(255,255,255,0.88); }
+.cc-card.cc-macos .cc-tile.hero .cc-tile-sub,
+.cc-card.cc-macos .cc-tile.hero label { color: #636366; }
+.cc-card.cc-macos .cc-tile.hero .cc-tile-title { color: #1c1c1e; }
+.cc-card.cc-macos .cc-tile.hero {
+    border-radius: 14px;
+    overflow: hidden;
+}
+.cc-card.cc-macos .cc-hero-inner { border-radius: 14px; }
+.cc-card.cc-macos { background-color: rgba(244,244,246,0.88); }
+.cc-card.cc-macos .cc-tile.hero { border-radius: 14px; overflow: hidden; }
+
+/* Menu Wi-Fi rounded: latar putih di cc-hero-inner harus ikut membulat */
+.cc-card.cc-macos .cc-tile.hero {
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    border-radius: 14px;
+    overflow: hidden;
+    padding: 0;
+}
+.cc-card.cc-macos .cc-hero-inner {
+    background-color: rgba(255,255,255,0.85);
+    border: 1px solid rgba(0,0,0,0.06);
+    border-radius: 14px;
+    padding: 12px 14px;
+}
+.cc-card.cc-macos .cc-sig-bar { background-color: #007aff; border-radius: 2px; }
+.cc-card.cc-macos .cc-tile-hint { color: #636366; }
+
+/* Bedah tuntas: slider biru, chevron gelap, panel solid glass */
+.cc-card.cc-macos { background-color: rgba(244,244,246,0.94); }
+.cc-card.cc-popout.cc-macos scale.cc-scale > trough { background-color: rgba(0,0,0,0.10); }
+.cc-card.cc-popout.cc-macos scale.cc-scale > trough > highlight { background-color: #007aff; }
+.cc-card.cc-popout.cc-macos scale.cc-scale > trough > slider {
+    background-color: #ffffff;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.28);
+    border: 1px solid rgba(0,0,0,0.08);
+}
+.cc-card.cc-macos .cc-tile-chevron,
+.cc-card.cc-macos .cc-chevron { color: #8e8e93; }
+.cc-card.cc-macos .cc-power-btn { min-height: 38px; }
+.cc-card.cc-macos .cc-tab { color: #48484a; }
+.cc-card.cc-macos .popup-icon-btn { color: #3a3a3c; }
+.cc-card.cc-popout.cc-macos .cc-tile.tile-power.active {
+    background-color: rgba(0,122,255,0.08);
+    border-color: rgba(0,122,255,0.25);
+}
+.cc-card.cc-macos { background-color: rgba(244,244,246,0.97); }
+.cc-card.cc-macos .popup-icon-btn,
+.cc-card.cc-macos .popup-icon-btn image,
+.cc-card.cc-macos .cc-util-wrap button {
+    color: #3a3a3c;
+    opacity: 1;
+}
+
+/* Monitor mode macOS: teks gelap, kartu putih berbatas */
+.cc-card.cc-macos .cc-mon-card {
+    background-color: rgba(255,255,255,0.78);
+    border: 1px solid rgba(0,0,0,0.06);
+    border-radius: 14px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+}
+.cc-card.cc-macos .cc-mon-title,
+.cc-card.cc-macos .cc-mon-val,
+.cc-card.cc-macos .cc-mon-big,
+.cc-card.cc-macos .cc-mon-stat-v { color: #1c1c1e; }
+.cc-card.cc-macos .cc-mon-sub,
+.cc-card.cc-macos .cc-mon-stat-k { color: #5c5c60; }
+.cc-card.cc-macos .cc-mon-icon,
+.cc-card.cc-macos .cc-mon-bat-icon { color: #3a3a3c; }
+.cc-card.cc-macos .cc-mon-pill {
+    background-color: rgba(0,0,0,0.06);
+    color: #3a3a3c;
+}
+.cc-card.cc-macos .battery-level-bar trough { background-color: rgba(0,0,0,0.10); }
+.cc-card.cc-macos .battery-level-bar progress { background-color: #007aff; }
+.cc-card.cc-popout.cc-macos label.cc-mon-title,
+.cc-card.cc-popout.cc-macos label.cc-mon-val,
+.cc-card.cc-popout.cc-macos label.cc-mon-big,
+.cc-card.cc-popout.cc-macos label.cc-mon-stat-v,
+.cc-card.cc-popout.cc-macos label.cc-mon-pill { color: #1c1c1e; }
+.cc-card.cc-popout.cc-macos label.cc-mon-sub,
+.cc-card.cc-popout.cc-macos label.cc-mon-stat-k { color: #5c5c60; }

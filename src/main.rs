@@ -592,6 +592,7 @@ fn main() {
                                 ipc::clamp_floating_below_bar(&win_list, bar_handle.bar_height());
                             }
                             dock_handle.update_windows(&win_list);
+                            bar_handle.update_active_app(&win_list);
                             gm.update_windows(&win_list);
                             desktop_handle.set_covered(win_list.iter().any(|w| {
                                 w.visible

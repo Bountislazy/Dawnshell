@@ -21,7 +21,6 @@ pub mod lockscreen;
 pub mod music_popup;
 pub mod network;
 pub mod network_popup;
-pub mod orbital_popup;
 pub mod cloud_popup;
 pub mod profile_popup;
 pub mod osd;

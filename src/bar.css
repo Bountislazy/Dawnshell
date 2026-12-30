@@ -486,3 +486,12 @@ label { font-feature-settings: "tnum" 1; }
     box-shadow: 0 1px 0 alpha(var(--text), 0.08);
     padding: 2px 14px;
 }
+
+/* Bar macOS ramping + menu aplikasi */
+.bar-container.bar-transparent { padding: 1px 12px; font-size: 13px; }
+.macos-app-menu { margin-left: 6px; }
+.macos-app-name { font-weight: 800; color: #ffffff; }
+.macos-menu-item { color: rgba(255,255,255,0.88); }
+
+.macos-menu-btn { background: transparent; border: none; box-shadow: none; padding: 2px 4px; min-height: 0; }
+.macos-menu-btn:hover { background: alpha(var(--text), 0.12); border-radius: 6px; }

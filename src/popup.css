@@ -195,3 +195,42 @@
     font-weight: 600;
     font-feature-settings: "tnum";
 }
+
+/* macOS detached: padding wadah kecil, tanpa bingkai glass */
+.popup-container.detached.macos .popup-page { margin: 4px; }
+.popup-container.detached.macos .popup-page { margin: 0; }
+.popup-clip.detached.macos { padding: 0; }
+
+/* Popup Wi-Fi mode macOS: light glass seragam Control Center */
+.popup-container.detached.macos .popup-wifi {
+    background-color: rgba(244,244,246,0.97);
+    border: 1px solid rgba(0,0,0,0.08);
+    border-radius: 20px;
+    padding: 14px;
+}
+.popup-container.detached.macos .popup-wifi label { color: #1c1c1e; }
+.popup-container.detached.macos .popup-wifi .wifi-row {
+    background-color: rgba(255,255,255,0.85);
+    border: 1px solid rgba(0,0,0,0.06);
+    border-radius: 14px;
+    padding: 10px 12px;
+}
+.popup-container.detached.macos .popup-wifi .wifi-separator { background-color: rgba(0,0,0,0.08); }
+.popup-container.detached.macos .popup-wifi button { color: #3a3a3c; }
+.popup-container.detached.macos .popup-wifi .wifi-separator { opacity: 0; min-height: 0; margin: 0; }
+.popup-container.detached.macos { border: none; box-shadow: none; background-color: transparent; }
+.popup-container.detached.macos .popup-wifi .wifi-item {
+    background-color: rgba(0,0,0,0.03);
+    border: 1px solid rgba(0,0,0,0.05);
+    border-radius: 14px;
+    padding: 10px 12px;
+}
+.popup-container.detached.macos .popup-wifi .wifi-item.active {
+    background-color: rgba(0,122,255,0.08);
+    border-color: rgba(0,122,255,0.25);
+}
+.popup-container.detached.macos .popup-wifi label.wifi-connected {
+    color: #007aff;
+    font-size: 11px;
+    font-weight: 600;
+}

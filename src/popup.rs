@@ -706,7 +706,9 @@ fn build_morph_host(
                 let mac = h.macos.get();
                 let rad = if mac { 18.0 } else { 20.0 };
                 let eff_op = if iris_on { 1.0 } else { op };
-                draw_morph_detached(cr, bx, by_card, bw, bh, rad, mac, eff_op);
+                let light = mac
+                    && h.active_name.borrow().as_deref() == Some("control");
+                draw_morph_detached(cr, bx, by_card, bw, bh, rad, mac, light, eff_op);
             } else {
                 let edge = match pos {
                     BarPosition::Top => AttachEdge::Top,
