@@ -64,15 +64,11 @@ pub struct BarHandle {
     zotero_popup: Rc<ZoteroPopup>,
     audio_btn: Button,
     audio_popup: Rc<AudioPopup>,
-    audio_stack: gtk::Stack,
     battery_btn: Button,
     battery_popup: Rc<BatteryPopup>,
-    battery_stack: gtk::Stack,
     calendar_popup: Rc<CalendarPopup>,
-    calendar_stack: gtk::Stack,
     net_btn: Button,
     net_popup: Rc<NetworkPopup>,
-    net_stack: gtk::Stack,
     avatar: AvatarView,
     profile_popup: Rc<ProfilePopup>,
     profile_settings: Rc<std::cell::RefCell<Settings>>,
@@ -1143,16 +1139,24 @@ where
     avatar.area.set_valign(Align::Center);
     avatar.area.set_margin_start(4);
     avatar.area.set_cursor_from_name(Some("pointer"));
-    avatar.area.set_tooltip_text(Some("Profil & spesifikasi laptop"));
+    avatar.area.set_tooltip_text(Some("Control Center"));
     {
         let popups_p = popups.clone();
         let profile_click = profile_popup.clone();
+        let cc_avatar = control_center.clone();
+        let pre_avatar = pre_ctrl.clone();
         let root_p = root.clone();
         let area = avatar.area.clone();
         let click = gtk::GestureClick::builder().button(1).build();
         click.connect_released(move |_, _, _, _| {
             let refresh = profile_click.clone();
-            popups_p.toggle_for("profile", &area, &root_p, move || refresh.refresh());
+            let _ = &refresh;
+            let cc_c = cc_avatar.clone();
+            let pre_c = pre_avatar.clone();
+            popups_p.toggle_for("control", &area, &root_p, move || {
+                pre_c();
+                cc_c.prepare_for_popup("controls");
+            });
         });
         avatar.area.add_controller(click);
     }
@@ -1182,6 +1186,18 @@ where
     right_section.append(&zotero_widget.button);
     right_section.append(&right_sep);
     right_section.append(&capture_btn);
+    let gear_btn = Button::builder()
+        .child(&Image::builder().icon_name("emblem-system-symbolic").pixel_size(16).build())
+        .tooltip_text("Settings")
+        .css_classes(["settings-btn"])
+        .build();
+    gear_btn.connect_clicked(move |_| {
+        let _ = std::process::Command::new("/home/bagus/dawnshell/target/release/dawnshell")
+            .arg("settings")
+            .spawn();
+    });
+    right_section.append(&gear_btn);
+    control_btn.set_visible(false);
     right_section.append(&control_btn);
     right_section.append(&avatar.area);
 
@@ -1224,7 +1240,7 @@ where
 
     // Dynamic Island modular (src/island): layer Overlay terpisah
     let island_window = crate::island::window::build(app);
-    island_window.present();
+    let _ = &island_window;
     let _ = &island;
 
     root.set_start_widget(Some(&left_section));
@@ -1255,15 +1271,11 @@ where
         zotero_popup,
         audio_btn: audio_widget.button.clone(),
         audio_popup,
-        audio_stack,
         battery_btn: battery_widget.button.clone(),
         battery_popup,
-        battery_stack,
         calendar_popup,
-        calendar_stack,
         net_btn: net_widget.button.clone(),
         net_popup,
-        net_stack,
         avatar,
         profile_popup,
         profile_settings,

@@ -174,7 +174,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     let wifi_entry = gtk::Entry::builder()
         .text(ctx.state.borrow().wifi_card_bg.clone().unwrap_or_default())
         .placeholder_text("~/Pictures/wifi.gif atau .png")
-        .width_chars(20)
+        .width_chars(30)
         .css_classes(["sp-entry"])
         .build();
     let wifi_browse = Button::builder()
@@ -216,7 +216,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
                 .build();
             let ctx_d = ctx_c.clone();
             let ent_d = entry.clone();
-            dialog.open(Some(&ctx_c.window), gio::Cancellable::NONE, move |res| {
+            dialog.open(None::<&gtk::Window>, gio::Cancellable::NONE, move |res| {
                 if let Ok(file) = res {
                     if let Some(p) = file.path() {
                         let s = p.to_string_lossy().to_string();
@@ -273,7 +273,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             section: "Ikon & Kartu Wi-Fi",
             icon: "image-x-generic-symbolic",
             title: "Background Kartu Wi-Fi (GIF / Gambar)",
-            desc: "Pilih PNG/JPG/WebP/GIF untuk kartu hero Wi-Fi di Control Center.",
+            desc: "Gambar/GIF kartu Wi-Fi Control Center.",
             keywords: "wifi card background gambar gif png jpg control center",
         },
         &wifi_wrap,
@@ -306,7 +306,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             section: "Jendela & Tipografi",
             icon: "preferences-desktop-font-symbolic",
             title: "Skala Font Shell",
-            desc: "Memperbesar/memperkecil teks di bar, popup, Control Center, dan Settings tanpa mengubah skala monitor.",
+            desc: "Ukuran teks shell, tanpa mengubah skala monitor.",
             keywords: "font ukuran teks skala besar kecil huruf",
         },
         &font_chips,
@@ -327,7 +327,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             section: "Jendela & Tipografi",
             icon: "sidebar-show-symbolic",
             title: "Settings Attach Bawah",
-            desc: "Menempelkan jendela Settings di tepi bawah layar (menggantikan dock saat terbuka).",
+            desc: "Settings menempel di tepi bawah layar.",
             keywords: "settings attach bawah dock menempel animasi",
         },
         &attach_switch,

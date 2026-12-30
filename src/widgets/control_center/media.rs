@@ -155,9 +155,21 @@ fn draw_music_placeholder(cr: &cairo::Context, cx: f64, cy: f64, r: f64, rgb: (f
     cr.line_to(cx + r * 0.48, cy - r * 0.65);
     cr.line_to(cx + r * 0.48, cy + r * 0.18);
     let _ = cr.stroke();
-    cr.arc(cx - r * 0.48, cy + r * 0.38, r * 0.22, 0.0, std::f64::consts::TAU);
+    cr.arc(
+        cx - r * 0.48,
+        cy + r * 0.38,
+        r * 0.22,
+        0.0,
+        std::f64::consts::TAU,
+    );
     let _ = cr.fill();
-    cr.arc(cx + r * 0.30, cy + r * 0.22, r * 0.22, 0.0, std::f64::consts::TAU);
+    cr.arc(
+        cx + r * 0.30,
+        cy + r * 0.22,
+        r * 0.22,
+        0.0,
+        std::f64::consts::TAU,
+    );
     let _ = cr.fill();
 }
 
@@ -336,7 +348,10 @@ fn parse_hex_rgb(hex: &str) -> (f64, f64, f64) {
     (byte(0), byte(2), byte(4))
 }
 
-pub(super) fn build_slider_row(name: &str, icon_name: &str) -> (Box, Image, Adjustment, Scale, Label) {
+pub(super) fn build_slider_row(
+    name: &str,
+    icon_name: &str,
+) -> (Box, Image, Adjustment, Scale, Label) {
     let row = Box::builder()
         .orientation(Orientation::Horizontal)
         .spacing(8)
@@ -411,4 +426,3 @@ pub(super) fn build_power_action(svg: &'static str, label: &str, danger: bool) -
     apply_svg(&img, &btn, svg);
     (btn, img)
 }
-

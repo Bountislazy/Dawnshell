@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! State machine Dynamic Island dengan prioritas.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum IslandState {

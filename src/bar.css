@@ -496,97 +496,200 @@ label { font-feature-settings: "tnum" 1; }
 .macos-menu-btn { background: transparent; border: none; box-shadow: none; padding: 2px 4px; min-height: 0; }
 .macos-menu-btn:hover { background: alpha(var(--text), 0.12); border-radius: 6px; }
 
-/* Dynamic Island tengah bar */
-.dynamic-island {
-    background-color: #000000;
-    border-radius: 999px;
-    padding: 3px 14px;
-    min-width: 70px;
-    transition: min-width 340ms cubic-bezier(0.16, 1, 0.3, 1), padding 340ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.dynamic-island.expanded { min-width: 220px; padding: 5px 18px; }
-.dynamic-island-label { color: #ffffff; font-size: 12px; font-weight: 600; }
+/* Transparan bar text/icon */
 .bar-container.bar-transparent label,
 .bar-container.bar-transparent button { color: #ffffff; text-shadow: 0 1px 6px rgba(0,0,0,0.45); }
 .bar-container.bar-transparent image { color: #ffffff; }
 
-/* Dynamic Island berbentuk notch menempel atas */
+/* ============================================================================
+   Dynamic Island Notch (terkonsolidasi — selaras tema aktif & Bento presisi)
+   ============================================================================ */
 .dynamic-island {
-    background-color: #000000;
-    border-radius: 0 0 20px 20px;
-    padding: 4px 16px 6px 16px;
-    margin-top: -2px;
+    background-color: var(--surface);
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    border-radius: 0 0 14px 14px;
+    min-width: 120px;
+    min-height: 32px;
+    margin-top: 0;
+    padding: 0 14px;
+    transition:
+        min-width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+        padding 280ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-radius 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dynamic-island.expanded {
+    border-radius: 0 0 22px 22px;
+    padding: 12px 14px 14px 14px;
+}
+.dynamic-island-label {
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    margin-top: 0;
 }
 .dynamic-island-btn {
     background: transparent;
     border: none;
     box-shadow: none;
-    padding: 2px 4px;
-    color: #ffffff;
+    padding: 0;
+    color: var(--text);
 }
-.dynamic-island-btn image { color: #ffffff; }
-.dynamic-island { transition: min-width 340ms cubic-bezier(0.16,1,0.3,1), padding 340ms cubic-bezier(0.16,1,0.3,1); }
-.dynamic-island .dynamic-island-btn { opacity: 0; transition: opacity 200ms ease; }
-.dynamic-island.expanded .dynamic-island-btn { opacity: 1; }
-.dynamic-island.expanded { min-width: 320px; padding: 8px 22px 10px 22px; }
-.dynamic-island { background-color: alpha(var(--surface), 0.92); border-radius: 999px; margin-top: 6px; }
-.dynamic-island-label { color: var(--text); }
-.dynamic-island-btn, .dynamic-island-btn image { color: var(--text); }
+.dynamic-island-btn image { color: var(--text); }
 
-/* Dynamic Island Notch: menempel rata tepi atas */
-.dynamic-island {
-    background-color: alpha(var(--surface), 0.94);
+/* Bento Dashboard di dalam Dynamic Island */
+.island-dash {
+    background-color: transparent;
+    padding: 0;
+}
+.bento-card {
+    background-color: alpha(var(--text), 0.055);
+    border: 1px solid alpha(var(--text), 0.08);
+    border-radius: 14px;
+    padding: 10px 12px;
+    box-shadow: inset 0 1px 0 alpha(var(--text), 0.04);
+}
+.island-dash-title {
+    color: var(--text);
+    font-weight: 700;
+    font-size: 13px;
+}
+.island-artist {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 500;
+}
+.island-tnum {
+    font-feature-settings: "tnum";
+}
+
+/* Tombol kontrol media: lingkaran presisi tidak tertarik oval */
+.island-media-btn {
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0;
     border: none;
-    box-shadow: none;
-    border-radius: 0 0 20px 20px;
-    margin-top: 0;
-    padding: 4px 18px 6px 18px;
-    transition: min-width 280ms cubic-bezier(0.22, 1, 0.36, 1),
-        padding 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    border-radius: 999px;
+    background-color: alpha(var(--text), 0.08);
+    color: var(--text);
+    box-shadow: inset 0 1px 0 alpha(var(--text), 0.06);
+    transition:
+        background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-.dynamic-island.expanded { border-radius: 0 0 26px 26px; }
+.island-media-btn:hover {
+    background-color: alpha(var(--text), 0.16);
+}
+.island-media-btn:active {
+    background-color: alpha(var(--accent), 0.35);
+}
+.island-media-btn.primary {
+    min-width: 36px;
+    min-height: 36px;
+    background-color: var(--accent);
+    color: var(--on-accent);
+}
+.island-media-btn.primary image {
+    color: var(--on-accent);
+}
+.island-media-btn.primary:hover {
+    background-color: var(--accent-hover);
+}
 
-/* Rounded keluar (ears) di ujung atas notch */
-.dynamic-island {
-    background-image:
-        radial-gradient(circle at top left, transparent 14px, alpha(var(--surface), 0.94) 15px),
-        radial-gradient(circle at top right, transparent 14px, alpha(var(--surface), 0.94) 15px);
-    background-size: 28px 28px, 28px 28px;
-    background-position: top left, top right;
-    background-repeat: no-repeat;
+/* Progress bar media & baterai */
+.island-progress trough {
+    min-height: 4px;
+    border-radius: 999px;
+    background-color: alpha(var(--text), 0.14);
 }
-.dynamic-island { border-radius: 0 0 24px 24px; }
-.dynamic-island.expanded { border-radius: 0 0 24px 24px; }
-.dynamic-island {
-    background-image:
-        radial-gradient(circle at 0 0, transparent 23px, alpha(var(--surface), 0.94) 24px),
-        radial-gradient(circle at 100% 0, transparent 23px, alpha(var(--surface), 0.94) 24px);
-    background-size: 48px 48px, 48px 48px;
-    background-position: top left, top right;
-    background-repeat: no-repeat;
+.island-progress progress {
+    min-height: 4px;
+    border-radius: 999px;
+    background-color: var(--accent);
 }
-.dynamic-island { border-radius: 0 0 16px 16px; min-width: 140px; min-height: 30px; padding: 2px 14px 4px 14px; }
-.dynamic-island.expanded { border-radius: 0 0 24px 24px; }
-.dynamic-island .dynamic-island-btn { opacity: 0; }
-.dynamic-island.expanded .dynamic-island-btn { opacity: 1; }
-.dynamic-island { background-color: #f5f2eb; background-image: none; }
-.dynamic-island { min-width: 110px; min-height: 26px; border-radius: 0 0 12px 12px; padding: 1px 12px 3px 12px; }
-.island-dash { padding: 8px 4px; }
-.island-dash-title { color: var(--text); font-weight: 700; font-size: 13px; }
-.dynamic-island.expanded { padding: 14px 18px 16px 18px; }
-.dynamic-island { min-height: 32px; padding-top: 0; padding-bottom: 0; }
-.island-dash scale trough highlight { background-color: var(--accent); }
-.island-dash scale slider { background-color: #ffffff; border: 1px solid var(--border); }
-.island-dash { background-color: alpha(var(--surface), 0.55); border-radius: 16px; padding: 12px 14px; }
-.island-dash scale trough { min-height: 7px; border-radius: 999px; border: none; outline: none; box-shadow: none; background-color: alpha(var(--text), 0.15); }
-.island-dash scale trough highlight { min-height: 7px; border-radius: 999px; border: none; outline: none; box-shadow: none; }
-.island-dash .dynamic-island-btn { min-width: 32px; min-height: 32px; border-radius: 999px; background-color: alpha(var(--text), 0.08); }
-.island-dash .dynamic-island-btn:active { background-color: alpha(var(--accent), 0.45); }
-.dynamic-island-label { margin-top: 6px; }
-.dynamic-island { min-width: 220px; }
-.dynamic-island { background-color: var(--surface); }
-.dynamic-island-label { color: var(--text); }
-.island-dash { background-color: var(--surface-hover); }
-.island-dash scale trough highlight { background-color: var(--accent); background-image: none; }
-.island-dash scale slider { background-color: #ffffff; background-image: none; }
-.island-dash { background-color: alpha(var(--surface), 0.65); }
+
+/* Slider Volume & Brightness: kapsul ramping modern + knob bulat bersih */
+.island-slider-icon {
+    color: var(--subtext);
+}
+.island-pct {
+    color: var(--subtext);
+    font-size: 11.5px;
+    font-weight: 700;
+}
+.island-dash scale {
+    padding: 6px 0;
+}
+.island-dash scale trough {
+    min-height: 8px;
+    border-radius: 999px;
+    border: none;
+    outline: none;
+    box-shadow: none;
+    background-color: alpha(var(--text), 0.12);
+}
+.island-dash scale trough highlight {
+    min-width: 0;
+    min-height: 8px;
+    margin: 0;
+    border-radius: 999px;
+    border: none;
+    outline: none;
+    box-shadow: none;
+    background-color: var(--accent);
+    background-image: none;
+}
+.island-dash scale slider {
+    min-width: 15px;
+    min-height: 15px;
+    margin: -4px 0;
+    border-radius: 999px;
+    border: none;
+    background-color: #ffffff;
+    background-image: none;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+/* Kartu baterai */
+.island-batt-icon {
+    color: var(--accent);
+}
+
+/* Tile 2x2 kanan: penuh dapat diklik, ikon seragam terang */
+.island-tile {
+    padding: 8px 6px;
+    min-height: 0;
+    min-width: 0;
+    transition:
+        background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.island-tile:hover {
+    background-color: alpha(var(--text), 0.11);
+    border-color: alpha(var(--text), 0.16);
+}
+.island-tile:active {
+    background-color: alpha(var(--accent), 0.22);
+    border-color: alpha(var(--accent), 0.45);
+}
+.island-tile-icon {
+    border-radius: 999px;
+    background-color: alpha(var(--text), 0.10);
+    color: var(--text);
+}
+.island-tile-icon image {
+    color: var(--text);
+    opacity: 1.0;
+}
+.island-tile-label {
+    color: var(--subtext);
+    font-size: 11px;
+    font-weight: 600;
+}
+.ws-btn label { color: #10131a; font-weight: 800; }
+.bar-container:not(.bar-transparent) .bar-widget image,
+.bar-container:not(.bar-transparent) .bar-widget label { color: var(--accent); }
+.bar-right image, .bar-right label { color: var(--accent); }
+.audio-btn image, .settings-btn image, .capture-btn image { color: var(--accent); -gtk-icon-style: symbolic; }
+.bar-right button image { color: #8fb3e8; }

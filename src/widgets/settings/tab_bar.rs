@@ -220,6 +220,23 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     );
     bar_blob.add_row(&r_compact);
 
+    let sw_notch = make_synced_switch(ctx, |s| s.notch_enabled, |s, v| s.notch_enabled = v);
+    let (r_notch, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Tataletak & Modul Bar",
+            icon: "media-playback-start-symbolic",
+            title: "Dynamic Island Notch",
+            desc: "Tampilkan notch Dynamic Island di tengah atas layar. Berlaku setelah shell direstart.",
+            keywords: "notch dynamic island on off aktif",
+        },
+        &sw_notch,
+    );
+    bar_blob.add_row(&r_notch);
+
     let sw_auto_hide = make_synced_switch(
         ctx,
         |s| s.bar_auto_hide,

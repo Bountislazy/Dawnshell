@@ -149,6 +149,7 @@ fn main() {
         let want_wifi = args.iter().any(|s| s == "wifi" || s == "--wifi");
         let want_audio = args.iter().any(|s| s == "audio" || s == "--audio");
         let want_calendar = args.iter().any(|s| s == "calendar" || s == "--calendar");
+        let want_island = args.iter().any(|s| s == "island" || s == "--island");
         let want_zotero = args.iter().any(|s| s == "zotero" || s == "--zotero");
         let want_widgets = args.iter().any(|s| s == "widgets" || s == "--widgets");
         let want_cloud = args.iter().any(|s| s == "cloud" || s == "--cloud");
@@ -954,6 +955,8 @@ fn main() {
             if let Some(bar) = bar_cmd.borrow().as_ref() {
                 bar.toggle_calendar();
             }
+        } else if want_island {
+            crate::island::window::toggle_expanded();
         } else if want_zotero {
             if let Some(bar) = bar_cmd.borrow().as_ref() {
                 bar.toggle_zotero();

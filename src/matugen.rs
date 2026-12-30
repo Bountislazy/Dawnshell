@@ -45,7 +45,11 @@ pub fn apply_from_wallpaper(path: Option<&Path>) {
                             }
                         }
                     }
-                    Err(std::sync::mpsc::TryRecvError::Empty) => poll(rx, job_gen),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        if job_gen == GENERATION.load(Ordering::SeqCst) {
+                            poll(rx, job_gen);
+                        }
+                    }
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                         eprintln!("[dawnshell] matugen worker terputus");
                     }
@@ -116,7 +120,7 @@ fn parse_matugen_json(json_str: &str, is_dark: bool) -> Option<Palette> {
     let muted = pick("outline", if is_dark { "#8a99ad" } else { "#606c80" });
     let dim = if is_dark { "#5f6a7d" } else { "#8a99ad" };
     let accent = pick("primary", "#88c0d0");
-    let accent_hover = pick("primary_fixed_dim", accent);
+    let accent_hover = pick("primary", accent);
     let on_accent = pick("on_primary", if is_dark { "#181c24" } else { "#f8fafc" });
     let secondary = pick("secondary", "#81a1c1");
     let tertiary = pick("tertiary", "#b48ead");
@@ -137,8 +141,8 @@ fn parse_matugen_json(json_str: &str, is_dark: bool) -> Option<Palette> {
         on_accent,
         frost: accent,
         blue: secondary,
-        green: "#a3be8c",
-        yellow: "#ebcb8b",
+        green: if is_dark { "#a3be8c" } else { "#4c7a3f" },
+        yellow: if is_dark { "#ebcb8b" } else { "#9a7b1e" },
         mauve: tertiary,
         red: error,
         teal: accent_hover,
@@ -291,7 +295,17 @@ fn build_tonal_palette(h: f64, s: f64, is_dark: bool) -> Palette {
 }
 
 fn leak_hex(s: &str) -> &'static str {
-    Box::leak(s.to_string().into_boxed_str())
+    use std::collections::HashSet;
+    use std::sync::Mutex;
+    static INTERN: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
+    let mut guard = INTERN.lock().unwrap();
+    let set = guard.get_or_insert_with(HashSet::new);
+    if let Some(existing) = set.get(s) {
+        return existing;
+    }
+    let leaked: &'static str = Box::leak(s.to_string().into_boxed_str());
+    set.insert(leaked);
+    leaked
 }
 
 fn rgb_to_hsl(r: u8, g: u8, b: u8) -> (f64, f64, f64) {

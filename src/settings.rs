@@ -530,6 +530,8 @@ pub struct Settings {
 
     // Dock & Pinned Apps
     #[serde(default = "default_true")]
+    pub notch_enabled: bool,
+    #[serde(default = "default_true")]
     pub dock_auto_hide: bool,
     #[serde(default = "default_true")]
     pub dock_visible: bool,
@@ -712,6 +714,7 @@ impl Default for Settings {
             clock_bar_analog: true,
             clock_animations: true,
             overview_custom: true,
+            notch_enabled: true,
             dock_auto_hide: true,
             dock_visible: true,
             dock_show_running: true,
@@ -899,6 +902,7 @@ mod tests {
             clock_bar_analog: false,
             clock_animations: false,
             overview_custom: false,
+            notch_enabled: true,
             dock_auto_hide: false,
             dock_visible: true,
             dock_show_running: false,

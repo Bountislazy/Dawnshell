@@ -42,7 +42,6 @@ thread_local! {
 pub struct NetworkPopup {
     pub content: Box,
     list_box: Box,
-    pw_sep: gtk::Separator,
     pw_dialog: Revealer,
     pw_entry: PasswordEntry,
     status_label: Label,
@@ -57,9 +56,9 @@ impl NetworkPopup {
 
         let title = Label::builder()
             .label("Wi-Fi Networks")
-            .halign(gtk::Align::Start)
-            .hexpand(true)
-            .xalign(0.0)
+            .halign(gtk::Align::Center)
+            .hexpand(false)
+            .xalign(0.5)
             .css_classes(["popup-title"])
             .build();
 
@@ -78,7 +77,7 @@ impl NetworkPopup {
         let footer = Box::builder()
             .orientation(Orientation::Horizontal)
             .spacing(6)
-            .halign(gtk::Align::Fill)
+            .halign(gtk::Align::Center)
             .hexpand(true)
             .build();
         footer.append(&title);
@@ -145,7 +144,7 @@ impl NetworkPopup {
         pw_dialog.set_child(Some(&pw_col));
         pw_dialog.set_reveal_child(false);
         {
-            let sep_h = pw_sep.clone();
+            let _sep_h = pw_sep.clone();
             pw_dialog.connect_child_revealed_notify(move |rev| {
                 if !rev.reveals_child() && !rev.is_child_revealed() {}
             });
@@ -239,7 +238,6 @@ impl NetworkPopup {
         let this = Self {
             content,
             list_box,
-            pw_sep,
             pw_dialog,
             pw_entry,
             status_label,
@@ -282,7 +280,7 @@ fn show_pw_dialog(sep: &gtk::Separator, rev: &Revealer, entry: &PasswordEntry) {
     entry.grab_focus();
 }
 
-fn hide_pw_dialog(sep: &gtk::Separator, rev: &Revealer) {
+fn hide_pw_dialog(_sep: &gtk::Separator, rev: &Revealer) {
     if motion::reduced_motion() {
         rev.set_transition_duration(0);
         rev.set_reveal_child(false);

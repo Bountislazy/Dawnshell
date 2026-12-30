@@ -6,7 +6,7 @@ pub fn build() -> (Box, Label) {
     let label = Label::new(Some("●"));
     label.add_css_class("dynamic-island-label");
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    label.set_max_width_chars(28);
+    label.set_max_width_chars(22);
     let row = Box::new(Orientation::Horizontal, 6);
     row.add_css_class("dynamic-island");
     row.set_halign(gtk::Align::Center);

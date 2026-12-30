@@ -463,8 +463,6 @@ fn draw_visualizer(cr: &cairo::Context, w: f64, h: f64, st: &VizState) {
     let mauve = parse_rgb(pal.mauve);
     let teal = parse_rgb(pal.teal);
     let blue = parse_rgb(pal.blue);
-    let bg = parse_rgb(pal.bg);
-    let tx = parse_rgb(pal.text);
 
     match st.style {
         0 => draw_aurora_bars(cr, w, h, st, acc, mauve, teal),

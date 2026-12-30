@@ -571,7 +571,7 @@ fn parse_hex(hex: &str) -> (f64, f64, f64) {
 }
 
 fn ws_label(ws: &Workspace) -> String {
-    ws.name.clone().unwrap_or_else(|| ws.id.to_string())
+    ws.id.to_string()
 }
 
 fn apply_classes(btn: &Button, ws: &Workspace) {
