@@ -736,3 +736,5 @@ textview.dw-note-text text {
     letter-spacing: 1px;
     text-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
 }
+.clock-hero, .clock-card-time { text-shadow: 0 2px 12px rgba(0,0,0,0.35); }
+.clock-hero, .clock-card-time { text-shadow: 0 2px 16px rgba(0,0,0,0.55); }

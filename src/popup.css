@@ -226,11 +226,101 @@
     padding: 10px 12px;
 }
 .popup-container.detached.macos .popup-wifi .wifi-item.active {
-    background-color: rgba(0,122,255,0.08);
-    border-color: rgba(0,122,255,0.25);
+    background-color: alpha(var(--accent),0.12);
+    border-color: alpha(var(--accent),0.35);
 }
 .popup-container.detached.macos .popup-wifi label.wifi-connected {
-    color: #007aff;
+    color: var(--accent);
     font-size: 11px;
     font-weight: 600;
 }
+
+/* Popup Battery mode macOS: light glass seragam */
+.popup-container.detached.macos .battery-popup {
+    background-color: rgba(244,244,246,0.97);
+    border-radius: 20px;
+    padding: 14px;
+}
+.popup-container.detached.macos .battery-popup label { color: #1c1c1e; }
+.popup-container.detached.macos .battery-profile-btn {
+    background-color: rgba(255,255,255,0.85);
+    border: 1px solid rgba(0,0,0,0.06);
+    border-radius: 14px;
+    color: #1c1c1e;
+}
+.popup-container.detached.macos .battery-profile-btn.active {
+    background-color: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+}
+.popup-container.detached.macos .battery-profile-btn.active label { color: #ffffff; }
+.popup-container.detached.macos .battery-popup .wifi-separator { opacity: 0; min-height: 0; margin: 0; }
+.popup-container.detached.macos .battery-profile-btn image { color: #1c1c1e; }
+.popup-container.detached.macos .battery-profile-btn.active image { color: #ffffff; }
+
+/* Popup Audio mode macOS: light glass seragam */
+.popup-container.detached.macos .audio-popup {
+    background-color: rgba(244,244,246,0.97);
+    border-radius: 20px;
+    padding: 14px;
+}
+.popup-container.detached.macos .audio-popup label { color: #1c1c1e; }
+.popup-container.detached.macos .audio-main-card,
+.popup-container.detached.macos .audio-device,
+.popup-container.detached.macos .audio-action-card {
+    background-color: rgba(255,255,255,0.85);
+    border: 1px solid rgba(0,0,0,0.06);
+    border-radius: 14px;
+}
+.popup-container.detached.macos .audio-device-sub { color: #5c5c60; }
+.popup-container.detached.macos scale.audio-scale > trough { background-color: rgba(0,0,0,0.10); }
+.popup-container.detached.macos scale.audio-scale > trough > highlight { background-color: var(--accent); }
+.popup-container.detached.macos scale.audio-scale > trough > slider {
+    background-color: #ffffff;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.28);
+    border: 1px solid rgba(0,0,0,0.08);
+}
+.popup-container.detached.macos .audio-preset-btn {
+    background-color: rgba(255,255,255,0.85);
+    border: 1px solid rgba(0,0,0,0.06);
+    border-radius: 10px;
+    color: #1c1c1e;
+}
+.popup-container.detached.macos .audio-popup .wifi-separator { opacity: 0; min-height: 0; margin: 0; }
+.popup-container.detached.macos .audio-popup image { color: #1c1c1e; }
+
+/* Popup Media mode macOS: light glass seragam */
+.popup-container.detached.macos .music-popup {
+    background-color: rgba(244,244,246,0.97);
+    border-radius: 20px;
+    padding: 14px;
+}
+.popup-container.detached.macos .music-popup label { color: #1c1c1e; }
+.popup-container.detached.macos .music-artist,
+.popup-container.detached.macos .music-time,
+.popup-container.detached.macos .eq-band-lbl { color: #5c5c60; }
+.popup-container.detached.macos .eq-preset-btn,
+.popup-container.detached.macos .music-tab-btn,
+.popup-container.detached.macos .music-chip {
+    background-color: rgba(0,0,0,0.04);
+    border: 1px solid rgba(0,0,0,0.06);
+    border-radius: 10px;
+    color: #1c1c1e;
+}
+.popup-container.detached.macos .eq-preset-btn.active,
+.popup-container.detached.macos .music-tab-btn.active {
+    background-color: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+}
+.popup-container.detached.macos .eq-preset-btn.active label,
+.popup-container.detached.macos .music-tab-btn.active label { color: #ffffff; }
+.popup-container.detached.macos scale.eq-scale > trough { background-color: rgba(0,0,0,0.10); }
+.popup-container.detached.macos scale.eq-scale > trough > highlight { background-color: var(--accent); }
+.popup-container.detached.macos scale.eq-scale > trough > slider {
+    background-color: #ffffff;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.28);
+    border: 1px solid rgba(0,0,0,0.08);
+}
+.popup-container.detached.macos .music-popup image { color: #1c1c1e; }
+.popup-container.detached.macos .music-divider { background-color: rgba(0,0,0,0.08); }

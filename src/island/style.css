@@ -1,0 +1,11 @@
+/* Dynamic Island: matugen variables, no outer outline */
+.dynamic-island {
+    background-color: alpha(var(--surface), 0.92);
+    border-radius: 999px;
+    padding: 6px 18px;
+    transition: min-width 300ms cubic-bezier(0.22, 1, 0.36, 1),
+        padding 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dynamic-island-label { color: var(--text); font-size: 12px; font-weight: 600; }
+.dynamic-island-btn { background: transparent; border: none; box-shadow: none; padding: 4px 6px; color: var(--text); }
+.dynamic-island-btn image { color: var(--text); }

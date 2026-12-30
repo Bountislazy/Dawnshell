@@ -119,7 +119,7 @@ impl AudioPopup {
             .build();
 
         let device_sub = Label::builder()
-            .label("Output Aktif")
+            .label("Active Output")
             .halign(gtk::Align::Start)
             .css_classes(["audio-device-sub"])
             .build();
@@ -161,7 +161,7 @@ impl AudioPopup {
                 .pixel_size(14)
                 .build(),
         );
-        mixer_inner.append(&Label::new(Some("Buka Mixer")));
+        mixer_inner.append(&Label::new(Some("Open Mixer")));
         let mixer_card = Button::builder()
             .child(&mixer_inner)
             .can_focus(false)
@@ -340,7 +340,7 @@ impl AudioPopup {
         );
         content.append(&footer);
 
-        // Klik kanan pada kartu Volume: Toggle Mute, Reset 50%, Buka Mixer
+        // Klik kanan pada kartu Volume: Toggle Mute, Reset 50%, Open Mixer
         let tx_ctx = cmd_tx.clone();
         let rx_ctx = snap_rx.clone();
         let ui_ctx = ui.clone();
@@ -380,7 +380,7 @@ impl AudioPopup {
                 MenuItem::sep(),
                 MenuItem::action(
                     "multimedia-volume-control",
-                    "Buka Mixer (pavucontrol)",
+                    "Open Mixer (pavucontrol)",
                     || {
                         let _ = Command::new("pavucontrol")
                             .stdin(Stdio::null())
@@ -425,7 +425,7 @@ fn update_instant_visuals(ui: &AudioUiRefs, pct: i32, muted: bool) {
     motion::set_class(&ui.scale, "muted", muted);
     motion::set_class(&ui.mute_btn, "muted", muted);
     ui.device_sub
-        .set_label(if muted { "Dibisukan" } else { "Output Aktif" });
+        .set_label(if muted { "Muted" } else { "Active Output" });
     ui.mute_icon.set_icon_name(Some(if muted || pct == 0 {
         "audio-volume-muted-symbolic"
     } else if pct < 35 {

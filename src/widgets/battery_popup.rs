@@ -45,7 +45,7 @@ impl PowerProfile {
         match self {
             Self::PowerSaver => "Saver",
             Self::Balanced => "Balanced",
-            Self::Performance => "Perf",
+            Self::Performance => "Performance",
         }
     }
 
@@ -160,7 +160,7 @@ impl BatteryPopup {
 
         // Judul di tab bawah (tampilan bottom-tab, sama seperti Wi-Fi)
         let title = Label::builder()
-            .label("Baterai")
+            .label("Battery")
             .halign(Align::Center)
             .xalign(0.5)
             .css_classes(["popup-title"])

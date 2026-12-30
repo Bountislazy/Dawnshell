@@ -191,3 +191,9 @@
 
 /* Dock Glossy tanpa bayangan luar */
 .dock-container.dock-style-glossy { box-shadow: inset 0 1px 0 rgba(255,255,255,0.55); }
+
+/* Glossy modern: frosted rata tanpa garis potong tengah */
+.dock-container.dock-style-glossy {
+    background-image: linear-gradient(to bottom, rgba(255,255,255,0.16), rgba(255,255,255,0.04));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.35);
+}

@@ -132,7 +132,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             ctx_c.update(|s| match st {
                 BarStyle::Transparent => {
                     s.bar_style = BarStyle::Transparent;
-                    s.dock_style = DockStyle::Glossy;
+                    s.dock_style = DockStyle::Classic;
                     s.dock_icon_size = 32;
                     s.dock_scale = 0.85;
                     s.dock_auto_hide = true;

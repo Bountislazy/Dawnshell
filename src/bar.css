@@ -495,3 +495,98 @@ label { font-feature-settings: "tnum" 1; }
 
 .macos-menu-btn { background: transparent; border: none; box-shadow: none; padding: 2px 4px; min-height: 0; }
 .macos-menu-btn:hover { background: alpha(var(--text), 0.12); border-radius: 6px; }
+
+/* Dynamic Island tengah bar */
+.dynamic-island {
+    background-color: #000000;
+    border-radius: 999px;
+    padding: 3px 14px;
+    min-width: 70px;
+    transition: min-width 340ms cubic-bezier(0.16, 1, 0.3, 1), padding 340ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.dynamic-island.expanded { min-width: 220px; padding: 5px 18px; }
+.dynamic-island-label { color: #ffffff; font-size: 12px; font-weight: 600; }
+.bar-container.bar-transparent label,
+.bar-container.bar-transparent button { color: #ffffff; text-shadow: 0 1px 6px rgba(0,0,0,0.45); }
+.bar-container.bar-transparent image { color: #ffffff; }
+
+/* Dynamic Island berbentuk notch menempel atas */
+.dynamic-island {
+    background-color: #000000;
+    border-radius: 0 0 20px 20px;
+    padding: 4px 16px 6px 16px;
+    margin-top: -2px;
+}
+.dynamic-island-btn {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 2px 4px;
+    color: #ffffff;
+}
+.dynamic-island-btn image { color: #ffffff; }
+.dynamic-island { transition: min-width 340ms cubic-bezier(0.16,1,0.3,1), padding 340ms cubic-bezier(0.16,1,0.3,1); }
+.dynamic-island .dynamic-island-btn { opacity: 0; transition: opacity 200ms ease; }
+.dynamic-island.expanded .dynamic-island-btn { opacity: 1; }
+.dynamic-island.expanded { min-width: 320px; padding: 8px 22px 10px 22px; }
+.dynamic-island { background-color: alpha(var(--surface), 0.92); border-radius: 999px; margin-top: 6px; }
+.dynamic-island-label { color: var(--text); }
+.dynamic-island-btn, .dynamic-island-btn image { color: var(--text); }
+
+/* Dynamic Island Notch: menempel rata tepi atas */
+.dynamic-island {
+    background-color: alpha(var(--surface), 0.94);
+    border: none;
+    box-shadow: none;
+    border-radius: 0 0 20px 20px;
+    margin-top: 0;
+    padding: 4px 18px 6px 18px;
+    transition: min-width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+        padding 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dynamic-island.expanded { border-radius: 0 0 26px 26px; }
+
+/* Rounded keluar (ears) di ujung atas notch */
+.dynamic-island {
+    background-image:
+        radial-gradient(circle at top left, transparent 14px, alpha(var(--surface), 0.94) 15px),
+        radial-gradient(circle at top right, transparent 14px, alpha(var(--surface), 0.94) 15px);
+    background-size: 28px 28px, 28px 28px;
+    background-position: top left, top right;
+    background-repeat: no-repeat;
+}
+.dynamic-island { border-radius: 0 0 24px 24px; }
+.dynamic-island.expanded { border-radius: 0 0 24px 24px; }
+.dynamic-island {
+    background-image:
+        radial-gradient(circle at 0 0, transparent 23px, alpha(var(--surface), 0.94) 24px),
+        radial-gradient(circle at 100% 0, transparent 23px, alpha(var(--surface), 0.94) 24px);
+    background-size: 48px 48px, 48px 48px;
+    background-position: top left, top right;
+    background-repeat: no-repeat;
+}
+.dynamic-island { border-radius: 0 0 16px 16px; min-width: 140px; min-height: 30px; padding: 2px 14px 4px 14px; }
+.dynamic-island.expanded { border-radius: 0 0 24px 24px; }
+.dynamic-island .dynamic-island-btn { opacity: 0; }
+.dynamic-island.expanded .dynamic-island-btn { opacity: 1; }
+.dynamic-island { background-color: #f5f2eb; background-image: none; }
+.dynamic-island { min-width: 110px; min-height: 26px; border-radius: 0 0 12px 12px; padding: 1px 12px 3px 12px; }
+.island-dash { padding: 8px 4px; }
+.island-dash-title { color: var(--text); font-weight: 700; font-size: 13px; }
+.dynamic-island.expanded { padding: 14px 18px 16px 18px; }
+.dynamic-island { min-height: 32px; padding-top: 0; padding-bottom: 0; }
+.island-dash scale trough highlight { background-color: var(--accent); }
+.island-dash scale slider { background-color: #ffffff; border: 1px solid var(--border); }
+.island-dash { background-color: alpha(var(--surface), 0.55); border-radius: 16px; padding: 12px 14px; }
+.island-dash scale trough { min-height: 7px; border-radius: 999px; border: none; outline: none; box-shadow: none; background-color: alpha(var(--text), 0.15); }
+.island-dash scale trough highlight { min-height: 7px; border-radius: 999px; border: none; outline: none; box-shadow: none; }
+.island-dash .dynamic-island-btn { min-width: 32px; min-height: 32px; border-radius: 999px; background-color: alpha(var(--text), 0.08); }
+.island-dash .dynamic-island-btn:active { background-color: alpha(var(--accent), 0.45); }
+.dynamic-island-label { margin-top: 6px; }
+.dynamic-island { min-width: 220px; }
+.dynamic-island { background-color: var(--surface); }
+.dynamic-island-label { color: var(--text); }
+.island-dash { background-color: var(--surface-hover); }
+.island-dash scale trough highlight { background-color: var(--accent); background-image: none; }
+.island-dash scale slider { background-color: #ffffff; background-image: none; }
+.island-dash { background-color: alpha(var(--surface), 0.65); }

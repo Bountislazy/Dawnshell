@@ -769,6 +769,19 @@ where
             cal_refresh.refresh();
         });
     });
+    let island_lbl = Label::builder()
+        .label("●")
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .max_width_chars(28)
+        .css_classes(["dynamic-island-label"])
+        .build();
+    let island = Box::builder()
+        .orientation(Orientation::Horizontal)
+        .halign(Align::Center)
+        .valign(Align::Center)
+        .css_classes(["dynamic-island"])
+        .build();
+    island.append(&island_lbl);
     center_section.append(&clock_widget.button);
 
     // Section Kanan: Telemetry (Audio, Baterai, Wi-Fi) | Aksi (Capture, Control Center)
@@ -823,12 +836,14 @@ where
         });
         let lbl = music_lbl.clone();
         let btn = music_btn.clone();
+        let island_lbl2 = island_lbl.clone();
+        let island2 = island.clone();
         glib::timeout_add_local(Duration::from_secs(1), move || {
             let mut latest = None;
             while let Ok(info) = rx.try_recv() { latest = Some(info); }
             if let Some(info) = latest {
                 let playing = info.playing && !info.title.is_empty();
-                lbl.set_visible(playing);
+                lbl.set_visible(false); // Now Playing pindah ke Dynamic Island
                 if playing {
                     let text = if info.artist.is_empty() {
                         info.title.clone()
@@ -838,6 +853,18 @@ where
                     if lbl.text().as_str() != text { lbl.set_label(&text); }
                 }
                 crate::motion::set_class(&btn, "now-playing-pill", playing);
+                if playing {
+                    let text = if info.artist.is_empty() {
+                        info.title.clone()
+                    } else {
+                        format!("{} · {}", info.title, info.artist)
+                    };
+                    island_lbl2.set_label(&text);
+                    island2.add_css_class("expanded");
+                } else {
+                    island_lbl2.set_label("●");
+                    island2.remove_css_class("expanded");
+                }
             }
             glib::ControlFlow::Continue
         });
@@ -1157,6 +1184,48 @@ where
     right_section.append(&capture_btn);
     right_section.append(&control_btn);
     right_section.append(&avatar.area);
+
+    // Menu Dynamic Island di dalam island sendiri: hover membesar,
+    // klik menu menampilkan info di label island (bukan popup lain)
+    {
+        let island_h = island.clone();
+        let hover = EventControllerMotion::new();
+        hover.connect_enter(move |_, _, _| {
+            island_h.add_css_class("expanded");
+        });
+        let island_h2 = island.clone();
+        hover.connect_leave(move |_| {
+            island_h2.remove_css_class("expanded");
+        });
+        island.add_controller(hover);
+    }
+    for (icon, text) in [
+        ("x-office-calendar-symbolic", "Calendar"),
+        ("utilities-system-monitor-symbolic", "Monitor"),
+        ("audio-x-generic-symbolic", "Music"),
+        ("avatar-default-symbolic", "Profile"),
+    ] {
+        let b = Button::builder()
+            .child(&Image::builder().icon_name(icon).pixel_size(13).build())
+            .can_focus(false)
+            .css_classes(["dynamic-island-btn"])
+            .build();
+        let lbl = island_lbl.clone();
+        b.connect_clicked(move |_| {
+            if text == "Calendar" {
+                let now = glib::DateTime::now_local().unwrap();
+                lbl.set_label(&now.format("%A, %d %B %Y").unwrap());
+            } else {
+                lbl.set_label(text);
+            }
+        });
+        island.append(&b);
+    }
+
+    // Dynamic Island modular (src/island): layer Overlay terpisah
+    let island_window = crate::island::window::build(app);
+    island_window.present();
+    let _ = &island;
 
     root.set_start_widget(Some(&left_section));
     root.set_center_widget(Some(&center_section));
