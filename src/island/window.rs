@@ -198,8 +198,9 @@ pub fn build(app: &Application) -> ApplicationWindow {
             animate_in(IslandState::Expanded);
         });
         let island_h2 = island.clone();
+        let expanded_out = expanded.clone();
         hover.connect_leave(move |_| {
-            expanded.set(false);
+            expanded_out.set(false);
             dash_hover.set_visible(false);
             island_h2.remove_css_class("expanded");
             animate(IslandState::Idle);
