@@ -3,7 +3,7 @@ use super::row::{
     RowSpec, SettingsBlob, SettingsCtx,
 };
 use crate::motion;
-use crate::settings::{BarEdge, BarStyle};
+use crate::settings::{BarEdge, BarStyle, ControlCenterStyle, DockStyle, LauncherStyle};
 use crate::theme;
 use gtk::cairo;
 use gtk::prelude::*;
@@ -45,7 +45,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         (
             BarStyle::Transparent,
             BarStyle::Transparent.label(),
-            "Tanpa background bar, workspace dot, & popup mengambang.",
+            "Preset utuh: bar transparan, dock Glossy, launcher Launchpad, CC mengambang.",
             "macOS",
         ),
     ];
@@ -127,7 +127,29 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         let ctx_c = ctx.clone();
         let all = cards_rc.clone();
         btn.connect_clicked(move |_| {
-            ctx_c.update(|s| s.bar_style = st);
+            // Preset satu klik: gaya bar menarik dock, launcher, dan CC
+            // agar mode macOS / Frame utuh, bukan campuran.
+            ctx_c.update(|s| match st {
+                BarStyle::Transparent => {
+                    s.bar_style = BarStyle::Transparent;
+                    s.dock_style = DockStyle::Glossy;
+                    s.dock_icon_size = 28;
+                    s.dock_scale = 0.8;
+                    s.dock_auto_hide = true;
+                    s.launcher_style = LauncherStyle::Spotlight;
+                    s.launcher_blur_backdrop = true;
+                    s.cc_style = ControlCenterStyle::Sidebar;
+                }
+                BarStyle::Frame => {
+                    s.bar_style = BarStyle::Frame;
+                    s.dock_style = DockStyle::Classic;
+                    s.dock_icon_size = 32;
+                    s.dock_scale = 0.8;
+                    s.dock_auto_hide = true;
+                    s.launcher_style = LauncherStyle::Spotlight;
+                    s.cc_style = ControlCenterStyle::Center;
+                }
+            });
             for &(other, ref obtn) in all.iter() {
                 motion::set_class(obtn, "active", other == st);
             }

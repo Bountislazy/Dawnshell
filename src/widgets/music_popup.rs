@@ -600,19 +600,28 @@ impl MusicPopup {
         mp
     }
 
+    pub fn prewarm(&self) {
+        if !self.active.get() {
+            self.refresh_now();
+        }
+    }
+
     pub fn on_open(&self) {
         self.active.set(true);
         self.refresh_now();
-        self.start_loops();
+        let this = self.clone();
+        glib::timeout_add_local_once(Duration::from_millis(360), move || {
+            if this.active.get() {
+                this.start_loops();
+            }
+        });
     }
 
     pub fn on_close(&self) {
         self.active.set(false);
         self.anim_running.set(false);
         self.poll_running.set(false);
-        // Bebaskan tekstur album art dari RAM saat popup ditutup
-        *self.art_pixbuf.borrow_mut() = None;
-        *self.art_url_loaded.borrow_mut() = None;
+        // Album art dipertahankan sebagai cache: buka lagi instan tanpa fetch ulang
     }
 
     fn set_tab(&self, tab: &str) {
@@ -740,7 +749,7 @@ impl MusicPopup {
                     this.anim_running.set(false);
                     return glib::ControlFlow::Break;
                 }
-                if this.track.borrow().playing {
+                if this.track.borrow().playing && !motion::reduced_motion() {
                     this.spin_angle.set((this.spin_angle.get() + 0.018) % TAU);
                     this.viz_phase.set(this.viz_phase.get() + 0.14);
                     this.disc_area.queue_draw();
@@ -752,7 +761,7 @@ impl MusicPopup {
 
         if !self.poll_running.replace(true) {
             let this = self.clone();
-            glib::timeout_add_local(Duration::from_secs(1), move || {
+            glib::timeout_add_local(Duration::from_secs(2), move || {
                 if !this.poll_running.get() || !this.active.get() {
                     this.poll_running.set(false);
                     return glib::ControlFlow::Break;
@@ -817,7 +826,8 @@ impl MusicPopup {
         }
 
         let key = format!("{}||{}", info.artist.trim(), info.title.trim());
-        if !info.title.is_empty() && key != *self.lyrics_key.borrow() {
+        let lyrics_visible = self.stack.visible_child_name().as_deref() == Some("lyrics");
+        if lyrics_visible && !info.title.is_empty() && key != *self.lyrics_key.borrow() {
             *self.lyrics_key.borrow_mut() = key;
             self.fetch_lyrics(info.artist.clone(), info.title.clone());
         }

@@ -154,25 +154,17 @@ impl BatteryPopup {
     pub fn new() -> Self {
         let content = Box::builder()
             .orientation(Orientation::Vertical)
-            .spacing(10)
+            .spacing(8)
             .css_classes(["battery-popup"])
             .build();
 
-        // Header bersih tanpa badge duplikat (profil aktif cukup terlihat di tombol segmented)
-        let header = Box::builder()
-            .orientation(Orientation::Horizontal)
-            .spacing(8)
-            .css_classes(["popup-header"])
-            .build();
-
+        // Judul di tab bawah (tampilan bottom-tab, sama seperti Wi-Fi)
         let title = Label::builder()
             .label("Baterai")
-            .hexpand(true)
-            .halign(Align::Start)
+            .halign(Align::Center)
+            .xalign(0.5)
             .css_classes(["popup-title"])
             .build();
-
-        header.append(&title);
 
         // 1 Main Card: ikon dalam badge + persen besar + status & ETA (tanpa terpotong) + bar level
         let hero = Box::builder()
@@ -277,14 +269,14 @@ impl BatteryPopup {
 
         // Section Profil Daya (3 kartu kecil segmented: Saver, Balanced, Perf)
         let prof_title = Label::builder()
-            .label("Profil Daya")
+            .label("")
             .halign(Align::Start)
             .css_classes(["battery-section-lbl"])
             .build();
 
         let profile_row = Box::builder()
             .orientation(Orientation::Horizontal)
-            .spacing(6)
+            .spacing(10)
             .homogeneous(true)
             .css_classes(["battery-profile-row"])
             .build();
@@ -341,11 +333,20 @@ impl BatteryPopup {
             make_profile_btn(PowerProfile::Performance),
         ];
 
-        content.append(&header);
+        hero.set_visible(false);
+        stats_row.set_visible(false);
+        prof_title.set_visible(false);
         content.append(&hero);
         content.append(&stats_row);
         content.append(&prof_title);
         content.append(&profile_row);
+        content.append(
+            &gtk::Separator::builder()
+                .orientation(Orientation::Horizontal)
+                .css_classes(["wifi-separator"])
+                .build(),
+        );
+        content.append(&title);
 
         let ui = Rc::new(UiRefs {
             hero_icon,
@@ -578,7 +579,8 @@ fn apply_sysfs_only(ui: &UiRefs, snap: &BatterySnapshot) {
     } else {
         ui.cycle_card.set_visible(false);
     }
-    ui.stats_row.set_visible(any_stat);
+    let _ = any_stat;
+    ui.stats_row.set_visible(false);
 }
 
 fn apply_snapshot(ui: &UiRefs, snap: &BatterySnapshot) {

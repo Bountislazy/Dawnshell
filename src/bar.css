@@ -337,15 +337,6 @@
         0 10px 28px rgba(0, 0, 0, 0.26);
 }
 
-/* Tombol dengan popup terbuka: napas halus agar terasa hidup */
-@keyframes bar-popup-breathe {
-    0% { box-shadow: 0 0 0 0 rgba(136, 192, 208, 0.0); }
-    50% { box-shadow: 0 0 0 3px rgba(136, 192, 208, 0.18); }
-    100% { box-shadow: 0 0 0 0 rgba(136, 192, 208, 0.0); }
-}
-.bar-container button.popup-open {
-}
-
 /* Hormati reduced motion */
 .bar-outer.reduced-motion,
 .bar-container.reduced-motion,
@@ -488,3 +479,10 @@ label { font-feature-settings: "tnum" 1; }
     background-color: var(--accent-hover);
 }
 .scale-badge { color: var(--accent); font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--surface); }
+
+/* Bar macOS: strip translusen seperti menu bar, bukan full transparan */
+.bar-container.bar-transparent {
+    background-color: alpha(var(--bg), 0.38);
+    box-shadow: 0 1px 0 alpha(var(--text), 0.08);
+    padding: 2px 14px;
+}

@@ -4,12 +4,8 @@
 .cc-scrim {
     background-color: rgba(16, 20, 27, 0.52);
     padding: 28px;
-    opacity: 0;
-    transition: opacity 240ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.cc-scrim.open {
     opacity: 1;
+    transition: none;
 }
 
 .cc-card {
@@ -23,12 +19,8 @@
         0 2px 6px rgba(0, 0, 0, 0.14),
         0 12px 28px rgba(0, 0, 0, 0.20),
         0 26px 58px rgba(0, 0, 0, 0.22);
-    transform: scale(0.97);
-    transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.cc-scrim.open .cc-card {
-    transform: scale(1.0);
+    transform: none;
+    transition: none;
 }
 
 /* Mode Sidebar Penuh (Atas ke Bawah menyatu di tepi kanan, slide kanan → kiri via GTK4 Revealer) */
@@ -848,14 +840,11 @@ scale.cc-scale > trough > slider {
 .cc-card.cc-items-large .cc-tile-icon-circle { min-width: 44px; min-height: 44px; }
 .cc-card.cc-items-large .cc-tab { padding: 7px 10px; font-size: 12px; }
 
-/* ===== Buka-tutup kartu halus (tanpa double-animation pada sidebar) ===== */
-@keyframes card-settle-pop {
-    0% { transform: translateY(10px) scale(0.96); opacity: 0; }
-    100% { transform: translateY(0) scale(1); opacity: 1; }
+/* ===== Buka-tutup kartu digerakkan murni oleh Spring Physics (`SPRING_MAIN`) via FrameClock ===== */
+.cc-scrim.sidebar-mode.open .cc-card.sidebar-mode,
+.cc-scrim.open .cc-card:not(.sidebar-mode) {
+    animation: none;
 }
-/* Mode sidebar digerakkan murni oleh GTK4 Revealer (SlideLeft); jangan tumpuk animasi translateX CSS */
-.cc-scrim.sidebar-mode.open .cc-card.sidebar-mode { animation: none; }
-.cc-scrim.open .cc-card:not(.sidebar-mode) { animation: card-settle-pop 260ms cubic-bezier(0.16, 1, 0.3, 1); }
 
 /* Lebar mengikuti target layout: tidak ada anak yang memaksa minimum */
 .cc-card, .cc-stack, .cc-tile, .cc-power-btn, .cc-sliders, .cc-media-card {
@@ -927,7 +916,7 @@ scale.cc-scale > trough > slider {
 .cc-card.cc-popout .cc-tabs {
     background-color: rgba(255, 255, 255, 0.025);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 999px;
+    border-radius: 20px;
     padding: 3px;
 }
 
@@ -1121,3 +1110,24 @@ scale.cc-scale > trough > slider {
   min-width: 34px; min-height: 34px;
   padding: 0;
 }
+.cc-card .popup-icon-btn:hover { transform: scale(1.12); }
+.cc-card.cc-popout { padding-top: 22px; }
+
+.cc-util-wrap {
+    background-color: var(--surface);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 999px;
+    padding: 4px;
+    margin-right: 2px;
+}
+.cc-card.cc-popout .cc-greeting {
+    font-family: "JetBrainsMono Nerd Font", monospace;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: 1.6px;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55), 0 0 18px rgba(245, 158, 11, 0.18);
+}
+
+/* CC macOS: judul bottom-tab disembunyikan (bottom-tab hanya Frame) */
+.cc-card.cc-macos .cc-bottom-footer { opacity: 0; min-height: 0; margin: 0; padding: 0; }
+.cc-card.cc-macos .cc-bottom-footer label { font-size: 0px; }

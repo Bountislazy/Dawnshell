@@ -347,6 +347,7 @@ struct WaylandIdleClient {
     stream: UnixStream,
     read_buf: Vec<u8>,
     next_id: u32,
+    free_ids: Vec<u32>,
     dim_notif_id: Option<u32>,
     sleep_notif_id: Option<u32>,
 }
@@ -416,16 +417,20 @@ impl WaylandIdleClient {
         Some(Self {
             stream,
             read_buf,
-            next_id: 10,
+            // ID client Wayland wajib berurutan tanpa celah setelah EXT_IDLE_NOTIFIER_ID (5)
+            next_id: EXT_IDLE_NOTIFIER_ID + 1,
+            free_ids: Vec::new(),
             dim_notif_id: None,
             sleep_notif_id: None,
         })
     }
 
     fn alloc_id(&mut self) -> u32 {
+        if let Some(reused) = self.free_ids.pop() {
+            return reused;
+        }
         let id = self.next_id;
-        // Tetap di rentang client ID aman (0x0000_000A .. 0xFEFF_FFFF)
-        self.next_id = if id >= 0xFE00_0000 { 10 } else { id + 1 };
+        self.next_id = id.saturating_add(1);
         id
     }
 
@@ -481,7 +486,7 @@ impl WaylandIdleClient {
             }
         }
 
-        while let Some((oid, op, _payload)) = pop_wl_packet(&mut self.read_buf) {
+        while let Some((oid, op, payload)) = pop_wl_packet(&mut self.read_buf) {
             if Some(oid) == self.dim_notif_id {
                 match op {
                     0 => out.push(IdleEvent::DimIdled),
@@ -494,8 +499,29 @@ impl WaylandIdleClient {
                     1 => out.push(IdleEvent::SleepResumed),
                     _ => {}
                 }
+            } else if oid == WL_DISPLAY_ID && op == 1 {
+                // wl_display::delete_id -> daur ulang ID yang sudah dihapus server
+                if payload.len() >= 4 {
+                    let deleted =
+                        u32::from_ne_bytes([payload[0], payload[1], payload[2], payload[3]]);
+                    if deleted > EXT_IDLE_NOTIFIER_ID {
+                        self.free_ids.push(deleted);
+                    }
+                }
             } else if oid == WL_DISPLAY_ID && op == 0 {
-                // wl_display::error -> koneksi perlu disambung ulang
+                // wl_display::error -> log agar mudah didiagnosis lalu sambung ulang
+                if payload.len() >= 12 {
+                    let eo = u32::from_ne_bytes([payload[0], payload[1], payload[2], payload[3]]);
+                    let ec = u32::from_ne_bytes([payload[4], payload[5], payload[6], payload[7]]);
+                    let sl = u32::from_ne_bytes([payload[8], payload[9], payload[10], payload[11]])
+                        as usize;
+                    let msg = if sl > 1 && payload.len() >= 12 + sl - 1 {
+                        String::from_utf8_lossy(&payload[12..12 + sl - 1]).into_owned()
+                    } else {
+                        String::new()
+                    };
+                    eprintln!("[DawnShell idle] wl_display error obj={eo} code={ec}: {msg}");
+                }
                 return Err(());
             }
         }
@@ -934,5 +960,15 @@ mod tests {
         payload.extend_from_slice(&2u32.to_ne_bytes());
         let parsed = parse_registry_global(&payload).unwrap();
         assert_eq!(parsed, (43, "ext_idle_notifier_v1".to_string(), 2));
+    }
+
+    #[test]
+    fn initial_wayland_client_id_is_contiguous() {
+        assert_eq!(WL_DISPLAY_ID, 1);
+        assert_eq!(WL_REGISTRY_ID, 2);
+        assert_eq!(WL_SYNC_CB_ID, 3);
+        assert_eq!(WL_SEAT_ID, 4);
+        assert_eq!(EXT_IDLE_NOTIFIER_ID, 5);
+        assert_eq!(EXT_IDLE_NOTIFIER_ID + 1, 6);
     }
 }

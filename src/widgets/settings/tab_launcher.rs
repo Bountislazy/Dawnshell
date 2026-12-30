@@ -2,8 +2,11 @@ use super::row::{
     build_row, make_action_button, make_chip_selector, make_synced_switch, make_tab_page,
     section_heading, tab_header, RowSpec, SettingsBlob, SettingsCtx,
 };
+use crate::motion;
+use crate::settings::LauncherStyle;
 use gtk::prelude::*;
-use gtk::ScrolledWindow;
+use gtk::{Align, Box, Button, Grid, Image, Label, Orientation, ScrolledWindow};
+use std::rc::Rc;
 
 pub const ID: &str = "launcher";
 pub const TITLE: &str = "App Launcher";
@@ -13,8 +16,97 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     let (scroller, body) = make_tab_page();
     body.append(&tab_header(
         TITLE,
-        "Sesuaikan grid aplikasi Launchpad, backdrop blur wallpaper, dan perilaku peluncuran.",
+        "Pilih 4 gaya App Launcher (Spotlight, Split Sidebar, Command Palette, Bento Grid), backdrop blur, dan perilaku peluncuran.",
     ));
+
+    body.append(&section_heading("Gaya App Launcher (Ctrl+1..4 saat terbuka)"));
+    let mut style_blob = SettingsBlob::new();
+    let style_grid = Grid::builder()
+        .column_homogeneous(true)
+        .row_homogeneous(false)
+        .column_spacing(10)
+        .row_spacing(10)
+        .css_classes(["sp-blob-pad"])
+        .build();
+
+    let cur_style = ctx.state.borrow().launcher_style;
+    let mut style_btns: Vec<(LauncherStyle, Button)> = Vec::new();
+    for (idx, st) in LauncherStyle::ALL.into_iter().enumerate() {
+        let card_inner = Box::builder()
+            .orientation(Orientation::Vertical)
+            .spacing(6)
+            .halign(Align::Fill)
+            .valign(Align::Start)
+            .build();
+
+        let head = Box::new(Orientation::Horizontal, 8);
+        head.set_valign(Align::Center);
+        head.append(
+            &Image::builder()
+                .icon_name(st.icon())
+                .pixel_size(16)
+                .css_classes(["sp-row-icon-inline"])
+                .build(),
+        );
+        head.append(
+            &Label::builder()
+                .label(st.label())
+                .halign(Align::Start)
+                .hexpand(true)
+                .css_classes(["sp-row-title"])
+                .build(),
+        );
+        head.append(
+            &Label::builder()
+                .label(st.badge())
+                .css_classes(["sp-status-pill", "ok"])
+                .build(),
+        );
+
+        let desc = Label::builder()
+            .label(st.desc())
+            .halign(Align::Start)
+            .xalign(0.0)
+            .wrap(true)
+            .css_classes(["sp-row-desc"])
+            .build();
+
+        card_inner.append(&head);
+        card_inner.append(&desc);
+
+        let btn = Button::builder()
+            .child(&card_inner)
+            .can_focus(false)
+            .hexpand(true)
+            .css_classes(["sp-style-card"])
+            .build();
+        motion::set_class(&btn, "active", st == cur_style);
+
+        style_grid.attach(&btn, (idx % 2) as i32, (idx / 2) as i32, 1, 1);
+        style_btns.push((st, btn));
+    }
+
+    let style_btns_rc = Rc::new(style_btns);
+    for &(st, ref btn) in style_btns_rc.iter() {
+        let ctx_c = ctx.clone();
+        let all = style_btns_rc.clone();
+        btn.connect_clicked(move |_| {
+            ctx_c.update(|s| s.launcher_style = st);
+            for &(other, ref b) in all.iter() {
+                motion::set_class(b, "active", other == st);
+            }
+        });
+    }
+    {
+        let all = style_btns_rc.clone();
+        ctx.on_sync(move |s| {
+            for &(st, ref b) in all.iter() {
+                motion::set_class(b, "active", st == s.launcher_style);
+            }
+        });
+    }
+    style_blob.add_widget(&style_grid);
+    body.append(&style_blob.container);
 
     body.append(&section_heading("Grid & Tampilan"));
     let mut grid_blob = SettingsBlob::new();
@@ -33,9 +125,9 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             tab_title: TITLE,
             section: "Grid & Tampilan",
             icon: "view-grid-symbolic",
-            title: "Jumlah Kolom Aplikasi",
-            desc: "Mengatur berapa ikon per baris pada setiap halaman App Launcher.",
-            keywords: "launcher kolom grid macos launchpad app apps",
+            title: "Jumlah Kolom Spotlight",
+            desc: "Mengatur jumlah ikon per baris pada gaya Fullscreen Spotlight (V1).",
+            keywords: "launcher kolom grid spotlight macos launchpad app apps",
         },
         &cols_chips,
     );
@@ -106,22 +198,28 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             section: "Perilaku",
             icon: "media-playback-start-symbolic",
             title: "Pratinjau App Launcher",
-            desc: "Buka App Launcher langsung untuk mencoba susunan grid saat ini.",
-            keywords: "launcher buka test preview shortcut mod",
+            desc: "Buka App Launcher langsung untuk mencoba gaya yang dipilih (tekan Ctrl+1..4 untuk berganti gaya live).",
+            keywords: "launcher buka test preview shortcut mod spotlight sidebar palette bento",
         },
         &open_btn,
     );
     beh_blob.add_row(&r_test);
 
-
     let sw_ov = make_synced_switch(ctx, |s| s.overview_custom, |s, v| s.overview_custom = v);
-    let (r_ov, _) = build_row(ctx, &scroller, RowSpec {
-        tab_id: ID, tab_title: TITLE, section: "Perilaku",
-        icon: "view-grid-symbolic",
-        title: "Overview Live Custom DawnShell",
-        desc: "Alt+Tab membuka overview custom. Mati: Alt+Tab jatuh ke overview bawaan Umbriel (juga di Win+Tab / Mod+O).",
-        keywords: "overview live custom umbriel alt tab win tab workspace",
-    }, &sw_ov);
+    let (r_ov, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Perilaku",
+            icon: "view-grid-symbolic",
+            title: "Overview Live Custom DawnShell",
+            desc: "Alt+Tab membuka overview custom. Mati: Alt+Tab jatuh ke overview bawaan Umbriel (juga di Win+Tab / Mod+O).",
+            keywords: "overview live custom umbriel alt tab win tab workspace",
+        },
+        &sw_ov,
+    );
     beh_blob.add_row(&r_ov);
 
     body.append(&beh_blob.container);

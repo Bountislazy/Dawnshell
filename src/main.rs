@@ -17,6 +17,7 @@ mod kitty;
 mod matugen;
 mod motion;
 mod popup;
+mod screen_filter;
 mod settings;
 mod theme;
 mod wallpaper_luma;
@@ -39,8 +40,10 @@ use widgets::desktop_widgets::DesktopWidgets;
 use widgets::launcher::AppLauncher;
 use widgets::lockscreen::Lockscreen;
 use widgets::osd::{self, OsdEvent, OsdHandle};
+use widgets::radial_menu::RadialAction;
 use widgets::recording_osd::RecordingOsd;
 use widgets::screen_corners::ScreenCorners;
+use widgets::screen_draw::ScreenDrawOverlay;
 use widgets::settings::SettingsWindow;
 use widgets::sidebar_overview::SidebarOverview;
 use widgets::wallpaper_picker::WallpaperPicker;
@@ -56,8 +59,12 @@ fn main() {
     }
 
     let initial_settings = Settings::load();
-    motion::set_animations_enabled(initial_settings.animations);
-    motion::set_anim_speed(initial_settings.anim_speed);
+    motion::apply_settings(
+        initial_settings.anim_preset,
+        initial_settings.anim_slowdown,
+        initial_settings.iris_origin,
+        initial_settings.anim_speed,
+    );
     capture::set_custom_dirs(
         initial_settings.capture_screenshots_dir.as_deref(),
         initial_settings.capture_recordings_dir.as_deref(),
@@ -65,6 +72,7 @@ fn main() {
     kitty::apply(&initial_settings);
     easyeffects::ensure_presets_installed();
     idle::init(&initial_settings);
+    screen_filter::init(&initial_settings);
 
     // `HANDLES_COMMAND_LINE` memungkinkan `dawnshell-ctl wallpaper` (Mod+W),
     // `dawnshell-ctl launcher` (Mod), `dawnshell-ctl control`, `dawnshell-ctl capture`, dan `settings`.
@@ -94,6 +102,7 @@ fn main() {
     let overview_slot: Rc<RefCell<Option<SidebarOverview>>> = Rc::new(RefCell::new(None));
     let ws_strip_slot: Rc<RefCell<Option<WorkspaceStrip>>> = Rc::new(RefCell::new(None));
     let clipboard_slot: Rc<RefCell<Option<ClipboardPopup>>> = Rc::new(RefCell::new(None));
+    let draw_slot: Rc<RefCell<Option<ScreenDrawOverlay>>> = Rc::new(RefCell::new(None));
     let cheatsheet_slot: Rc<RefCell<Option<Cheatsheet>>> = Rc::new(RefCell::new(None));
     let gamemode_slot: Rc<RefCell<Option<game_mode::GameMode>>> = Rc::new(RefCell::new(None));
     let shared_settings_global: Rc<RefCell<Option<Rc<RefCell<Settings>>>>> = Rc::new(RefCell::new(None));
@@ -111,6 +120,7 @@ fn main() {
     let overview_cmd = overview_slot.clone();
     let ws_strip_cmd = ws_strip_slot.clone();
     let clipboard_cmd = clipboard_slot.clone();
+    let draw_cmd = draw_slot.clone();
     let cheatsheet_cmd = cheatsheet_slot.clone();
     let gamemode_cmd = gamemode_slot.clone();
     let shared_settings_cmd = shared_settings_global.clone();
@@ -133,6 +143,11 @@ fn main() {
         let want_settings = args.iter().any(|s| s == "settings" || s == "--settings");
         let want_lock = args.iter().any(|s| s == "lock" || s == "--lock");
         let want_music = args.iter().any(|s| s == "music" || s == "--music");
+        let want_profile = args.iter().any(|s| s == "profile" || s == "--profile");
+        let want_battery = args.iter().any(|s| s == "battery" || s == "--battery");
+        let want_wifi = args.iter().any(|s| s == "wifi" || s == "--wifi");
+        let want_audio = args.iter().any(|s| s == "audio" || s == "--audio");
+        let want_calendar = args.iter().any(|s| s == "calendar" || s == "--calendar");
         let want_zotero = args.iter().any(|s| s == "zotero" || s == "--zotero");
         let want_widgets = args.iter().any(|s| s == "widgets" || s == "--widgets");
         let want_cloud = args.iter().any(|s| s == "cloud" || s == "--cloud");
@@ -141,8 +156,25 @@ fn main() {
             .iter()
             .any(|s| s == "workspace-strip" || s == "--workspace-strip" || s == "ws-strip");
         let want_clipboard = args.iter().any(|s| s == "clipboard" || s == "--clipboard");
+        let want_radial = args.iter().any(|s| s == "radial" || s == "--radial");
+        let want_ocr = args.iter().any(|s| s == "ocr" || s == "--ocr");
+        let want_draw = args.iter().any(|s| s == "draw" || s == "drawing" || s == "--draw");
         let want_cheatsheet = args.iter().any(|s| s == "cheatsheet" || s == "--cheatsheet");
         let want_gamemode = args.iter().any(|s| s == "gamemode" || s == "--gamemode");
+        let want_nightlight = args
+            .iter()
+            .any(|s| s == "nightlight" || s == "night-light" || s == "--nightlight");
+        let want_reading = args
+            .iter()
+            .any(|s| s == "reading" || s == "reading-mode" || s == "--reading");
+        let settings_tab_arg: Option<String> = args
+            .iter()
+            .position(|s| s == "settings" || s == "--settings")
+            .and_then(|idx| args.get(idx + 1).cloned());
+        let anim_preset_arg: Option<String> = args
+            .iter()
+            .position(|s| s == "anim-preset" || s == "--anim-preset")
+            .and_then(|idx| args.get(idx + 1).cloned());
 
         if !started_cmd.replace(true) {
             let shared_settings = Rc::new(RefCell::new(initial_settings.clone()));
@@ -346,6 +378,7 @@ fn main() {
             let set_apply = settings_cmd.clone();
             let lock_apply = lock_cmd.clone();
             let widgets_apply = widgets_cmd.clone();
+            let gm_apply = gamemode_cmd.clone();
             let osd_handle = OsdHandle::new(app, &shared_settings.borrow());
             *osd_cmd.borrow_mut() = Some(osd_handle);
             let osd_apply = osd_cmd.clone();
@@ -365,8 +398,16 @@ fn main() {
                     }
                     theme::set_font_scale(next.font_scale);
                     idle::apply_settings(next);
-                    motion::set_animations_enabled(next.animations);
-                    motion::set_anim_speed(next.anim_speed);
+                    screen_filter::apply_settings(next);
+                    motion::apply_settings(
+                        next.anim_preset,
+                        next.anim_slowdown,
+                        next.iris_origin,
+                        next.anim_speed,
+                    );
+                    if let Some(gm) = gm_apply.borrow().as_ref() {
+                        gm.set_user_animations(next.anim_preset != settings::AnimationPreset::Mati);
+                    }
                     capture::set_custom_dirs(
                         next.capture_screenshots_dir.as_deref(),
                         next.capture_recordings_dir.as_deref(),
@@ -444,6 +485,58 @@ fn main() {
                 .as_ref()
                 .expect("control_center initialized")
                 .clone();
+            let on_radial_action = {
+                let clip = clipboard_cmd.clone();
+                let cap = capture_cmd.clone();
+                let draw = draw_cmd.clone();
+                let wall = wall_cmd.clone();
+                let launch = launcher_cmd.clone();
+                let cc = control_cmd.clone();
+                let set = settings_cmd.clone();
+                move |action: RadialAction| {
+                    if let Some(w) = wall.borrow().as_ref() {
+                        w.close();
+                    }
+                    if let Some(l) = launch.borrow().as_ref() {
+                        l.close();
+                    }
+                    if let Some(c) = cc.borrow().as_ref() {
+                        c.close();
+                    }
+                    if let Some(sw) = set.borrow().as_ref() {
+                        sw.close();
+                    }
+                    match action {
+                        RadialAction::Clipboard => {
+                            if let Some(k) = cap.borrow().as_ref() {
+                                k.close();
+                            }
+                            if let Some(d) = draw.borrow().as_ref() {
+                                d.close();
+                            }
+                            if let Some(cb) = clip.borrow().as_ref() {
+                                cb.toggle();
+                            }
+                        }
+                        RadialAction::Ocr => {
+                            if let Some(d) = draw.borrow().as_ref() {
+                                d.close();
+                            }
+                            if let Some(k) = cap.borrow().as_ref() {
+                                k.open_for_ocr();
+                            }
+                        }
+                        RadialAction::Drawing => {
+                            if let Some(k) = cap.borrow().as_ref() {
+                                k.close();
+                            }
+                            if let Some(d) = draw.borrow().as_ref() {
+                                d.toggle();
+                            }
+                        }
+                    }
+                }
+            };
             let bar_handle = bar::build_bar(
                 app,
                 &shared_settings.borrow(),
@@ -451,6 +544,7 @@ fn main() {
                 before_control_bar,
                 open_capture_bar,
                 stop_recording_bar,
+                on_radial_action,
             );
             {
                 let desktop_cards = desktop_handle.clone();
@@ -465,9 +559,14 @@ fn main() {
             boot_greeting::show_once(app, &shared_settings.borrow());
             let clipboard = ClipboardPopup::new(app);
             *clipboard_cmd.borrow_mut() = Some(clipboard);
+            let draw_overlay = ScreenDrawOverlay::new(app);
+            *draw_cmd.borrow_mut() = Some(draw_overlay);
             let cheatsheet = Cheatsheet::new(app);
             *cheatsheet_cmd.borrow_mut() = Some(cheatsheet);
-            let gm = game_mode::GameMode::new(desktop_handle.clone(), initial_settings.animations);
+            let gm = game_mode::GameMode::new(
+                desktop_handle.clone(),
+                initial_settings.anim_preset != settings::AnimationPreset::Mati,
+            );
             *gamemode_cmd.borrow_mut() = Some(gm.clone());
 
             let overview = SidebarOverview::new(app);
@@ -543,7 +642,31 @@ fn main() {
             });
         }
 
-        if want_wallpaper {
+        if want_radial {
+            if let Some(bar) = bar_cmd.borrow().as_ref() {
+                bar.toggle_radial();
+            }
+        } else if want_ocr {
+            if let Some(bar) = bar_cmd.borrow().as_ref() {
+                bar.close_radial();
+            }
+            if let Some(d) = draw_cmd.borrow().as_ref() {
+                d.close();
+            }
+            if let Some(k) = capture_cmd.borrow().as_ref() {
+                k.open_for_ocr();
+            }
+        } else if want_draw {
+            if let Some(bar) = bar_cmd.borrow().as_ref() {
+                bar.close_radial();
+            }
+            if let Some(k) = capture_cmd.borrow().as_ref() {
+                k.close();
+            }
+            if let Some(d) = draw_cmd.borrow().as_ref() {
+                d.toggle();
+            }
+        } else if want_wallpaper {
             if let Some(launcher) = launcher_cmd.borrow().as_ref() {
                 launcher.close();
             }
@@ -607,6 +730,106 @@ fn main() {
             if let Some(cap) = capture_cmd.borrow().as_ref() {
                 cap.toggle();
             }
+        } else if want_nightlight {
+            if let Some(st) = shared_settings_cmd.borrow().as_ref() {
+                let snap = {
+                    let mut s = st.borrow_mut();
+                    s.night_light_enabled = !s.night_light_enabled;
+                    if s.night_light_enabled {
+                        s.reading_mode_enabled = false;
+                    }
+                    s.save();
+                    s.clone()
+                };
+                screen_filter::apply_settings(&snap);
+                if let Some(cc) = control_cmd.borrow().as_ref() {
+                    cc.apply_settings(&snap);
+                }
+                if let Some(osd) = osd_cmd.borrow().as_ref() {
+                    let body = if snap.night_light_enabled {
+                        format!("Aktif • {}K", snap.night_light_temp)
+                    } else {
+                        "Nonaktif".to_string()
+                    };
+                    osd.show(OsdEvent::Notification {
+                        title: "Night Light".to_string(),
+                        body,
+                    });
+                }
+            }
+        } else if want_reading {
+            if let Some(st) = shared_settings_cmd.borrow().as_ref() {
+                let snap = {
+                    let mut s = st.borrow_mut();
+                    s.reading_mode_enabled = !s.reading_mode_enabled;
+                    s.save();
+                    s.clone()
+                };
+                screen_filter::apply_settings(&snap);
+                if let Some(cc) = control_cmd.borrow().as_ref() {
+                    cc.apply_settings(&snap);
+                }
+                if let Some(osd) = osd_cmd.borrow().as_ref() {
+                    let body = if snap.reading_mode_enabled {
+                        format!("Aktif • {}", snap.reading_mode_preset.label())
+                    } else {
+                        "Nonaktif".to_string()
+                    };
+                    osd.show(OsdEvent::Notification {
+                        title: "Mode Baca".to_string(),
+                        body,
+                    });
+                }
+            }
+        } else if let Some(preset_str) = anim_preset_arg {
+            let next_preset = match preset_str.to_ascii_lowercase().as_str() {
+                "lengkap" | "full" => Some(settings::AnimationPreset::Lengkap),
+                "ringan" | "light" => Some(settings::AnimationPreset::Ringan),
+                "mati" | "off" | "none" => Some(settings::AnimationPreset::Mati),
+                _ => None,
+            };
+            if let (Some(preset), Some(st)) = (next_preset, shared_settings_cmd.borrow().as_ref()) {
+                let snap = {
+                    let mut s = st.borrow_mut();
+                    s.anim_preset = preset;
+                    s.animations = preset != settings::AnimationPreset::Mati;
+                    s.sanitize();
+                    s.save();
+                    s.clone()
+                };
+                motion::apply_settings(
+                    snap.anim_preset,
+                    snap.anim_slowdown,
+                    snap.iris_origin,
+                    snap.anim_speed,
+                );
+                let reduced = motion::reduced_motion();
+                if let Some(bar) = bar_cmd.borrow().as_ref() {
+                    bar.set_reduced_motion(reduced);
+                }
+                if let Some(l) = launcher_cmd.borrow().as_ref() {
+                    l.set_reduced_motion(reduced);
+                }
+                if let Some(w) = wall_cmd.borrow().as_ref() {
+                    w.set_reduced_motion(reduced);
+                }
+                if let Some(c) = control_cmd.borrow().as_ref() {
+                    c.set_reduced_motion(reduced);
+                }
+                if let Some(sw) = settings_cmd.borrow().as_ref() {
+                    sw.set_reduced_motion(reduced);
+                }
+                if let Some(gm) = gamemode_cmd.borrow().as_ref() {
+                    gm.set_user_animations(!reduced);
+                }
+                if let Some(osd) = osd_cmd.borrow().as_ref() {
+                    osd.set_reduced_motion(reduced);
+                    osd.show(OsdEvent::Notification {
+                        title: "Preset Animasi".to_string(),
+                        body: format!("{} • Slowdown {:.2}x", snap.anim_preset.label(), snap.anim_slowdown),
+                    });
+                }
+            }
         } else if want_settings {
             if let Some(picker) = wall_cmd.borrow().as_ref() {
                 picker.close();
@@ -621,7 +844,11 @@ fn main() {
                 cap.close();
             }
             if let Some(sw) = settings_cmd.borrow().as_ref() {
-                sw.toggle();
+                if let Some(ref tab) = settings_tab_arg {
+                    sw.open(Some(tab.as_str()));
+                } else {
+                    sw.toggle();
+                }
             }
         } else if want_lock {
             if let Some(picker) = wall_cmd.borrow().as_ref() {
@@ -668,6 +895,62 @@ fn main() {
             }
             if let Some(bar) = bar_cmd.borrow().as_ref() {
                 bar.toggle_music();
+            }
+        } else if want_profile {
+            if let Some(picker) = wall_cmd.borrow().as_ref() {
+                picker.close();
+            }
+            if let Some(launcher) = launcher_cmd.borrow().as_ref() {
+                launcher.close();
+            }
+            if let Some(cap) = capture_cmd.borrow().as_ref() {
+                cap.close();
+            }
+            if let Some(sw) = settings_cmd.borrow().as_ref() {
+                sw.close();
+            }
+            if let Some(bar) = bar_cmd.borrow().as_ref() {
+                bar.toggle_profile();
+            }
+        } else if want_battery {
+            if let Some(picker) = wall_cmd.borrow().as_ref() {
+                picker.close();
+            }
+            if let Some(launcher) = launcher_cmd.borrow().as_ref() {
+                launcher.close();
+            }
+            if let Some(cap) = capture_cmd.borrow().as_ref() {
+                cap.close();
+            }
+            if let Some(sw) = settings_cmd.borrow().as_ref() {
+                sw.close();
+            }
+            if let Some(bar) = bar_cmd.borrow().as_ref() {
+                bar.toggle_battery();
+            }
+        } else if want_wifi {
+            if let Some(picker) = wall_cmd.borrow().as_ref() {
+                picker.close();
+            }
+            if let Some(launcher) = launcher_cmd.borrow().as_ref() {
+                launcher.close();
+            }
+            if let Some(cap) = capture_cmd.borrow().as_ref() {
+                cap.close();
+            }
+            if let Some(sw) = settings_cmd.borrow().as_ref() {
+                sw.close();
+            }
+            if let Some(bar) = bar_cmd.borrow().as_ref() {
+                bar.toggle_wifi();
+            }
+        } else if want_audio {
+            if let Some(bar) = bar_cmd.borrow().as_ref() {
+                bar.toggle_audio();
+            }
+        } else if want_calendar {
+            if let Some(bar) = bar_cmd.borrow().as_ref() {
+                bar.toggle_calendar();
             }
         } else if want_zotero {
             if let Some(bar) = bar_cmd.borrow().as_ref() {
@@ -908,6 +1191,12 @@ fn describe_settings_diff(prev: &Settings, next: &Settings) -> Option<(&'static 
     if prev.dock_icon_size != next.dock_icon_size {
         return Some(("Dock Diterapkan", format!("Ukuran ikon: {} px", next.dock_icon_size)));
     }
+    if prev.launcher_style != next.launcher_style {
+        return Some((
+            "Gaya Launcher Diterapkan",
+            format!("{} — {}", next.launcher_style.badge(), next.launcher_style.label()),
+        ));
+    }
     if prev.launcher_cols != next.launcher_cols {
         return Some(("Launcher Diterapkan", format!("Kolom grid: {}", next.launcher_cols)));
     }
@@ -943,6 +1232,24 @@ fn describe_settings_diff(prev: &Settings, next: &Settings) -> Option<(&'static 
     }
     if prev.fastfetch_show_logo != next.fastfetch_show_logo {
         return Some(("Fastfetch Diterapkan", format!("Logo ASCII: {}", on_off(next.fastfetch_show_logo))));
+    }
+    if prev.anim_preset != next.anim_preset {
+        return Some((
+            "Preset Animasi",
+            format!("Mode: {}", next.anim_preset.label()),
+        ));
+    }
+    if (prev.anim_slowdown - next.anim_slowdown).abs() > 0.01 {
+        return Some((
+            "Slowdown Animasi",
+            format!("Perlambatan global: {:.2}x", next.anim_slowdown),
+        ));
+    }
+    if prev.iris_origin != next.iris_origin {
+        return Some((
+            "Iris Reveal",
+            format!("Titik asal: {}", next.iris_origin.label()),
+        ));
     }
     if prev.animations != next.animations {
         return Some(("Animasi Diterapkan", format!("Animasi UI: {}", on_off(next.animations))));
@@ -1005,6 +1312,54 @@ fn describe_settings_diff(prev: &Settings, next: &Settings) -> Option<(&'static 
         return Some((
             "Kecerahan Redup",
             format!("Target redup layar: {}%", next.screen_dim_percent),
+        ));
+    }
+    if prev.night_light_enabled != next.night_light_enabled {
+        return Some((
+            "Night Light",
+            if next.night_light_enabled {
+                format!("Aktif • {}K", next.night_light_temp)
+            } else {
+                "Nonaktif".to_string()
+            },
+        ));
+    }
+    if prev.night_light_temp != next.night_light_temp {
+        return Some((
+            "Suhu Night Light",
+            format!("Suhu warna: {}K", next.night_light_temp),
+        ));
+    }
+    if prev.night_light_schedule != next.night_light_schedule
+        || prev.night_light_start_hour != next.night_light_start_hour
+        || prev.night_light_end_hour != next.night_light_end_hour
+    {
+        return Some((
+            "Jadwal Night Light",
+            if next.night_light_schedule {
+                format!(
+                    "Aktif {:02}:00–{:02}:00",
+                    next.night_light_start_hour, next.night_light_end_hour
+                )
+            } else {
+                "Jadwal otomatis dimatikan".to_string()
+            },
+        ));
+    }
+    if prev.reading_mode_enabled != next.reading_mode_enabled {
+        return Some((
+            "Mode Baca",
+            if next.reading_mode_enabled {
+                format!("Aktif • {}", next.reading_mode_preset.label())
+            } else {
+                "Nonaktif".to_string()
+            },
+        ));
+    }
+    if prev.reading_mode_preset != next.reading_mode_preset {
+        return Some((
+            "Profil Mode Baca",
+            format!("Profil: {}", next.reading_mode_preset.label()),
         ));
     }
     if prev != next {

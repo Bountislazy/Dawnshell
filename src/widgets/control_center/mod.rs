@@ -5,7 +5,7 @@ mod monitor;
 
 use backend::{
     call_mpris_method, load_album_art_pixbuf, lock_session, read_control_snapshot,
-    set_backlight_percent, spawn_detached, toggle_dnd_daemon, toggle_night_light, ControlCmd,
+    set_backlight_percent, spawn_detached, toggle_dnd_daemon, ControlCmd,
     ControlSnapshot,
 };
 use icons::{
@@ -23,7 +23,7 @@ use crate::desktop::is_video_path;
 use crate::ipc;
 use crate::motion;
 use crate::motion::attached_shape::smoothstep;
-use crate::settings::{BarEdge, BarStyle, ControlCenterStyle, MediaArtStyle, Settings};
+use crate::settings::{BarEdge, BarStyle, ControlCenterStyle, MediaArtStyle, ReadingPreset, Settings};
 use crate::theme::{self, ThemeId};
 use crate::widgets::avatar::AvatarView;
 use crate::widgets::battery_popup::PowerProfile;
@@ -43,13 +43,14 @@ use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 
 #[derive(Clone)]
 struct QuickTile {
     button: Button,
     icon: Image,
+    title: Label,
     subtitle: Label,
     svg: &'static str,
     bg_pixbuf: Option<Rc<RefCell<Option<Pixbuf>>>>,
@@ -150,6 +151,7 @@ impl QuickTile {
         Self {
             button,
             icon,
+            title: title_lbl,
             subtitle,
             svg,
             bg_pixbuf: None,
@@ -337,6 +339,7 @@ impl QuickTile {
         Self {
             button,
             icon,
+            title: title_lbl,
             subtitle,
             svg,
             bg_pixbuf: Some(bg_pixbuf),
@@ -415,6 +418,10 @@ impl QuickTile {
         motion::set_class(&self.button, "active", active);
         self.subtitle.set_label(sub);
         apply_svg(&self.icon, &self.button, self.svg);
+    }
+
+    fn set_title(&self, title: &str) {
+        self.title.set_label(title);
     }
 
     fn refresh_icon(&self) {
@@ -559,12 +566,16 @@ fn logical_screen_size(window: &ApplicationWindow) -> (i32, i32) {
 pub struct ControlCenter {
     window: ApplicationWindow,
     scrim: CenterBox,
+    card_bin: motion::SpringTransformBin,
     sidebar_clip: ScrolledWindow,
     sidebar_shell: gtk::Overlay,
     sidebar_bg: DrawingArea,
     sidebar_ear_scale: Rc<Cell<f64>>,
     sidebar_full_w: Rc<Cell<i32>>,
     sidebar_offset: Rc<Cell<f64>>,
+    sidebar_vel: Rc<Cell<f64>>,
+    center_progress: Rc<Cell<f64>>,
+    center_vel: Rc<Cell<f64>>,
     embedded: Rc<Cell<bool>>,
     popup_close_hook: Rc<RefCell<Option<std::boxed::Box<dyn Fn()>>>>,
     popup_toggle_hook: Rc<RefCell<Option<std::boxed::Box<dyn Fn()>>>>,
@@ -606,7 +617,6 @@ pub struct ControlCenter {
     layout_key: Rc<RefCell<Option<String>>>,
     inhibit_child: Rc<RefCell<Option<Child>>>,
     dnd_on: Rc<Cell<bool>>,
-    night_on: Rc<Cell<bool>>,
 }
 
 impl ControlCenter {
@@ -673,13 +683,12 @@ impl ControlCenter {
             .hexpand(true)
             .valign(Align::Center)
             .build();
-        greet_col.append(
-            &Label::builder()
-                .label("CONTROL CENTER")
-                .halign(Align::Start)
-                .css_classes(["cc-eyebrow"])
-                .build(),
-        );
+        let cc_title = Label::builder()
+            .label("CONTROL CENTER")
+            .halign(Align::Center)
+            .xalign(0.5)
+            .css_classes(["cc-eyebrow"])
+            .build();
         let greeting_lbl = Label::builder()
             .label(format_greeting())
             .ellipsize(gtk::pango::EllipsizeMode::End)
@@ -729,16 +738,22 @@ impl ControlCenter {
             .css_classes(["cc-head-sep"])
             .build();
 
+        // Kapsul tab dua baris: Controls/Overview/Monitor di atas,
+        // util edit dll di bawahnya, pas di atas menu Wi-Fi (solusi Bagus).
         let tab_bar = Box::builder()
+            .orientation(Orientation::Vertical)
+            .spacing(0)
+            .valign(Align::Center)
+            .build();
+        let tabs_row = Box::builder()
             .orientation(Orientation::Horizontal)
             .spacing(4)
-            .valign(Align::Center)
             .css_classes(["cc-tabs"])
             .build();
+        tab_bar.append(&tabs_row);
 
         let tab_specs = [
             ("controls", "preferences-other-symbolic", "Controls"),
-            ("overview", "view-grid-symbolic", "Overview"),
             ("monitor", "computer-symbolic", "Monitor"),
         ];
         let mut tab_buttons = Vec::new();
@@ -762,7 +777,7 @@ impl ControlCenter {
                     vec!["cc-tab"]
                 })
                 .build();
-            tab_bar.append(&btn);
+            tabs_row.append(&btn);
             tab_buttons.push((id, btn));
         }
         let tab_buttons = Rc::new(tab_buttons);
@@ -770,7 +785,9 @@ impl ControlCenter {
         let util_box = Box::builder()
             .orientation(Orientation::Horizontal)
             .spacing(3)
+            .halign(Align::Center)
             .valign(Align::Center)
+            .css_classes(["cc-util-wrap"])
             .build();
         let edit_btn = Button::builder()
             .child(
@@ -828,7 +845,9 @@ impl ControlCenter {
             .hexpand(true)
             .build();
         head_top.append(&greet_col);
-        head_top.append(&util_box);
+        head_top.set_visible(false);
+        // Menu util menggantikan Overview: Controls - (menu) - Monitor (ide Bagus)
+        tabs_row.insert_child_after(&util_box, Some(&tab_buttons[0].1));
 
         head_row.append(&head_top);
         head_row.append(&time_col);
@@ -879,7 +898,7 @@ impl ControlCenter {
         );
         let bt_tile = QuickTile::new(SVG_BLUETOOTH, "Bluetooth", "...");
         let dnd_tile = QuickTile::new(SVG_DND, "Do not disturb", "Off");
-        let night_tile = QuickTile::new(SVG_NIGHT_LIGHT, "Night light", "Off");
+        let night_tile = QuickTile::new_chained(SVG_NIGHT_LIGHT, "Night light", "Off");
         let awake_tile = QuickTile::new(SVG_AWAKE, "Stay awake", "Off");
         let airplane_tile = QuickTile::new(SVG_AIRPLANE, "Airplane mode", "Off");
         let power_tile = QuickTile::new_chained(SVG_POWER_MODE, "Power mode", "Balanced");
@@ -1236,8 +1255,24 @@ impl ControlCenter {
         stack.add_named(&monitor_page, Some("monitor"));
         stack.set_vexpand(true);
 
+        // Footer bottom-tab: garis pembatas penuh seperti di atas judul Wi-Fi,
+        // tepat di atas judul card.
+        let cc_sep = gtk::Separator::builder()
+            .orientation(Orientation::Horizontal)
+            .css_classes(["wifi-separator"])
+            .build();
+        let cc_footer = Box::builder()
+            .orientation(Orientation::Vertical)
+            .spacing(2)
+            .halign(Align::Center)
+            .css_classes(["cc-bottom-footer"])
+            .build();
+        cc_footer.append(&cc_title);
+
         card.append(&head_row);
         card.append(&stack);
+        card.append(&cc_sep);
+        card.append(&cc_footer);
 
         // Satu path Cairo utuh untuk mode Sidebar menyatu dengan bar:
         // top-left concave ear + seluruh background card + bottom-left concave ear,
@@ -1325,7 +1360,8 @@ impl ControlCenter {
             .halign(Align::End)
             .child(&sidebar_shell)
             .build();
-        scrim.set_center_widget(Some(&sidebar_clip));
+        let card_bin = motion::SpringTransformBin::new(&sidebar_clip);
+        scrim.set_center_widget(Some(&card_bin));
 
         if motion::reduced_motion() {
             window.add_css_class("reduced-motion");
@@ -1455,12 +1491,16 @@ impl ControlCenter {
         let cc = Self {
             window: window.clone(),
             scrim: scrim.clone(),
+            card_bin,
             sidebar_clip,
             sidebar_shell,
             sidebar_bg,
             sidebar_ear_scale,
             sidebar_full_w: Rc::new(Cell::new(350)),
             sidebar_offset: Rc::new(Cell::new(1.0)),
+            sidebar_vel: Rc::new(Cell::new(0.0)),
+            center_progress: Rc::new(Cell::new(0.0)),
+            center_vel: Rc::new(Cell::new(0.0)),
             embedded: Rc::new(Cell::new(false)),
             popup_close_hook: Rc::new(RefCell::new(None)),
             popup_toggle_hook: Rc::new(RefCell::new(None)),
@@ -1499,7 +1539,6 @@ impl ControlCenter {
             layout_key: Rc::new(RefCell::new(None)),
             inhibit_child: Rc::new(RefCell::new(None)),
             dnd_on: Rc::new(Cell::new(false)),
-            night_on: Rc::new(Cell::new(false)),
         };
         cc.apply_layout_mode(settings.borrow().cc_style);
 
@@ -1832,18 +1871,90 @@ impl ControlCenter {
             toggle_dnd_daemon(next);
         });
 
+        // Sinkronkan status awal tile Night Light / Mode Baca dari settings.json
+        cc.sync_screen_filter_tile(&cc.settings.borrow());
+
+        // Klik kiri: putar Off -> Night Light -> Mode Baca -> Off
         let cc_night = cc.clone();
         ui.night_tile.button.connect_clicked(move |_| {
             if cc_night.handle_edit_tile_click("night") {
                 return;
             }
-            let next = !cc_night.night_on.get();
-            cc_night.night_on.set(next);
-            cc_night
-                .ui
-                .night_tile
-                .set_state(next, if next { "On" } else { "Off" });
-            toggle_night_light(next);
+            let snap = {
+                let mut s = cc_night.settings.borrow_mut();
+                if s.reading_mode_enabled {
+                    s.reading_mode_enabled = false;
+                    s.night_light_enabled = false;
+                } else if s.night_light_enabled {
+                    s.night_light_enabled = false;
+                    s.reading_mode_enabled = true;
+                } else {
+                    s.night_light_enabled = true;
+                    s.reading_mode_enabled = false;
+                }
+                s.save();
+                s.clone()
+            };
+            crate::screen_filter::apply_settings(&snap);
+            cc_night.sync_screen_filter_tile(&snap);
+        });
+
+        // Klik kanan: pilih langsung Night Light, profil Mode Baca, atau Matikan
+        let cc_night_ctx = cc.clone();
+        crate::context_menu::attach_right_click(&ui.night_tile.button, move |target, _, _| {
+            let temp = cc_night_ctx.settings.borrow().night_light_temp;
+            let make_pick = |nl: bool, rm: bool, preset: Option<ReadingPreset>| {
+                let cc_c = cc_night_ctx.clone();
+                move || {
+                    let snap = {
+                        let mut s = cc_c.settings.borrow_mut();
+                        s.night_light_enabled = nl;
+                        s.reading_mode_enabled = rm;
+                        if let Some(p) = preset {
+                            s.reading_mode_preset = p;
+                        }
+                        s.save();
+                        s.clone()
+                    };
+                    crate::screen_filter::apply_settings(&snap);
+                    cc_c.sync_screen_filter_tile(&snap);
+                }
+            };
+            let items = vec![
+                crate::context_menu::MenuItem::header("Filter Layar & Kenyamanan Mata"),
+                crate::context_menu::MenuItem::action(
+                    "weather-clear-night-symbolic",
+                    format!("Night Light ({temp}K)"),
+                    make_pick(true, false, None),
+                ),
+                crate::context_menu::MenuItem::action(
+                    "accessories-text-editor-symbolic",
+                    "Mode Baca — Kertas Hangat",
+                    make_pick(false, true, Some(ReadingPreset::WarmPaper)),
+                ),
+                crate::context_menu::MenuItem::action(
+                    "accessories-text-editor-symbolic",
+                    "Mode Baca — Sepia Klasik",
+                    make_pick(false, true, Some(ReadingPreset::Sepia)),
+                ),
+                crate::context_menu::MenuItem::action(
+                    "display-brightness-symbolic",
+                    "Mode Baca — Redup Lembut",
+                    make_pick(false, true, Some(ReadingPreset::SoftFocus)),
+                ),
+                crate::context_menu::MenuItem::action(
+                    "window-close-symbolic",
+                    "Matikan Filter Layar",
+                    make_pick(false, false, None),
+                ),
+            ];
+            crate::context_menu::show::<fn()>(
+                target,
+                None,
+                gtk::PositionType::Bottom,
+                items,
+                None,
+            );
         });
 
         let cc_awake = cc.clone();
@@ -1925,18 +2036,24 @@ impl ControlCenter {
             if cc_theme.handle_edit_tile_click("theme") {
                 return;
             }
-            let next = {
+            let (next, wall_path, snap) = {
                 let mut s = cc_theme.settings.borrow_mut();
-                let target = if s.theme.is_dark() {
-                    ThemeId::NordLight
-                } else {
-                    ThemeId::Nord
-                };
+                let pos = ThemeId::ALL
+                    .iter()
+                    .position(|&t| t == s.theme)
+                    .unwrap_or(0);
+                let target = ThemeId::ALL[(pos + 1) % ThemeId::ALL.len()];
                 s.theme = target;
                 s.save();
-                target
+                (target, s.wallpaper.clone(), s.clone())
             };
+            if next == ThemeId::Wallpaper {
+                crate::matugen::apply_from_wallpaper(
+                    wall_path.as_deref().map(std::path::Path::new),
+                );
+            }
             crate::theme::apply(next);
+            crate::kitty::apply(&snap);
             cc_theme
                 .ui
                 .theme_tile
@@ -2126,7 +2243,7 @@ impl ControlCenter {
         self.head_row.set_spacing(8);
         self.time_col.set_visible(false);
         self.head_sep.set_visible(false);
-        self.tab_bar.set_homogeneous(true);
+        self.tab_bar.set_homogeneous(false);
         self.tab_bar.set_hexpand(true);
 
         self.controls_body.set_orientation(Orientation::Vertical);
@@ -2207,78 +2324,22 @@ impl ControlCenter {
                 });
             }
 
-        self.scrim.remove_css_class("open");
+        self.window.set_keyboard_mode(KeyboardMode::Exclusive);
+        self.scrim.add_css_class("open");
         let is_sidebar = self.settings.borrow().cc_style == ControlCenterStyle::Sidebar;
-        if is_sidebar && !motion::reduced_motion() {
-            // Unified `offsetScale` (1.0 → 0.0) ala Caelestia `sidebar/Wrapper.qml`
-            // pada Wayland VSync: slide kanan → kiri (M3 Spatial) + ear morph + opacity (M3 Effects).
-            let full_w = self.sidebar_full_w.get().max(260) as f64;
-            let slide_ms = motion::dur(360).max(1) as f64;
-            let from_offset = if self.window.is_visible() {
-                self.sidebar_offset.get().clamp(0.0, 1.0)
-            } else {
-                1.0
-            };
+        let attach_frame = is_sidebar && self.settings.borrow().bar_style == BarStyle::Frame;
 
-            self.sidebar_clip.set_propagate_natural_width(false);
-            self.sidebar_clip.set_halign(Align::End);
-            self.sidebar_clip.set_valign(Align::Fill);
-            self.sidebar_clip.set_vexpand(true);
-            let init_w = (full_w * (1.0 - from_offset)).clamp(1.0, full_w).round() as i32;
-            self.sidebar_clip.set_size_request(init_w, -1);
-            self.sidebar_clip.hadjustment().set_value(0.0);
-            self.sidebar_ear_scale
-                .set(smoothstep(0.0, 0.42, 1.0 - from_offset));
-            self.card.set_opacity(1.0 - from_offset);
-            self.sidebar_bg.queue_draw();
-
-            self.scrim.add_css_class("open");
-            self.window.present();
-
-            let gen_ref = self.anim_gen.clone();
-            let this_anim = self.clone();
-            let started = Instant::now();
-            self.window.add_tick_callback(move |_, _| {
-                if gen_ref.get() != gen {
-                    return glib::ControlFlow::Break;
-                }
-                let t = (started.elapsed().as_secs_f64() * 1000.0 / slide_ms).clamp(0.0, 1.0) as f32;
-                let p_spatial = motion::cubic_bezier(motion::CURVE_M3_DEFAULT_SPATIAL, t) as f64;
-                let p_effects = motion::cubic_bezier(motion::CURVE_M3_DEFAULT_EFFECTS, t) as f64;
-
-                let offset = (from_offset * (1.0 - p_spatial)).clamp(0.0, 1.0);
-                let progress = (1.0 - offset).clamp(0.0, 1.0);
-                let vis_w = (full_w * progress).clamp(1.0, full_w).round() as i32;
-
-                this_anim.sidebar_offset.set(offset);
-                this_anim.sidebar_clip.set_size_request(vis_w, -1);
-                this_anim.sidebar_clip.hadjustment().set_value(0.0);
-                this_anim
-                    .sidebar_ear_scale
-                    .set(smoothstep(0.0, 0.42, progress));
-                this_anim.card.set_opacity(p_effects.clamp(0.0, 1.0));
-                this_anim.sidebar_bg.queue_draw();
-
-                if t >= 1.0 {
-                    this_anim.sidebar_offset.set(0.0);
-                    this_anim.sidebar_clip.set_size_request(full_w.round() as i32, -1);
-                    this_anim.sidebar_ear_scale.set(1.0);
-                    this_anim.card.set_opacity(1.0);
-                    this_anim.sidebar_bg.queue_draw();
-                    this_anim.sync_tiles_to_allocated_width();
-                    this_anim.ui.wifi_tile.start_bg_animation();
-                    this_anim.send_tracked(ControlCmd::Refresh);
-                    glib::ControlFlow::Break
-                } else {
-                    glib::ControlFlow::Continue
-                }
-            });
-        } else {
+        if motion::reduced_motion() {
             self.ui.wifi_tile.start_bg_animation();
             self.send_tracked(ControlCmd::Refresh);
             self.sidebar_offset.set(0.0);
+            self.sidebar_vel.set(0.0);
+            self.center_progress.set(1.0);
+            self.center_vel.set(0.0);
             self.sidebar_ear_scale.set(1.0);
             self.card.set_opacity(1.0);
+            self.scrim.set_opacity(1.0);
+            self.card_bin.reset_transform();
             if is_sidebar {
                 let full_w = self.sidebar_full_w.get().max(260);
                 self.sidebar_clip.set_propagate_natural_width(false);
@@ -2291,21 +2352,161 @@ impl ControlCenter {
             }
             self.sidebar_bg.queue_draw();
             self.window.present();
+            return;
+        }
 
-            let scrim = self.scrim.clone();
+        if is_sidebar {
+            // Spring physics terpusat (`SPRING_MAIN`) pada FrameClock Wayland:
+            // slide kanan → kiri + ear morph + opacity.
+            let full_w = self.sidebar_full_w.get().max(260) as f64;
+            let from_offset = if self.window.is_visible() {
+                self.sidebar_offset.get().clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            let init_vel = if self.window.is_visible() {
+                self.sidebar_vel.get()
+            } else {
+                0.0
+            };
+
+            self.card_bin.reset_transform();
+            self.sidebar_clip.set_propagate_natural_width(false);
+            self.sidebar_clip.set_halign(Align::End);
+            self.sidebar_clip.set_valign(Align::Fill);
+            self.sidebar_clip.set_vexpand(true);
+            let init_prog = (1.0 - from_offset).clamp(0.0, 1.0);
+            let init_w = (full_w * init_prog).clamp(1.0, full_w).round() as i32;
+            self.sidebar_clip.set_size_request(init_w, -1);
+            self.sidebar_clip.hadjustment().set_value(0.0);
+            self.sidebar_ear_scale
+                .set(smoothstep(0.0, 0.42, init_prog));
+            if attach_frame {
+                self.scrim.set_opacity(1.0);
+                self.card.set_opacity(init_prog);
+            } else {
+                self.scrim.set_opacity(init_prog);
+                self.card.set_opacity(1.0);
+            }
+            self.sidebar_bg.queue_draw();
+            self.window.present();
+
+            let mut sp = motion::Spring::at(from_offset, motion::SPRING_MAIN);
+            sp.set_velocity(init_vel);
+            sp.set_target(0.0);
+            let anim = RefCell::new((sp, motion::FrameDelta::new()));
             let gen_ref = self.anim_gen.clone();
-            let ticks = Cell::new(0u8);
-            self.window.add_tick_callback(move |_, _| {
+            let this_anim = self.clone();
+            self.window.add_tick_callback(move |_, frame_clock| {
                 if gen_ref.get() != gen {
                     return glib::ControlFlow::Break;
                 }
-                let n = ticks.get().saturating_add(1);
-                ticks.set(n);
-                if n >= 2 {
-                    scrim.add_css_class("open");
+                let (offset, vel, moving) = {
+                    let mut st = anim.borrow_mut();
+                    let dt = st.1.step(frame_clock);
+                    let m = st.0.step(dt);
+                    (st.0.value().clamp(0.0, 1.0), st.0.velocity(), m)
+                };
+                let progress = (1.0 - offset).clamp(0.0, 1.0);
+                let vis_w = (full_w * progress).clamp(1.0, full_w).round() as i32;
+
+                this_anim.sidebar_offset.set(offset);
+                this_anim.sidebar_vel.set(vel);
+                this_anim.sidebar_clip.set_size_request(vis_w, -1);
+                this_anim.sidebar_clip.hadjustment().set_value(0.0);
+                this_anim
+                    .sidebar_ear_scale
+                    .set(smoothstep(0.0, 0.42, progress));
+                if attach_frame {
+                    this_anim.scrim.set_opacity(1.0);
+                    this_anim.card.set_opacity(progress);
+                } else {
+                    this_anim.scrim.set_opacity(progress);
+                    this_anim.card.set_opacity(1.0);
+                }
+                this_anim.sidebar_bg.queue_draw();
+
+                if !moving {
+                    this_anim.sidebar_offset.set(0.0);
+                    this_anim.sidebar_vel.set(0.0);
+                    this_anim.sidebar_clip.set_size_request(full_w.round() as i32, -1);
+                    this_anim.sidebar_ear_scale.set(1.0);
+                    this_anim.scrim.set_opacity(1.0);
+                    this_anim.card.set_opacity(1.0);
+                    this_anim.sidebar_bg.queue_draw();
+                    this_anim.sync_tiles_to_allocated_width();
+                    this_anim.ui.wifi_tile.start_bg_animation();
+                    this_anim.send_tracked(ControlCmd::Refresh);
+                    glib::ControlFlow::Break
+                } else {
+                    glib::ControlFlow::Continue
+                }
+            });
+        } else {
+            // Mode Tengah: Spring physics (`SPRING_MAIN`) pada FrameClock menggerakkan
+            // translateY(10px -> 0) + scale(0.96 -> 1.0) + opacity(0 -> 1) via GSK snapshot.
+            let from_p = if self.window.is_visible() {
+                self.center_progress.get().clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let init_vel = if self.window.is_visible() {
+                self.center_vel.get()
+            } else {
+                0.0
+            };
+
+            self.ui.wifi_tile.start_bg_animation();
+            self.send_tracked(ControlCmd::Refresh);
+            self.sidebar_offset.set(0.0);
+            self.sidebar_ear_scale.set(1.0);
+            self.card.set_opacity(1.0);
+            self.sidebar_clip.set_propagate_natural_width(true);
+            self.sidebar_clip.set_size_request(-1, -1);
+            self.sidebar_bg.queue_draw();
+            self.scrim.set_opacity(from_p);
+            self.card_bin.set_transform(
+                0.0,
+                ((1.0 - from_p) * 10.0) as f32,
+                (0.96 + 0.04 * from_p) as f32,
+                1.0,
+            );
+            self.window.present();
+
+            let mut sp = motion::Spring::at(from_p, motion::SPRING_MAIN);
+            sp.set_velocity(init_vel);
+            sp.set_target(1.0);
+            let anim = RefCell::new((sp, motion::FrameDelta::new()));
+            let gen_ref = self.anim_gen.clone();
+            let this_anim = self.clone();
+            self.window.add_tick_callback(move |_, frame_clock| {
+                if gen_ref.get() != gen {
                     return glib::ControlFlow::Break;
                 }
-                glib::ControlFlow::Continue
+                let (p, vel, moving) = {
+                    let mut st = anim.borrow_mut();
+                    let dt = st.1.step(frame_clock);
+                    let m = st.0.step(dt);
+                    (st.0.value().clamp(0.0, 1.0), st.0.velocity(), m)
+                };
+                this_anim.center_progress.set(p);
+                this_anim.center_vel.set(vel);
+                this_anim.scrim.set_opacity(p);
+                this_anim.card_bin.set_transform(
+                    0.0,
+                    ((1.0 - p) * 10.0) as f32,
+                    (0.96 + 0.04 * p) as f32,
+                    1.0,
+                );
+                if !moving {
+                    this_anim.center_progress.set(1.0);
+                    this_anim.center_vel.set(0.0);
+                    this_anim.scrim.set_opacity(1.0);
+                    this_anim.card_bin.reset_transform();
+                    glib::ControlFlow::Break
+                } else {
+                    glib::ControlFlow::Continue
+                }
             });
         }
     }
@@ -2325,10 +2526,16 @@ impl ControlCenter {
         self.monitor_active.set(false);
         self.ui.wifi_tile.stop_bg_animation();
         self.scrim.remove_css_class("open");
+        self.window.set_keyboard_mode(KeyboardMode::None);
 
         let is_sidebar = self.settings.borrow().cc_style == ControlCenterStyle::Sidebar;
+        let attach_frame = is_sidebar && self.settings.borrow().bar_style == BarStyle::Frame;
         if !self.window.is_visible() || motion::reduced_motion() {
             self.sidebar_offset.set(1.0);
+            self.sidebar_vel.set(0.0);
+            self.center_progress.set(0.0);
+            self.center_vel.set(0.0);
+            self.card_bin.reset_transform();
             self.window.set_visible(false);
             return;
         }
@@ -2336,31 +2543,44 @@ impl ControlCenter {
         if is_sidebar {
             let full_w = self.sidebar_full_w.get().max(260) as f64;
             let from_offset = self.sidebar_offset.get().clamp(0.0, 1.0);
-            let close_ms = motion::dur(220).max(1) as f64;
+            let mut sp = motion::Spring::at(from_offset, motion::SPRING_MAIN);
+            sp.set_velocity(self.sidebar_vel.get());
+            sp.set_target(1.0);
+            let anim = RefCell::new((sp, motion::FrameDelta::new()));
             let gen_ref = self.anim_gen.clone();
             let this_anim = self.clone();
-            let started = Instant::now();
-            self.window.add_tick_callback(move |_, _| {
+            self.window.add_tick_callback(move |_, frame_clock| {
                 if gen_ref.get() != gen {
                     return glib::ControlFlow::Break;
                 }
-                let t = (started.elapsed().as_secs_f64() * 1000.0 / close_ms).clamp(0.0, 1.0) as f32;
-                let p = motion::cubic_bezier(motion::CURVE_M3_DEFAULT_EFFECTS, t) as f64;
-                let offset = (from_offset + (1.0 - from_offset) * p).clamp(0.0, 1.0);
+                let (offset, vel, moving) = {
+                    let mut st = anim.borrow_mut();
+                    let dt = st.1.step(frame_clock);
+                    let m = st.0.step(dt);
+                    (st.0.value().clamp(0.0, 1.0), st.0.velocity(), m)
+                };
                 let progress = (1.0 - offset).clamp(0.0, 1.0);
                 let vis_w = (full_w * progress).clamp(1.0, full_w).round() as i32;
 
                 this_anim.sidebar_offset.set(offset);
+                this_anim.sidebar_vel.set(vel);
                 this_anim.sidebar_clip.set_size_request(vis_w, -1);
                 this_anim.sidebar_clip.hadjustment().set_value(0.0);
                 this_anim
                     .sidebar_ear_scale
                     .set(smoothstep(0.0, 0.42, progress));
-                this_anim.card.set_opacity(progress);
+                if attach_frame {
+                    this_anim.scrim.set_opacity(1.0);
+                    this_anim.card.set_opacity(progress);
+                } else {
+                    this_anim.scrim.set_opacity(progress);
+                    this_anim.card.set_opacity(1.0);
+                }
                 this_anim.sidebar_bg.queue_draw();
 
-                if t >= 1.0 {
+                if !moving {
                     this_anim.sidebar_offset.set(1.0);
+                    this_anim.sidebar_vel.set(0.0);
                     this_anim.window.set_visible(false);
                     glib::ControlFlow::Break
                 } else {
@@ -2370,16 +2590,40 @@ impl ControlCenter {
             return;
         }
 
-        let dur = motion::dur(200);
-        if dur == 0 {
-            self.window.set_visible(false);
-            return;
-        }
-        let win = self.window.clone();
+        let from_p = self.center_progress.get().clamp(0.0, 1.0);
+        let mut sp = motion::Spring::at(from_p, motion::SPRING_MAIN);
+        sp.set_velocity(self.center_vel.get());
+        sp.set_target(0.0);
+        let anim = RefCell::new((sp, motion::FrameDelta::new()));
         let gen_ref = self.anim_gen.clone();
-        glib::timeout_add_local_once(Duration::from_millis(dur as u64), move || {
-            if gen_ref.get() == gen {
-                win.set_visible(false);
+        let this_anim = self.clone();
+        self.window.add_tick_callback(move |_, frame_clock| {
+            if gen_ref.get() != gen {
+                return glib::ControlFlow::Break;
+            }
+            let (p, vel, moving) = {
+                let mut st = anim.borrow_mut();
+                let dt = st.1.step(frame_clock);
+                let m = st.0.step(dt);
+                (st.0.value().clamp(0.0, 1.0), st.0.velocity(), m)
+            };
+            this_anim.center_progress.set(p);
+            this_anim.center_vel.set(vel);
+            this_anim.scrim.set_opacity(p);
+            this_anim.card_bin.set_transform(
+                0.0,
+                ((1.0 - p) * 10.0) as f32,
+                (0.96 + 0.04 * p) as f32,
+                1.0,
+            );
+            if !moving {
+                this_anim.center_progress.set(0.0);
+                this_anim.center_vel.set(0.0);
+                this_anim.card_bin.reset_transform();
+                this_anim.window.set_visible(false);
+                glib::ControlFlow::Break
+            } else {
+                glib::ControlFlow::Continue
             }
         });
     }
@@ -2550,7 +2794,7 @@ impl ControlCenter {
             self.head_row.set_spacing(10);
             self.time_col.set_visible(false);
             self.head_sep.set_visible(false);
-            self.tab_bar.set_homogeneous(true);
+            self.tab_bar.set_homogeneous(false);
             self.tab_bar.set_hexpand(true);
             self.controls_body.set_orientation(Orientation::Vertical);
             self.controls_body.set_valign(Align::Fill);
@@ -2561,7 +2805,11 @@ impl ControlCenter {
             self.stack.set_vhomogeneous(false);
             self.stack.set_width_request(-1);
             self.stack.set_hexpand(true);
-            self.scrim.set_end_widget(Some(&self.sidebar_clip));
+            self.card_bin.reset_transform();
+            self.card_bin.set_halign(Align::End);
+            self.card_bin.set_valign(Align::Fill);
+            self.card_bin.set_vexpand(true);
+            self.scrim.set_end_widget(Some(&self.card_bin));
         } else {
             self.window.set_layer(Layer::Overlay);
             self.window.set_exclusive_zone(-1);
@@ -2578,6 +2826,9 @@ impl ControlCenter {
             self.sidebar_clip.set_halign(Align::Center);
             self.sidebar_clip.set_valign(Align::Center);
             self.sidebar_clip.set_vexpand(false);
+            self.card_bin.set_halign(Align::Center);
+            self.card_bin.set_valign(Align::Center);
+            self.card_bin.set_vexpand(false);
             self.sidebar_ear_scale.set(1.0);
             self.card.set_opacity(1.0);
             self.card.set_halign(Align::Center);
@@ -2606,7 +2857,7 @@ impl ControlCenter {
                 self.right_col.set_width_request(340);
                 self.right_col.set_hexpand(false);
             }
-            self.scrim.set_center_widget(Some(&self.sidebar_clip));
+            self.scrim.set_center_widget(Some(&self.card_bin));
         }
     }
 
@@ -2743,6 +2994,41 @@ impl ControlCenter {
         self.ui
             .greeting_lbl
             .set_label(&format!("{}, {name}", format_greeting()));
+        self.sync_screen_filter_tile(s);
+    }
+
+    fn sync_screen_filter_tile(&self, s: &Settings) {
+        if s.reading_mode_enabled {
+            self.ui.night_tile.set_title("Mode baca");
+            self.ui
+                .night_tile
+                .set_state(true, s.reading_mode_preset.label());
+        } else if s.night_light_enabled {
+            self.ui.night_tile.set_title("Night light");
+            self.ui
+                .night_tile
+                .set_state(true, &format!("{}K", s.night_light_temp));
+        } else if s.night_light_schedule {
+            let active_now = crate::screen_filter::is_hour_in_schedule(
+                crate::screen_filter::current_local_hour(),
+                s.night_light_start_hour,
+                s.night_light_end_hour,
+            );
+            self.ui.night_tile.set_title("Night light");
+            if active_now {
+                self.ui
+                    .night_tile
+                    .set_state(true, &format!("Auto {}K", s.night_light_temp));
+            } else {
+                self.ui.night_tile.set_state(
+                    false,
+                    &format!("{:02}-{:02}", s.night_light_start_hour, s.night_light_end_hour),
+                );
+            }
+        } else {
+            self.ui.night_tile.set_title("Night light");
+            self.ui.night_tile.set_state(false, "Off");
+        }
     }
 
     fn refresh_all_svgs(&self) {

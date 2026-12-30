@@ -728,7 +728,8 @@ impl DesktopWidgets {
                             let max_y = (d.fixed.height() as f64 - 44.0).max(0.0);
                             // Snap rapi ke grid 8px dalam koordinat statis layar
                             let nx = (((sx + ox) / 8.0).round() * 8.0).clamp(0.0, max_x);
-                            let ny = (((sy + oy) / 8.0).round() * 8.0).clamp(0.0, max_y);
+                            // Widget tidak boleh menabrak menu bar / bar atas
+                            let ny = (((sy + oy) / 8.0).round() * 8.0).clamp(48.0, max_y.max(48.0));
 
                             if let Some(entry) =
                                 d.widgets_map.borrow().iter().find(|e| e.id == wid)
@@ -1376,7 +1377,7 @@ impl DesktopWidgets {
         let items = self.store.borrow().items.clone();
         for inst in items {
             let (entry, binding) = self.build_widget_instance(&inst);
-            self.fixed.put(&entry.wrapper, inst.x, inst.y);
+            self.fixed.put(&entry.wrapper, inst.x, inst.y.max(48.0));
             self.widgets_map.borrow_mut().push(entry);
             if let Some(b) = binding {
                 self.bindings.borrow_mut().push(b);

@@ -181,3 +181,8 @@ scale.audio-scale.muted > trough > slider {
 }
 
 .popup-audio label { font-feature-settings: "tnum" 1; }
+/* Ikon widget bar seragam: satu warna teks tema */
+.bar-right image, .bar-left image, .bar-center image {
+    color: var(--text);
+    -gtk-icon-style: symbolic;
+}

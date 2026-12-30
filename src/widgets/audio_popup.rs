@@ -32,6 +32,7 @@ struct AudioUiRefs {
     device_sub: Label,
     preset_btns: [(i32, Button); 5],
     updating: Rc<Cell<bool>>,
+    animating: Rc<Cell<bool>>,
 }
 
 /// Popup Audio Volume hemat CPU & RAM:
@@ -54,28 +55,30 @@ impl AudioPopup {
             .css_classes(["audio-popup"])
             .build();
 
-        let header = Box::builder()
-            .orientation(Orientation::Horizontal)
-            .spacing(8)
-            .css_classes(["popup-header"])
-            .build();
-
+        // Judul + persen di tab bawah (bottom-tab attached card, sama seperti Wi-Fi/Baterai)
         let title = Label::builder()
             .label("Audio")
-            .hexpand(true)
-            .halign(gtk::Align::Start)
+            .halign(gtk::Align::Center)
+            .xalign(0.5)
             .css_classes(["popup-title"])
             .build();
 
         let pct_label = Label::builder()
             .label("--%")
             .width_chars(4)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
             .xalign(0.5)
             .css_classes(["audio-pct"])
             .build();
 
-        header.append(&title);
-        header.append(&pct_label);
+        let footer = Box::builder()
+            .orientation(Orientation::Horizontal)
+            .spacing(6)
+            .halign(gtk::Align::Center)
+            .build();
+        footer.append(&title);
+        footer.append(&pct_label);
 
         // 1 Main Card: Mute icon + Device info + Modern Slider
         let main_card = Box::builder()
@@ -242,6 +245,7 @@ impl AudioPopup {
             device_sub: device_sub.clone(),
             preset_btns,
             updating: updating.clone(),
+            animating: Rc::new(Cell::new(false)),
         });
         let polling = Rc::new(Cell::new(false));
         let latest_req = Rc::new(Cell::new(0u64));
@@ -254,9 +258,22 @@ impl AudioPopup {
             let poll_ref = polling.clone();
             let req_ref = latest_req.clone();
             btn.connect_clicked(move |_| {
-                ui_ref.updating.set(true);
-                ui_ref.adj.set_value(lvl as f64);
-                ui_ref.updating.set(false);
+                // Animasi slider menuju preset (ease-out, berhenti total di akhir)
+                let start = ui_ref.adj.value();
+                let target = lvl as f64;
+                let adj_a = ui_ref.adj.clone();
+                let upd_a = ui_ref.updating.clone();
+                ui_ref.animating.set(true);
+                let anim_a = ui_ref.animating.clone();
+                let t0 = std::time::Instant::now();
+                glib::timeout_add_local(Duration::from_millis(16), move || {
+                    let t = (t0.elapsed().as_millis() as f64 / 320.0).min(1.0);
+                    let e = 1.0 - (1.0 - t).powi(3);
+                    upd_a.set(true);
+                    adj_a.set_value(start + (target - start) * e);
+                    upd_a.set(false);
+                    if t >= 1.0 { anim_a.set(false); glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
+                });
                 update_instant_visuals(&ui_ref, lvl, false);
                 let id = req_ref.get().wrapping_add(1);
                 req_ref.set(id);
@@ -312,10 +329,16 @@ impl AudioPopup {
             );
         });
 
-        content.append(&header);
         content.append(&main_card);
         content.append(&presets);
         content.append(&mixer_card);
+        content.append(
+            &gtk::Separator::builder()
+                .orientation(Orientation::Horizontal)
+                .css_classes(["wifi-separator"])
+                .build(),
+        );
+        content.append(&footer);
 
         // Klik kanan pada kartu Volume: Toggle Mute, Reset 50%, Buka Mixer
         let tx_ctx = cmd_tx.clone();
@@ -439,9 +462,11 @@ fn schedule_audio_receive(
         let target = latest_req.get();
         if let Some((req_id, snap)) = latest {
             if req_id == target {
-                ui.updating.set(true);
-                ui.adj.set_value(snap.pct as f64);
-                ui.updating.set(false);
+                if !ui.animating.get() {
+                    ui.updating.set(true);
+                    ui.adj.set_value(snap.pct as f64);
+                    ui.updating.set(false);
+                }
 
                 ui.device_label.set_label(&snap.device);
                 update_instant_visuals(&ui, snap.pct, snap.muted);

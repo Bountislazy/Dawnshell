@@ -127,9 +127,68 @@ pub fn apply_app_gicon(image: &Image, gicon: &gio::Icon, pixel_size: i32) {
     image.set_from_gicon(gicon);
 }
 
+/// Cari file ikon di hicolor/Adwaita/pixmaps (semua ukuran) sebagai
+/// jaring pengaman permanen: ikon aplikasi yang hanya ada di hicolor
+/// (mis. kitty, neo) tetap muncul walau tema widget tidak memilikinya
+/// atau tema Adwaita gagal me-resolve-nya.
+fn find_icon_file_in(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
+    if name.contains('/') {
+        let p = PathBuf::from(name);
+        return p.is_file().then_some(p);
+    }
+    for dir in dirs {
+        for ext in ["svg", "png", "xpm"] {
+            let direct = dir.join(format!("{name}.{ext}"));
+            if direct.is_file() {
+                return Some(direct);
+            }
+        }
+        if let Ok(sizes) = std::fs::read_dir(dir) {
+            for size in sizes.flatten() {
+                for sub in ["apps", "devices", "places", "categories", "mimetypes"] {
+                    for ext in ["svg", "png", "xpm"] {
+                        let cand = size.path().join(sub).join(format!("{name}.{ext}"));
+                        if cand.is_file() {
+                            return Some(cand);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+pub fn find_icon_file(name: &str) -> Option<PathBuf> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let dirs = vec![
+        PathBuf::from(&home).join(".local/share/icons/hicolor"),
+        PathBuf::from("/usr/share/icons/hicolor"),
+        PathBuf::from("/usr/share/icons/Adwaita"),
+        PathBuf::from("/usr/share/pixmaps"),
+    ];
+    find_icon_file_in(&dirs, name)
+}
+
 /// Terapkan ikon aplikasi (Dock) berdasarkan nama ikon sesuai setelan `Ikon Aplikasi`.
+/// Rantai permanen: tema app-default -> file hicolor/Adwaita/pixmaps ->
+/// tema widget -> ikon generik. Tidak pernah kosong/invisible.
 pub fn apply_app_icon_name(image: &Image, icon_name: &str, pixel_size: i32) {
     if app_default_mode() {
+        // File ikon langsung + trim padding transparan lebih dulu:
+        // artwork sebagian ikon (mis. kitty) hanya ~45% kanvasnya,
+        // tanpa trim tampil kecil di dock.
+        if let Some(path) = find_icon_file(icon_name) {
+            if let Ok(pixbuf) =
+                gtk::gdk_pixbuf::Pixbuf::from_file_at_size(&path, 256, 256)
+            {
+                if let Some(trimmed) = trim_transparent(&pixbuf) {
+                    let texture = gtk::gdk::Texture::for_pixbuf(&trimmed);
+                    image.set_paintable(Some(&texture));
+                    return;
+                }
+            }
+        }
         let resolved = with_app_default_theme(|theme| {
             if !theme.has_icon(icon_name) {
                 return None;
@@ -156,8 +215,77 @@ pub fn apply_app_icon_name(image: &Image, icon_name: &str, pixel_size: i32) {
             image.set_paintable(Some(&paintable));
             return;
         }
+        if let Some(path) = find_icon_file(icon_name) {
+            let gicon = gio::FileIcon::new(&gio::File::for_path(&path));
+            image.set_from_gicon(&gicon);
+            return;
+        }
     }
     image.set_icon_name(Some(icon_name));
+}
+
+/// Ambil ikon langsung dari .desktop aplikasi (gio::DesktopAppInfo),
+/// sumber resmi yang sama dengan launcher. True bila berhasil.
+pub fn apply_desktop_app_icon(
+    image: &Image,
+    app_id: &str,
+    bin: &str,
+    pixel_size: i32,
+) -> bool {
+    let mut candidates: Vec<String> = Vec::new();
+    for id in [app_id, bin] {
+        if id.is_empty() {
+            continue;
+        }
+        candidates.push(format!("{id}.desktop"));
+        candidates.push(format!("{}.desktop", id.to_ascii_lowercase()));
+        if let Some(last) = id.rsplit('.').next() {
+            candidates.push(format!("{}.desktop", last.to_ascii_lowercase()));
+        }
+    }
+    candidates.dedup();
+    for desktop_id in candidates {
+        if let Some(info) = gio::DesktopAppInfo::new(&desktop_id) {
+            if let Some(gicon) = info.icon() {
+                if let Some(themed) = gicon.downcast_ref::<gio::ThemedIcon>() {
+                    if let Some(name) = themed.names().first() {
+                        apply_app_icon_name(image, name, pixel_size);
+                        return true;
+                    }
+                }
+                apply_app_gicon(image, &gicon, pixel_size);
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Potong border transparan pixbuf; None bila tidak ada alpha / kosong.
+fn trim_transparent(pixbuf: &gtk::gdk_pixbuf::Pixbuf) -> Option<gtk::gdk_pixbuf::Pixbuf> {
+    if !pixbuf.has_alpha() {
+        return None;
+    }
+    let (w, h) = (pixbuf.width(), pixbuf.height());
+    let stride = pixbuf.rowstride() as usize;
+    let nch = pixbuf.n_channels() as usize;
+    let pixels = pixbuf.read_pixel_bytes();
+    let (mut min_x, mut min_y, mut max_x, mut max_y) = (w, h, -1i32, -1i32);
+    for y in 0..h {
+        for x in 0..w {
+            let a = pixels[y as usize * stride + x as usize * nch + 3];
+            if a > 8 {
+                min_x = min_x.min(x);
+                max_x = max_x.max(x);
+                min_y = min_y.min(y);
+                max_y = max_y.max(y);
+            }
+        }
+    }
+    if max_x < 0 || (min_x == 0 && min_y == 0 && max_x == w - 1 && max_y == h - 1) {
+        return None;
+    }
+    Some(pixbuf.new_subpixbuf(min_x, min_y, max_x - min_x + 1, max_y - min_y + 1))
 }
 
 #[cfg(test)]

@@ -86,6 +86,7 @@ OPT_SESSION="${OPT_SESSION:-1}"                # Wayland session entry + system 
 
 NON_INTERACTIVE=0
 CHECK_ONLY=0
+MENU=0
 
 apply_preset_full() {
     SELECTED_TERM="kitty"
@@ -128,7 +129,8 @@ show_help() {
 DawnShell Interactive Installer (Arch / CachyOS & Void Linux)
 
 Pemakaian:
-  ./install.sh              Buka menu interaktif lengkap sebelum instalasi
+  ./install.sh              Instal LENGKAP otomatis (cukup tekan Enter)
+  ./install.sh --menu       Menu interaktif lengkap (pengguna mahir)
   ./install.sh --check      Cek status dependensi, font, ikon & greeter (tanpa instal)
   ./install.sh --full       Instalasi otomatis profil Lengkap (tanpa menu)
   ./install.sh --minimal    Instalasi otomatis profil Minimal ringan (tanpa menu)
@@ -150,6 +152,7 @@ for arg in "$@"; do
         --help|-h)    show_help; exit 0 ;;
         --check|-c)   CHECK_ONLY=1 ;;
         --yes|-y)     NON_INTERACTIVE=1 ;;
+        --menu)       MENU=1 ;;
         --full)       apply_preset_full; NON_INTERACTIVE=1 ;;
         --minimal)    apply_preset_minimal; NON_INTERACTIVE=1 ;;
         *)            warn "Argumen tidak dikenal: $arg (abaikan, lihat --help)" ;;
@@ -437,8 +440,18 @@ run_interactive_menu() {
     done
 }
 
-if [ "$NON_INTERACTIVE" -eq 0 ] && [ -t 0 ]; then
+if [ "$MENU" -eq 1 ] && [ -t 0 ]; then
     run_interactive_menu
+elif [ "$NON_INTERACTIVE" -eq 0 ] && [ -t 0 ]; then
+    # Jalur orang awam: semua dependensi/ikon/settingan ikut, satu Enter.
+    apply_preset_full
+    echo ""
+    printf "${C_BOLD}DawnShell akan dipasang LENGKAP otomatis:${C_RST}\n"
+    echo "  • Semua dependensi, ikon, font, settingan & path disiapkan"
+    echo "  • Terminal kitty, greeter ReGreet, sesi Umbriel (DawnShell)"
+    echo "  • Config lama (kalau ada) dibackup, tidak dihapus"
+    echo ""
+    read -rp "Tekan Enter untuk mulai, Ctrl+C untuk batal... " _ < /dev/tty || true
 else
     info "Mode non-interaktif aktif (Terminal=$SELECTED_TERM, Config=$CFG_CHOICE, Widget=$WIDGET_PRESET, Ikon=$ICON_CHOICE, Greeter=$GREETER_CHOICE)."
 fi
@@ -485,6 +498,7 @@ if [ "$PKG_MGR" = "pacman" ]; then
         pipewire pipewire-pulse wireplumber libnotify \
         ffmpeg gst-plugins-base gst-plugins-good gst-libav grim slurp wl-clipboard brightnessctl \
         networkmanager bluez bluez-utils power-profiles-daemon wlsunset \
+        pavucontrol zenity playerctl polkit gvfs udisks2 upower dunst procps-ng iproute2 \
         xdg-desktop-portal xdg-desktop-portal-gtk \
         || fail "Gagal memasang paket wajib pacman. Periksa koneksi/mirror Anda."
 
@@ -501,6 +515,7 @@ elif [ "$PKG_MGR" = "xbps" ]; then
         pipewire wireplumber pulseaudio-utils libnotify \
         ffmpeg gst-plugins-base1 gst-plugins-good1 gst-libav grim slurp wl-clipboard brightnessctl \
         NetworkManager bluez power-profiles-daemon wlsunset elogind \
+        pavucontrol zenity playerctl polkit gvfs udisks2 upower dunst procps-ng iproute2 \
         xdg-desktop-portal xdg-desktop-portal-gtk \
         || warn "Sebagian paket XBPS tidak ditemukan; proses dilanjutkan..."
 
@@ -536,6 +551,7 @@ if [ "$OPT_CAPTURE_PRO" = "1" ]; then
     install_pkg_optional "satty" "satty" "satty"
     install_pkg_optional "tesseract tesseract-data-eng tesseract-data-ind" "tesseract-ocr" "Tesseract OCR"
     install_pkg_optional "zbar" "zbar" "ZBar QR Scanner"
+    install_pkg_optional "gpu-screen-recorder" "" "GPU Screen Recorder"
 fi
 
 if [ "$OPT_MATUGEN" = "1" ]; then
@@ -1165,6 +1181,33 @@ fi
 # Reload Umbriel jika sedang berjalan
 if command -v umbriel >/dev/null 2>&1 && pgrep -x umbriel >/dev/null 2>&1; then
     umbriel msg config-reload >/dev/null 2>&1 || true
+fi
+
+# ------------------------------------------------------------------------------
+# 14b. Verifikasi Akhir: semua dependensi/ikon/settingan/path wajib ada
+# ------------------------------------------------------------------------------
+step "Verifikasi Akhir (semua komponen wajib terpasang)"
+MISSING=()
+for cmd in dawnshell dawnshell-ctl umbriel kitty grim slurp wl-copy wl-paste \
+           nmcli bluetoothctl brightnessctl wpctl pactl notify-send mako \
+           ffmpeg ffprobe matugen rclone easyeffects wf-recorder satty \
+           tesseract zbarimg pavucontrol zenity playerctl rustyfiles \
+           powerprofilesctl rfkill sqlite3 curl openssl fc-list xdg-open; do
+    command -v "$cmd" >/dev/null 2>&1 || [ -x "$BIN_DIR/$cmd" ] || [ -x "$SYS_BIN_DIR/$cmd" ] \
+        || MISSING+=("perintah: $cmd")
+done
+[ -x "$BIN_DIR/dawnshell" ] || MISSING+=("binary: $BIN_DIR/dawnshell")
+[ -f "$UMBRIEL_CFG" ] || MISSING+=("config: $UMBRIEL_CFG")
+[ -f "$DAWNSHELL_CFG_DIR/settings.json" ] || MISSING+=("settingan: $DAWNSHELL_CFG_DIR/settings.json")
+[ -d "$ICON_DIR/$YAMIS_NAME" ] || [ -d "/usr/share/icons/Papirus-Dark" ] \
+    || MISSING+=("tema ikon: $ICON_DIR/$YAMIS_NAME")
+[ -f "$SESSION_FILE" ] || MISSING+=("sesi login: $SESSION_FILE")
+if [ "${#MISSING[@]}" -eq 0 ]; then
+    ok "Semua dependensi, ikon, settingan, dan path terverifikasi lengkap."
+else
+    warn "Komponen berikut belum terpasang (fitur terkait mungkin tidak jalan):"
+    for m in "${MISSING[@]}"; do echo "    - $m"; done
+    echo "  Jalankan ulang ./install.sh setelah koneksi/repo diperbaiki."
 fi
 
 # ------------------------------------------------------------------------------

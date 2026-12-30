@@ -35,7 +35,7 @@ use std::time::{Duration, Instant};
 struct MediaSnapshot {
     track: TrackInfo,
     art_path: Option<PathBuf>,
-    lyrics: Vec<LyricLine>,
+    lyrics: Arc<Vec<LyricLine>>,
     lyrics_key: String,
     sampled_at: Option<Instant>,
 }
@@ -81,7 +81,7 @@ fn media_poll_loop(shared: Arc<SharedMedia>) {
     let mut last_art_url: Option<String> = None;
     let mut cached_art_path: Option<PathBuf> = None;
     let mut last_lyrics_key = String::new();
-    let mut cached_lyrics: Vec<LyricLine> = Vec::new();
+    let mut cached_lyrics: Arc<Vec<LyricLine>> = Arc::new(Vec::new());
 
     while shared.clients.load(Ordering::SeqCst) > 0 {
         let track = fetch_mpris_track();
@@ -102,16 +102,20 @@ fn media_poll_loop(shared: Arc<SharedMedia>) {
         if lkey != last_lyrics_key {
             last_lyrics_key = lkey.clone();
             cached_lyrics = if lkey.is_empty() {
-                Vec::new()
+                Arc::new(Vec::new())
             } else {
-                fetch_best_lyrics(&track.artist, &track.title, track.length_us)
+                Arc::new(fetch_best_lyrics(
+                    &track.artist,
+                    &track.title,
+                    track.length_us,
+                ))
             };
         }
 
         if let Ok(mut guard) = shared.snap.lock() {
             guard.track = track;
             guard.art_path = cached_art_path.clone();
-            guard.lyrics = cached_lyrics.clone();
+            guard.lyrics = Arc::clone(&cached_lyrics);
             guard.lyrics_key = lkey;
             guard.sampled_at = Some(sampled_at);
         }
@@ -1444,11 +1448,9 @@ pub(crate) fn build_weather_face(style: u8) -> (Box, Option<LiveBinding>) {
 
 pub(crate) fn build_media_face(style: u8) -> (Box, Option<LiveBinding>) {
     let media_lease = MediaLease::acquire();
-    let audio_lease = if style == 0 {
-        Some(AudioLease::acquire())
-    } else {
-        None
-    };
+    // AudioLease (parecord + Goertzel DSP) hanya aktif saat musik benar-benar sedang diputar
+    // pada style 0 (wave visualizer) dan reduced-motion mati -> 0 proses latar saat jeda/idle.
+    let audio_lease: Rc<RefCell<Option<AudioLease>>> = Rc::new(RefCell::new(None));
 
     let card = Box::builder()
         .orientation(Orientation::Vertical)
@@ -1559,72 +1561,55 @@ pub(crate) fn build_media_face(style: u8) -> (Box, Option<LiveBinding>) {
     card.append(&top);
 
     let is_playing = Rc::new(Cell::new(false));
-
-    if style == 0 {
-        let wave_box = Box::builder()
-            .orientation(Orientation::Vertical)
-            .spacing(4)
-            .css_classes(["dw-wave-panel"])
-            .build();
-        let whead = Box::new(Orientation::Horizontal, 6);
-        whead.append(
-            &Label::builder()
-                .label("WAVE VISUALIZER")
-                .halign(Align::Start)
-                .hexpand(true)
-                .css_classes(["dw-eyebrow"])
-                .build(),
-        );
-        let live_lbl = Label::builder()
-            .label("48 kHz · Live")
-            .css_classes(["dw-cyan-mono"])
-            .build();
-        whead.append(&live_lbl);
-        wave_box.append(&whead);
-
-        let wave_area = DrawingArea::builder()
-            .content_height(38)
-            .hexpand(true)
-            .build();
-        let phase = Rc::new(Cell::new(0.0_f64));
-        let amp_smooth = Rc::new(Cell::new(0.25_f64));
-        let playing_draw = is_playing.clone();
-        let phase_draw = phase.clone();
-        let amp_draw = amp_smooth.clone();
-        wave_area.set_draw_func(move |_, cr, w, h| {
-            draw_dual_wave(
-                cr,
-                w as f64,
-                h as f64,
-                phase_draw.get(),
-                amp_draw.get(),
-                playing_draw.get(),
+    let wave_ctrl: Option<(DrawingArea, Rc<Cell<f64>>, Rc<Cell<f64>>, Rc<Cell<bool>>)> =
+        if style == 0 {
+            let wave_box = Box::builder()
+                .orientation(Orientation::Vertical)
+                .spacing(4)
+                .css_classes(["dw-wave-panel"])
+                .build();
+            let whead = Box::new(Orientation::Horizontal, 6);
+            whead.append(
+                &Label::builder()
+                    .label("WAVE VISUALIZER")
+                    .halign(Align::Start)
+                    .hexpand(true)
+                    .css_classes(["dw-eyebrow"])
+                    .build(),
             );
-        });
-        let phase_tick = phase.clone();
-        let amp_tick = amp_smooth.clone();
-        let playing_tick = is_playing.clone();
-        wave_area.add_tick_callback(move |area, _| {
-            if !area.is_mapped() || motion::reduced_motion() {
-                return glib::ControlFlow::Continue;
-            }
-            let playing = playing_tick.get();
-            let (_, energy) = read_spectrum_snapshot();
-            let target_amp = if playing {
-                (0.32 + energy as f64 * 1.15).clamp(0.28, 1.0)
-            } else {
-                0.14
-            };
-            let cur = amp_tick.get();
-            amp_tick.set(cur + (target_amp - cur) * 0.18);
-            let speed = if playing { 0.085 } else { 0.022 };
-            phase_tick.set((phase_tick.get() + speed) % (TAU * 16.0));
-            area.queue_draw();
-            glib::ControlFlow::Continue
-        });
-        wave_box.append(&wave_area);
-        card.append(&wave_box);
-    }
+            let live_lbl = Label::builder()
+                .label("48 kHz · Live")
+                .css_classes(["dw-cyan-mono"])
+                .build();
+            whead.append(&live_lbl);
+            wave_box.append(&whead);
+
+            let wave_area = DrawingArea::builder()
+                .content_height(38)
+                .hexpand(true)
+                .build();
+            let phase = Rc::new(Cell::new(0.0_f64));
+            let amp_smooth = Rc::new(Cell::new(0.14_f64));
+            let tick_active = Rc::new(Cell::new(false));
+            let playing_draw = is_playing.clone();
+            let phase_draw = phase.clone();
+            let amp_draw = amp_smooth.clone();
+            wave_area.set_draw_func(move |_, cr, w, h| {
+                draw_dual_wave(
+                    cr,
+                    w as f64,
+                    h as f64,
+                    phase_draw.get(),
+                    amp_draw.get(),
+                    playing_draw.get(),
+                );
+            });
+            wave_box.append(&wave_area);
+            card.append(&wave_box);
+            Some((wave_area, phase, amp_smooth, tick_active))
+        } else {
+            None
+        };
 
     let prog_row = Box::builder()
         .orientation(Orientation::Horizontal)
@@ -1654,57 +1639,138 @@ pub(crate) fn build_media_face(style: u8) -> (Box, Option<LiveBinding>) {
     let binding = LiveBinding {
         update: std::boxed::Box::new(move |_| {
             let _keep_m = &media_lease;
-            let _keep_a = &audio_lease;
-            let snap = shared_media()
+            let (track, art_path, sampled_at) = shared_media()
                 .snap
                 .lock()
-                .map(|s| s.clone())
-                .unwrap_or_default();
+                .map(|s| (s.track.clone(), s.art_path.clone(), s.sampled_at))
+                .unwrap_or_else(|_| (TrackInfo::default(), None, None));
 
-            *bus_slot.borrow_mut() = snap.track.bus_name.clone();
-            is_playing.set(snap.track.playing);
-            play_icon.set_icon_name(Some(if snap.track.playing {
+            let prev_playing = is_playing.replace(track.playing);
+            *bus_slot.borrow_mut() = track.bus_name.clone();
+            let icon_name = if track.playing {
                 "media-playback-pause-symbolic"
             } else {
                 "media-playback-start-symbolic"
-            }));
+            };
+            if play_icon.icon_name().as_deref() != Some(icon_name) {
+                play_icon.set_icon_name(Some(icon_name));
+            }
 
-            if snap.track.title.is_empty() {
-                title_lbl.set_label("Tidak ada pemutar aktif");
-                artist_lbl.set_label("Putar musik untuk menampilkan");
-                pos_lbl.set_label("00:00");
-                len_lbl.set_label("00:00");
-                bar.set_fraction(0.0);
+            // Sinkronkan AudioLease + tick gelombang on-demand (0Hz & 0 parecord saat musik dijeda/idle)
+            let want_live_wave = style == 0 && track.playing && !motion::reduced_motion();
+            {
+                let mut lease_slot = audio_lease.borrow_mut();
+                if want_live_wave && lease_slot.is_none() {
+                    *lease_slot = Some(AudioLease::acquire());
+                } else if !want_live_wave && lease_slot.is_some() {
+                    *lease_slot = None;
+                }
+            }
+            if let Some((ref wave_area, ref phase, ref amp_smooth, ref tick_active)) = wave_ctrl {
+                if want_live_wave && wave_area.is_mapped() && !tick_active.replace(true) {
+                    let phase_t = phase.clone();
+                    let amp_t = amp_smooth.clone();
+                    let playing_t = is_playing.clone();
+                    let active_t = tick_active.clone();
+                    wave_area.add_tick_callback(move |area, _| {
+                        if !area.is_mapped() {
+                            active_t.set(false);
+                            return glib::ControlFlow::Break;
+                        }
+                        if motion::reduced_motion() {
+                            amp_t.set(0.14);
+                            area.queue_draw();
+                            active_t.set(false);
+                            return glib::ControlFlow::Break;
+                        }
+                        let playing = playing_t.get();
+                        let cur = amp_t.get();
+                        if playing {
+                            let (_, energy) = read_spectrum_snapshot();
+                            let target_amp = (0.32 + energy as f64 * 1.15).clamp(0.28, 1.0);
+                            amp_t.set(cur + (target_amp - cur) * 0.18);
+                            phase_t.set((phase_t.get() + 0.085) % (TAU * 16.0));
+                            area.queue_draw();
+                            glib::ControlFlow::Continue
+                        } else {
+                            // Decay mulus ke posisi tenang lalu hentikan tick sepenuhnya (0Hz saat jeda)
+                            let next = cur + (0.14 - cur) * 0.22;
+                            if (next - 0.14).abs() < 0.004 {
+                                amp_t.set(0.14);
+                                area.queue_draw();
+                                active_t.set(false);
+                                return glib::ControlFlow::Break;
+                            }
+                            amp_t.set(next);
+                            phase_t.set((phase_t.get() + 0.022) % (TAU * 16.0));
+                            area.queue_draw();
+                            glib::ControlFlow::Continue
+                        }
+                    });
+                } else if !want_live_wave && !tick_active.get() && (prev_playing != track.playing) {
+                    amp_smooth.set(0.14);
+                    wave_area.queue_draw();
+                }
+            }
+
+            if track.title.is_empty() {
+                if title_lbl.text().as_str() != "Tidak ada pemutar aktif" {
+                    title_lbl.set_label("Tidak ada pemutar aktif");
+                }
+                if artist_lbl.text().as_str() != "Putar musik untuk menampilkan" {
+                    artist_lbl.set_label("Putar musik untuk menampilkan");
+                }
+                if pos_lbl.text().as_str() != "00:00" {
+                    pos_lbl.set_label("00:00");
+                }
+                if len_lbl.text().as_str() != "00:00" {
+                    len_lbl.set_label("00:00");
+                }
+                if bar.fraction() != 0.0 {
+                    bar.set_fraction(0.0);
+                }
             } else {
-                title_lbl.set_label(&snap.track.title);
-                let sub = if snap.track.artist.is_empty() {
-                    snap.track.player_name.clone()
+                if title_lbl.text().as_str() != track.title {
+                    title_lbl.set_label(&track.title);
+                }
+                let sub = if track.artist.is_empty() {
+                    track.player_name.clone()
                 } else {
-                    format!("{} · {}", snap.track.artist, snap.track.player_name)
+                    format!("{} · {}", track.artist, track.player_name)
                 };
-                artist_lbl.set_label(&sub);
+                if artist_lbl.text().as_str() != sub {
+                    artist_lbl.set_label(&sub);
+                }
 
-                let extra_us = if snap.track.playing {
-                    snap.sampled_at
+                let extra_us = if track.playing {
+                    sampled_at
                         .map(|t| t.elapsed().as_micros() as i64)
                         .unwrap_or(0)
                 } else {
                     0
                 };
-                let cur_us = (snap.track.position_us + extra_us).clamp(0, snap.track.length_us.max(1));
-                pos_lbl.set_label(&fmt_us(cur_us));
-                len_lbl.set_label(&fmt_us(snap.track.length_us));
-                if snap.track.length_us > 0 {
-                    bar.set_fraction((cur_us as f64 / snap.track.length_us as f64).clamp(0.0, 1.0));
+                let cur_us = (track.position_us + extra_us).clamp(0, track.length_us.max(1));
+                let pos_s = fmt_us(cur_us);
+                let len_s = fmt_us(track.length_us);
+                if pos_lbl.text().as_str() != pos_s {
+                    pos_lbl.set_label(&pos_s);
+                }
+                if len_lbl.text().as_str() != len_s {
+                    len_lbl.set_label(&len_s);
+                }
+                let frac = if track.length_us > 0 {
+                    (cur_us as f64 / track.length_us as f64).clamp(0.0, 1.0)
                 } else {
-                    bar.set_fraction(0.0);
+                    0.0
+                };
+                if (bar.fraction() - frac).abs() > 0.0005 {
+                    bar.set_fraction(frac);
                 }
             }
 
-            if *last_art_path.borrow() != snap.art_path {
-                *last_art_path.borrow_mut() = snap.art_path.clone();
-                let pb = snap
-                    .art_path
+            if *last_art_path.borrow() != art_path {
+                *last_art_path.borrow_mut() = art_path.clone();
+                let pb = art_path
                     .as_deref()
                     .and_then(|p| Pixbuf::from_file_at_scale(p, 96, 96, true).ok());
                 *art_pix.borrow_mut() = pb;
@@ -1913,6 +1979,7 @@ pub(crate) fn build_lyrics_face(
     root.append(&lines_clip);
 
     let root_ref = root.clone();
+    let last_align: Cell<Option<LyricsAlign>> = Cell::new(None);
     let binding = LiveBinding {
         update: std::boxed::Box::new(move |_| {
             let _keep = &media_lease;
@@ -1920,6 +1987,13 @@ pub(crate) fn build_lyrics_face(
                 let s = settings.borrow();
                 (s.lyrics_script, s.lyrics_align)
             };
+            if last_align.get() != Some(align) {
+                last_align.set(Some(align));
+                for slot in 0..MAX_LYRIC_SLOTS {
+                    apply_label_align(&line_labels[slot], align);
+                    apply_label_align(&sub_rom_labels[slot], align);
+                }
+            }
             if is_card {
                 let btxt = match script {
                     LyricsScript::Original => "KANJI",
@@ -1963,9 +2037,9 @@ pub(crate) fn build_lyrics_face(
                 for slot in 0..MAX_LYRIC_SLOTS {
                     let lbl = &line_labels[slot];
                     let sub = &sub_rom_labels[slot];
-                    apply_label_align(lbl, align);
-                    apply_label_align(sub, align);
-                    sub.set_visible(false);
+                    if sub.is_visible() {
+                        sub.set_visible(false);
+                    }
                     if slot == active_slot && (is_card || is_edit) {
                         let msg = if is_edit {
                             format!("♪ Lirik ({visible_lines} baris • tarik atas/bawah untuk ubah)")
@@ -1977,14 +2051,16 @@ pub(crate) fn build_lyrics_face(
                         if lbl.text().as_str() != msg {
                             lbl.set_label(&msg);
                         }
-                        lbl.set_visible(true);
+                        if !lbl.is_visible() {
+                            lbl.set_visible(true);
+                        }
                         motion::set_class(lbl, "active", false);
                         if !is_card {
                             motion::set_class(lbl, "dw-lyric-bare-active", false);
                             motion::set_class(lbl, "dw-lyric-bare-hero", false);
                             motion::set_class(lbl, "dw-lyric-bare-dim", true);
                         }
-                    } else {
+                    } else if lbl.is_visible() {
                         lbl.set_visible(false);
                     }
                 }
@@ -2020,12 +2096,14 @@ pub(crate) fn build_lyrics_face(
                 let lbl = &line_labels[slot];
                 let sub = &sub_rom_labels[slot];
                 if slot >= visible_lines {
-                    lbl.set_visible(false);
-                    sub.set_visible(false);
+                    if lbl.is_visible() {
+                        lbl.set_visible(false);
+                    }
+                    if sub.is_visible() {
+                        sub.set_visible(false);
+                    }
                     continue;
                 }
-                apply_label_align(lbl, align);
-                apply_label_align(sub, align);
 
                 let rel = slot as isize - active_slot as isize;
                 let target_idx = cur_idx as isize + rel;
@@ -2037,7 +2115,9 @@ pub(crate) fn build_lyrics_face(
                     if lbl.text().as_str() != txt {
                         lbl.set_label(&txt);
                     }
-                    lbl.set_visible(true);
+                    if !lbl.is_visible() {
+                        lbl.set_visible(true);
+                    }
                     if is_card {
                         motion::set_class(lbl, "active", is_active);
                     } else {
@@ -2051,16 +2131,22 @@ pub(crate) fn build_lyrics_face(
                     if rel == 0 && script == LyricsScript::Both {
                         let rom = format_lyric_for_script(line, LyricsScript::Romaji);
                         let show_sub = !rom.is_empty() && rom != line.text;
-                        sub.set_visible(show_sub);
+                        if sub.is_visible() != show_sub {
+                            sub.set_visible(show_sub);
+                        }
                         if show_sub && sub.text().as_str() != rom {
                             sub.set_label(&rom);
                         }
-                    } else {
+                    } else if sub.is_visible() {
                         sub.set_visible(false);
                     }
                 } else {
-                    lbl.set_visible(false);
-                    sub.set_visible(false);
+                    if lbl.is_visible() {
+                        lbl.set_visible(false);
+                    }
+                    if sub.is_visible() {
+                        sub.set_visible(false);
+                    }
                 }
             }
         }),

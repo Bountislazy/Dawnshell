@@ -19,6 +19,7 @@ use crate::widgets::music_popup::MusicPopup;
 use crate::widgets::network::NetworkWidget;
 use crate::widgets::network_popup::NetworkPopup;
 use crate::widgets::profile_popup::ProfilePopup;
+use crate::widgets::radial_menu::{RadialAction, RadialMenu};
 use crate::widgets::orbital_popup::{
     AudioOrbital, BatteryOrbital, CalendarOrbital, NetworkOrbital,
 };
@@ -54,6 +55,7 @@ pub struct BarHandle {
     outer: Box,
     ears_area: DrawingArea,
     workspaces: WorkspacesWidget,
+    radial_menu: RadialMenu,
     layout_mode: LayoutModeWidget,
     clock: ClockWidget,
     capture_btn: Button,
@@ -63,19 +65,29 @@ pub struct BarHandle {
     warp_btn: Button,
     cloud_btn: Button,
     zotero_popup: Rc<ZoteroPopup>,
+    audio_btn: Button,
+    audio_popup: Rc<AudioPopup>,
     audio_stack: gtk::Stack,
     audio_orbital: Rc<AudioOrbital>,
+    battery_btn: Button,
+    battery_popup: Rc<BatteryPopup>,
     battery_stack: gtk::Stack,
     battery_orbital: Rc<BatteryOrbital>,
+    calendar_popup: Rc<CalendarPopup>,
     calendar_stack: gtk::Stack,
     calendar_orbital: Rc<CalendarOrbital>,
+    net_btn: Button,
+    net_popup: Rc<NetworkPopup>,
     net_stack: gtk::Stack,
     net_orbital: Rc<NetworkOrbital>,
     avatar: AvatarView,
-    _profile_popup: Rc<ProfilePopup>,
+    profile_popup: Rc<ProfilePopup>,
     profile_settings: Rc<std::cell::RefCell<Settings>>,
     popups: Rc<PopupManager>,
     bar_root: CenterBox,
+    center_section: Box,
+    macos_popup_layout: Rc<Cell<bool>>,
+    right_section: Box,
     position: Rc<Cell<crate::settings::BarEdge>>,
     style: Rc<Cell<BarStyle>>,
     auto_hide: Rc<Cell<bool>>,
@@ -179,11 +191,90 @@ impl BarHandle {
     }
 
     pub fn toggle_music(&self) {
+        self.radial_menu.close();
         let m = self.music_popup.clone();
         self.popups
             .toggle_for("music", &self.music_btn, &self.bar_root, move || {
                 m.on_open();
             });
+    }
+
+    pub fn toggle_profile(&self) {
+        self.radial_menu.close();
+        let p = self.profile_popup.clone();
+        self.popups
+            .toggle_for("profile", &self.avatar.area, &self.bar_root, move || {
+                p.refresh();
+            });
+    }
+
+    pub fn toggle_calendar(&self) {
+        self.radial_menu.close();
+        let cal = self.calendar_popup.clone();
+        let orb = self.calendar_orbital.clone();
+        let st = self.calendar_stack.clone();
+        self.popups
+            .toggle_for("calendar", &self.clock.button, &self.bar_root, move || {
+                if st.visible_child_name().as_deref() == Some("orbital") {
+                    orb.refresh();
+                } else {
+                    cal.refresh();
+                }
+            });
+    }
+
+    pub fn toggle_audio(&self) {
+        self.radial_menu.close();
+        let aud = self.audio_popup.clone();
+        let orb = self.audio_orbital.clone();
+        let st = self.audio_stack.clone();
+        self.popups
+            .toggle_for("audio", &self.audio_btn, &self.bar_root, move || {
+                if st.visible_child_name().as_deref() == Some("orbital") {
+                    orb.refresh();
+                } else {
+                    aud.refresh();
+                }
+            });
+    }
+
+    pub fn toggle_battery(&self) {
+        self.radial_menu.close();
+        let bat = self.battery_popup.clone();
+        let orb = self.battery_orbital.clone();
+        let st = self.battery_stack.clone();
+        self.popups
+            .toggle_for("battery", &self.battery_btn, &self.bar_root, move || {
+                if st.visible_child_name().as_deref() == Some("orbital") {
+                    orb.refresh();
+                } else {
+                    bat.refresh();
+                }
+            });
+    }
+
+    pub fn toggle_wifi(&self) {
+        self.radial_menu.close();
+        let net = self.net_popup.clone();
+        let orb = self.net_orbital.clone();
+        let st = self.net_stack.clone();
+        self.popups
+            .toggle_for("wifi", &self.net_btn, &self.bar_root, move || {
+                if st.visible_child_name().as_deref() == Some("orbital") {
+                    orb.refresh();
+                } else {
+                    net.refresh();
+                }
+            });
+    }
+
+    pub fn toggle_radial(&self) {
+        self.popups.close_all();
+        self.radial_menu.toggle_from(&self.bar_root);
+    }
+
+    pub fn close_radial(&self) {
+        self.radial_menu.close();
     }
 
     /// Terapkan seluruh kustomisasi Bar & Jam secara real-time tanpa restart.
@@ -207,6 +298,28 @@ impl BarHandle {
         let is_detached = s.bar_style.is_detached();
 
         motion::set_class(&self.bar_root, "bar-transparent", is_transparent);
+        // Bar macOS: jam di kanan berkelompok dengan ikon status,
+        // tengah kosong. Frame: jam kembali terkunci di tengah.
+        {
+            let clock_btn = &self.clock.button;
+            let target = if is_transparent {
+                &self.right_section
+            } else {
+                &self.center_section
+            };
+            let already = clock_btn
+                .parent()
+                .map(|p| p == target.clone().upcast::<gtk::Widget>())
+                .unwrap_or(false);
+            if !already {
+                if let Some(parent) = clock_btn.parent() {
+                    if let Ok(parent_box) = parent.downcast::<Box>() {
+                        parent_box.remove(clock_btn);
+                    }
+                }
+                target.append(clock_btn);
+            }
+        }
         motion::set_class(&self.outer, "bar-edge-top", s.bar_position == BarEdge::Top);
         motion::set_class(&self.outer, "bar-edge-bottom", s.bar_position == BarEdge::Bottom);
 
@@ -216,6 +329,27 @@ impl BarHandle {
         }
         self.popups.set_detached(is_detached);
         self.popups.set_macos(is_transparent);
+        // Popup macOS: judul tab bawah pindah ke atas (bottom-tab hanya
+        // untuk Frame attached). Hanya reorder saat mode berubah.
+        if self.macos_popup_layout.replace(is_transparent) != is_transparent {
+            for content in [
+                &self.net_popup.content,
+                &self.battery_popup.content,
+                &self.audio_popup.content,
+            ] {
+                if is_transparent {
+                    if let Some(last) = content.last_child() {
+                        content.reorder_child_after(&last, None::<&gtk::Widget>);
+                    }
+                } else if let (Some(first), Some(last)) =
+                    (content.first_child(), content.last_child())
+                {
+                    if first != last {
+                        content.reorder_child_after(&first, Some(&last));
+                    }
+                }
+            }
+        }
         self.workspaces.set_dot_mode(is_transparent);
         self.avatar.set_path(s.profile_avatar.as_deref());
         *self.profile_settings.borrow_mut() = s.clone();
@@ -385,21 +519,25 @@ impl BarHandle {
             BarStyle::Frame | BarStyle::Transparent => (bar_h - eff_excl).max(0),
         };
         self.popups.set_edge_clearance(extra_margin);
+        self.radial_menu
+            .set_bar_geometry(self.position.get(), self.style.get(), extra_margin);
     }
 }
 
-pub fn build_bar<C, K, S>(
+pub fn build_bar<C, K, S, R>(
     app: &Application,
     initial: &Settings,
     control_center: ControlCenter,
     on_before_control: C,
     on_open_capture: K,
     on_stop_recording: S,
+    on_radial_action: R,
 ) -> BarHandle
 where
     C: Fn() + 'static,
     K: Fn() + 'static,
     S: Fn() + 'static,
+    R: Fn(RadialAction) + 'static,
 {
     let initial_pos = initial.bar_position;
     // Wajib `resizable(true)` agar layer-shell (`Edge::Left` + `Edge::Right`)
@@ -553,7 +691,7 @@ where
 
     popups.register(
         "wifi",
-        PopupCard::new(app, popup_pos, 290, "popup-wifi", &net_stack),
+        PopupCard::new(app, popup_pos, 337, "popup-wifi", &net_stack),
     );
     popups.register(
         "audio",
@@ -561,7 +699,7 @@ where
     );
     popups.register(
         "music",
-        PopupCard::new(app, popup_pos, 672, "popup-music", &music_popup.content),
+        PopupCard::new(app, popup_pos, 600, "popup-music", &music_popup.content),
     );
     popups.register(
         "battery",
@@ -581,7 +719,7 @@ where
     );
     popups.register(
         "profile",
-        PopupCard::new(app, popup_pos, 290, "popup-profile", &profile_popup.content),
+        PopupCard::new(app, popup_pos, 396, "popup-profile", &profile_popup.content),
     );
     popups.register(
         "cloud",
@@ -589,7 +727,7 @@ where
     );
     popups.register(
         "calendar",
-        PopupCard::new(app, popup_pos, 500, "popup-calendar", &calendar_stack),
+        PopupCard::new(app, popup_pos, 560, "popup-calendar", &calendar_stack),
     );
     popups.register(
         "control",
@@ -602,10 +740,10 @@ where
         ),
     );
 
-    // Section Kiri: Workspaces pill track + toggle layout Umbriel (gaya Serpantinum BarLayout)
+    // Section Kiri: Workspaces pill track + Menu Radial Iris ala Hakuspace + toggle layout Umbriel
     let left_section = Box::builder()
         .orientation(Orientation::Horizontal)
-        .spacing(8)
+        .spacing(6)
         .halign(Align::Start)
         .valign(Align::Center)
         .hexpand(false)
@@ -614,7 +752,26 @@ where
     let ws_widget = WorkspacesWidget::new();
     ws_widget.container.set_halign(Align::Start);
     ws_widget.container.set_hexpand(false);
+    let radial_menu = RadialMenu::new(app, initial_pos, initial.bar_style, on_radial_action);
+    {
+        let rm_click = radial_menu.clone();
+        let popups_rm = popups.clone();
+        let root_rm = root.clone();
+        radial_menu.trigger.connect_clicked(move |_| {
+            popups_rm.close_all();
+            rm_click.toggle_from(&root_rm);
+        });
+    }
+    {
+        let rm_close = radial_menu.clone();
+        popups.connect_state_changed(move |active| {
+            if active.is_some() {
+                rm_close.close();
+            }
+        });
+    }
     let layout_widget = LayoutModeWidget::new();
+    left_section.append(&radial_menu.trigger);
     left_section.append(&ws_widget.container);
     left_section.append(&layout_widget.button);
     // Section Tengah: Jam & Tanggal (terkunci tepat di tengah layar)
@@ -646,125 +803,6 @@ where
     });
     center_section.append(&clock_widget.button);
 
-    // Kapsul Now Playing terpadu di samping jam (native gio::DBus -> UTF-8 murni, 0 subprocess `busctl`)
-    let np_capsule = Box::builder()
-        .orientation(Orientation::Horizontal)
-        .spacing(6)
-        .valign(Align::Center)
-        .visible(false)
-        .css_classes(["now-playing-pill"])
-        .build();
-    let np_lbl = Label::builder()
-        .label("")
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .max_width_chars(28)
-        .css_classes(["now-playing"])
-        .build();
-    let np_title_btn = Button::builder()
-        .child(&np_lbl)
-        .can_focus(false)
-        .tooltip_text("Buka Music Player & Lyrics")
-        .css_classes(["now-playing-title-btn"])
-        .build();
-    let np_play_icon = Image::builder()
-        .icon_name("media-playback-start-symbolic")
-        .pixel_size(11)
-        .build();
-    let np_play = Button::builder()
-        .child(&np_play_icon)
-        .can_focus(false)
-        .valign(Align::Center)
-        .tooltip_text("Play / Pause")
-        .css_classes(["now-playing-play"])
-        .build();
-    np_capsule.append(&np_title_btn);
-    np_capsule.append(&np_play);
-    center_section.append(&np_capsule);
-
-    let np_bus: Rc<std::cell::RefCell<Option<String>>> = Rc::new(std::cell::RefCell::new(None));
-    {
-        let popups_np = popups.clone();
-        let m_np = music_popup.clone();
-        let root_np = root.clone();
-        np_title_btn.connect_clicked(move |btn| {
-            let m = m_np.clone();
-            popups_np.toggle_for("music", btn, &root_np, move || m.on_open());
-        });
-    }
-    {
-        let bus_c = np_bus.clone();
-        np_play.connect_clicked(move |_| {
-            let Some(bus) = bus_c.borrow().clone() else {
-                return;
-            };
-            std::thread::spawn(move || {
-                if let Ok(conn) =
-                    gtk::gio::bus_get_sync(gtk::gio::BusType::Session, gtk::gio::Cancellable::NONE)
-                {
-                    let _ = conn.call_sync(
-                        Some(&bus),
-                        "/org/mpris/MediaPlayer2",
-                        "org.mpris.MediaPlayer2.Player",
-                        "PlayPause",
-                        None,
-                        None,
-                        gtk::gio::DBusCallFlags::NONE,
-                        500,
-                        gtk::gio::Cancellable::NONE,
-                    );
-                }
-            });
-        });
-    }
-    {
-        // Polling MPRIS di thread latar (tidak memblokir UI GTK & hasilkan UTF-8 murni tanpa escape oktal)
-        let (np_tx, np_rx) = std::sync::mpsc::channel::<crate::widgets::music_popup::TrackInfo>();
-        std::thread::spawn(move || loop {
-            let info = crate::widgets::music_popup::fetch_mpris_track();
-            if np_tx.send(info).is_err() {
-                break;
-            }
-            std::thread::sleep(Duration::from_secs(2));
-        });
-
-        let cap = np_capsule.clone();
-        let lbl = np_lbl.clone();
-        let play_ic = np_play_icon.clone();
-        let bus_slot = np_bus.clone();
-        glib::timeout_add_local(Duration::from_millis(500), move || {
-            let mut latest = None;
-            while let Ok(info) = np_rx.try_recv() {
-                latest = Some(info);
-            }
-            if let Some(info) = latest {
-                *bus_slot.borrow_mut() = info.bus_name.clone();
-                let text = if info.title.is_empty() {
-                    String::new()
-                } else if info.artist.is_empty() {
-                    info.title.clone()
-                } else {
-                    format!("{} · {}", info.title, info.artist)
-                };
-                let show = !text.is_empty();
-                if cap.is_visible() != show {
-                    cap.set_visible(show);
-                }
-                if show && lbl.text().as_str() != text {
-                    lbl.set_label(&text);
-                }
-                let icon_name = if info.playing {
-                    "media-playback-pause-symbolic"
-                } else {
-                    "media-playback-start-symbolic"
-                };
-                if play_ic.icon_name().as_deref() != Some(icon_name) {
-                    play_ic.set_icon_name(Some(icon_name));
-                }
-            }
-            glib::ControlFlow::Continue
-        });
-    }
-
     // Section Kanan: Telemetry (Audio, Baterai, Wi-Fi) | Aksi (Capture, Control Center)
     let right_section = Box::builder()
         .orientation(Orientation::Horizontal)
@@ -793,17 +831,65 @@ where
         });
     });
 
+    let music_icon = Image::builder()
+        .icon_name("audio-x-generic-symbolic")
+        .pixel_size(16)
+        .build();
+    let music_lbl = Label::builder()
+        .label("")
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .max_width_chars(24)
+        .visible(false)
+        .css_classes(["now-playing"])
+        .build();
+    let music_inner = Box::builder()
+        .orientation(Orientation::Horizontal)
+        .spacing(6)
+        .build();
+    music_inner.append(&music_icon);
+    music_inner.append(&music_lbl);
     let music_btn = Button::builder()
-        .child(
-            &Image::builder()
-                .icon_name("audio-x-generic-symbolic")
-                .pixel_size(16)
-                .build(),
-        )
+        .child(&music_inner)
         .tooltip_text("Music Player, Equalizer & Lyrics")
         .css_classes(["audio-btn"])
         .build();
     {
+        // Widget Media berubah jadi Now Playing saat musik berputar
+        let (tx, rx) = std::sync::mpsc::channel::<crate::widgets::music_popup::TrackInfo>();
+        std::thread::spawn(move || loop {
+            let info = crate::widgets::music_popup::fetch_mpris_track();
+            if tx.send(info).is_err() { break; }
+            std::thread::sleep(Duration::from_secs(2));
+        });
+        let lbl = music_lbl.clone();
+        let btn = music_btn.clone();
+        glib::timeout_add_local(Duration::from_secs(1), move || {
+            let mut latest = None;
+            while let Ok(info) = rx.try_recv() { latest = Some(info); }
+            if let Some(info) = latest {
+                let playing = info.playing && !info.title.is_empty();
+                lbl.set_visible(playing);
+                if playing {
+                    let text = if info.artist.is_empty() {
+                        info.title.clone()
+                    } else {
+                        format!("{} · {}", info.title, info.artist)
+                    };
+                    if lbl.text().as_str() != text { lbl.set_label(&text); }
+                }
+                crate::motion::set_class(&btn, "now-playing-pill", playing);
+            }
+            glib::ControlFlow::Continue
+        });
+    }
+    {
+        // Pre-warm: hover tombol Media memulai fetch track sebelum klik
+        let m_hover = music_popup.clone();
+        let hover_ctrl = EventControllerMotion::new();
+        hover_ctrl.connect_enter(move |_, _, _| {
+            m_hover.prewarm();
+        });
+        music_btn.add_controller(hover_ctrl);
         let popups_m = popups.clone();
         let m_click = music_popup.clone();
         let root_m = root.clone();
@@ -1160,6 +1246,7 @@ where
         outer: outer.clone(),
         ears_area,
         workspaces: ws_widget,
+        radial_menu,
         layout_mode: layout_widget,
         clock: clock_widget,
         capture_btn,
@@ -1169,19 +1256,29 @@ where
         warp_btn: vpn_widget.button.clone(),
         cloud_btn: cloud_btn.clone(),
         zotero_popup,
+        audio_btn: audio_widget.button.clone(),
+        audio_popup,
         audio_stack,
         audio_orbital,
+        battery_btn: battery_widget.button.clone(),
+        battery_popup,
         battery_stack,
         battery_orbital,
+        calendar_popup,
         calendar_stack,
         calendar_orbital,
+        net_btn: net_widget.button.clone(),
+        net_popup,
         net_stack,
         net_orbital,
         avatar,
-        _profile_popup: profile_popup,
+        profile_popup,
         profile_settings,
         popups,
         bar_root: root.clone(),
+        center_section: center_section.clone(),
+        macos_popup_layout: Rc::new(Cell::new(false)),
+        right_section: right_section.clone(),
         position: position.clone(),
         style,
         auto_hide,

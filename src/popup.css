@@ -21,38 +21,6 @@
     padding: 12px 28px 36px 28px;
 }
 
-.popup-container.detached {
-    background-color: var(--bg);
-    border: none;
-    border-radius: 22px;
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.07),
-        0 1px 3px rgba(0, 0, 0, 0.14),
-        0 6px 16px rgba(0, 0, 0, 0.18),
-        0 14px 32px rgba(0, 0, 0, 0.16);
-    opacity: 0.0;
-    transition:
-        transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
-        opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.popup-container.detached.from-top {
-    transform: translateY(-14px) scale(0.95);
-}
-
-.popup-container.detached.from-bottom {
-    transform: translateY(14px) scale(0.95);
-}
-
-.popup-container.detached.from-top.open,
-.popup-container.detached.from-bottom.open {
-    transform: translateY(0px) scale(1.0);
-    opacity: 1.0;
-    transition:
-        transform 420ms cubic-bezier(0.38, 1.21, 0.22, 1),
-        opacity 180ms cubic-bezier(0.34, 0.8, 0.34, 1);
-}
-
 .popup-header {
     padding-bottom: 8px;
     margin-bottom: 2px;
@@ -131,19 +99,9 @@
     border-radius: 10px;
 }
 
-/* Bounce fluid popup semua mode bar */
-.popup-container.detached.from-top { transform: translateY(-18px) scale(0.93); }
-.popup-container.detached.from-bottom { transform: translateY(18px) scale(0.93); }
-.popup-container.detached.from-top.open,
-.popup-container.detached.from-bottom.open {
-    transition: transform 420ms cubic-bezier(0.38, 1.21, 0.22, 1), opacity 180ms cubic-bezier(0.34, 0.8, 0.34, 1);
-}
-
 /* Latar, bayangan, & posisi kartu morph digambar utuh oleh Cairo + VSync frame clock */
 .popup-container.popup-morph-card.detached,
-.popup-container.popup-morph-card.detached.macos,
-.popup-container.popup-morph-card.detached.from-top,
-.popup-container.popup-morph-card.detached.from-bottom {
+.popup-container.popup-morph-card.detached.macos {
     background-color: transparent;
     border: none;
     border-radius: 0;
@@ -156,22 +114,84 @@
 .popup-icon-btn:hover { transform: translateY(-2px) scale(1.12); }
 .popup-icon-btn:active { transform: scale(0.9); transition-duration: 90ms; }
 
-/* Kartu profil & spesifikasi laptop */
-.profile-name { color: var(--text); font-weight: 800; font-size: 16px; }
-.profile-sub { color: var(--muted); font-size: 11.5px; }
+/* Kartu profil ringkas (selaras lebar & ritme tonal Control Center) */
+.profile-card {
+    padding: 2px 0 0 0;
+}
+.profile-header {
+    padding: 2px 2px 6px 2px;
+}
+.profile-name {
+    color: var(--text);
+    font-weight: 800;
+    font-size: 15px;
+    letter-spacing: -0.2px;
+}
+.profile-sub {
+    color: var(--muted);
+    font-size: 11.5px;
+}
+.profile-uptime-pill {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 4px 9px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.profile-uptime-dot {
+    background-color: var(--accent);
+    border-radius: 999px;
+}
+.profile-uptime-val {
+    color: var(--subtext);
+    font-size: 11px;
+    font-weight: 700;
+    font-feature-settings: "tnum";
+}
 .profile-row {
     background-color: var(--surface);
     border-radius: 10px;
     padding: 7px 10px;
 }
-.profile-key { color: var(--muted); font-size: 11.5px; font-weight: 700; }
-.profile-val { color: var(--text); font-size: 11.5px; font-weight: 600; }
-
-/* Kartu profil: grid modern 2 kolom */
-.profile-cell {
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: var(--surface);
+.profile-key { color: var(--muted); font-size: 11px; font-weight: 700; }
+.profile-val {
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    font-feature-settings: "tnum";
 }
-.profile-cell .profile-key { font-size: 9px; letter-spacing: 1.2px; }
-.profile-cell .profile-val { font-size: 12px; font-weight: 600; }
+
+/* Grid tonal datar 2×2 (setara ritme tile Control Center) */
+.profile-cell {
+    padding: 9px 11px;
+    border-radius: 12px;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.profile-cell .profile-key {
+    font-size: 9px;
+    letter-spacing: 0.9px;
+}
+.profile-cell .profile-val {
+    font-size: 12px;
+    font-weight: 600;
+}
+.profile-footer {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px 10px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+.profile-footer-text {
+    color: var(--subtext);
+    font-size: 11px;
+    font-weight: 600;
+}
+.profile-footer-meta {
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 600;
+    font-feature-settings: "tnum";
+}

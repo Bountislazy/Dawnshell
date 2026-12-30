@@ -1,7 +1,31 @@
+use crate::motion::IrisOrigin;
 use crate::theme::ThemeId;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
+
+/// Preset animasi shell terpusat (`Settings > Animasi`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AnimationPreset {
+    /// Spring physics + Circular Iris Reveal penuh (Hakuspace)
+    #[default]
+    Lengkap,
+    /// Spring physics tanpa Iris Reveal dengan durasi dipangkas (lebih ringan CPU)
+    Ringan,
+    /// Semua animasi nonaktif, tampilan langsung final (reduced motion)
+    Mati,
+}
+
+impl AnimationPreset {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Lengkap => "Hidup",
+            Self::Ringan => "Hidup",
+            Self::Mati => "Mati",
+        }
+    }
+}
 
 /// Pilihan sumber ikon di DawnShell (Default bawaan aplikasi vs Custom YAMIS & folder lokal).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -88,6 +112,84 @@ impl BarStyle {
 
     pub fn is_detached(self) -> bool {
         !matches!(self, Self::Frame)
+    }
+}
+
+/// Profil filter layar untuk Mode Baca (kenyamanan mata jangka panjang).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadingPreset {
+    /// Kertas hangat matte (~3300K, puncak putih lembut 86% + lift bayangan halus)
+    #[default]
+    WarmPaper,
+    /// Sepia klasik lebih dalam (~2750K, puncak putih 82% untuk baca malam)
+    Sepia,
+    /// Redup lembut (~4300K, puncak putih 75% untuk fokus tanpa terlalu kuning)
+    SoftFocus,
+}
+
+impl ReadingPreset {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::WarmPaper => "Kertas Hangat",
+            Self::Sepia => "Sepia Klasik",
+            Self::SoftFocus => "Redup Lembut",
+        }
+    }
+}
+
+/// Gaya tampilan App Launcher (4 varian kurasi).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LauncherStyle {
+    /// V1 — Fullscreen Spotlight: grid ikon mengambang langsung di atas wallpaper blur + search pill & kapsul power
+    #[default]
+    Spotlight,
+    /// V2 — Split Sidebar & Pinned: sidebar kategori & power di kiri, Pinned + pustaka grid di kanan
+    Sidebar,
+    /// V3 — Command Palette: daftar aplikasi vertikal & shortcut di kiri, pratinjau + kontrol sesi di kanan
+    Palette,
+    /// V4 — Bento Grid: 2 kartu hero besar + pustaka grid di kiri, kolom kartu Logout/Restart/Power di kanan
+    Bento,
+}
+
+impl LauncherStyle {
+    pub const ALL: [Self; 4] = [Self::Spotlight, Self::Sidebar, Self::Palette, Self::Bento];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Spotlight => "Fullscreen Spotlight",
+            Self::Sidebar => "Split Sidebar & Pinned",
+            Self::Palette => "Command Palette",
+            Self::Bento => "Bento Grid",
+        }
+    }
+
+    pub fn badge(self) -> &'static str {
+        match self {
+            Self::Spotlight => "V1",
+            Self::Sidebar => "V2",
+            Self::Palette => "V3",
+            Self::Bento => "V4",
+        }
+    }
+
+    pub fn desc(self) -> &'static str {
+        match self {
+            Self::Spotlight => "Grid ikon mengambang di atas blur, search pill atas & kapsul power bawah",
+            Self::Sidebar => "Kategori & power bertumpuk di kiri, aplikasi Pinned & pustaka grid di kanan",
+            Self::Palette => "Daftar vertikal + shortcut keyboard di kiri, kartu pratinjau & sesi di kanan",
+            Self::Bento => "Grid asimetris 2 kartu utama besar & kolom kanan penuh untuk kontrol daya",
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Spotlight => "view-grid-symbolic",
+            Self::Sidebar => "sidebar-show-symbolic",
+            Self::Palette => "view-list-symbolic",
+            Self::Bento => "applications-utilities-symbolic",
+        }
     }
 }
 
@@ -354,6 +456,18 @@ fn default_dim_percent() -> u8 {
     15
 }
 
+fn default_night_light_temp() -> u32 {
+    3800
+}
+
+fn default_night_light_start_hour() -> u8 {
+    19
+}
+
+fn default_night_light_end_hour() -> u8 {
+    6
+}
+
 /// Konfigurasi modular DawnShell, tersimpan di `~/.config/dawnshell/settings.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -442,6 +556,8 @@ pub struct Settings {
     pub pinned_apps: Option<Vec<PinnedApp>>,
 
     // App Launcher
+    #[serde(default)]
+    pub launcher_style: LauncherStyle,
     #[serde(default = "default_launcher_cols")]
     pub launcher_cols: usize,
     #[serde(default = "default_true")]
@@ -479,6 +595,12 @@ pub struct Settings {
     // Animasi / Motion
     #[serde(default = "default_true")]
     pub animations: bool,
+    #[serde(default)]
+    pub anim_preset: AnimationPreset,
+    #[serde(default = "default_anim_speed")]
+    pub anim_slowdown: f32,
+    #[serde(default)]
+    pub iris_origin: IrisOrigin,
     #[serde(default = "default_anim_speed")]
     pub anim_speed: f32,
 
@@ -553,6 +675,25 @@ pub struct Settings {
     /// Target kecerahan (%) saat layar diredupkan (5..=50%).
     #[serde(default = "default_dim_percent")]
     pub screen_dim_percent: u8,
+
+    // Night Light & Mode Baca (hardware Wayland gamma LUT `zwlr_gamma_control_manager_v1`)
+    #[serde(default)]
+    pub night_light_enabled: bool,
+    /// Suhu warna Night Light dalam Kelvin (2200K..=6500K, default 3800K).
+    #[serde(default = "default_night_light_temp")]
+    pub night_light_temp: u32,
+    /// Aktifkan Night Light otomatis sesuai jam malam.
+    #[serde(default)]
+    pub night_light_schedule: bool,
+    #[serde(default = "default_night_light_start_hour")]
+    pub night_light_start_hour: u8,
+    #[serde(default = "default_night_light_end_hour")]
+    pub night_light_end_hour: u8,
+    /// Mode Baca: filter kertas hangat / sepia / redup lembut ramah mata.
+    #[serde(default)]
+    pub reading_mode_enabled: bool,
+    #[serde(default)]
+    pub reading_mode_preset: ReadingPreset,
 }
 
 impl Default for Settings {
@@ -594,6 +735,7 @@ impl Default for Settings {
             dock_style: DockStyle::Classic,
             dock_scale: 1.0,
             pinned_apps: None,
+            launcher_style: LauncherStyle::Spotlight,
             launcher_cols: 7,
             launcher_blur_backdrop: true,
             launcher_close_on_launch: true,
@@ -610,6 +752,9 @@ impl Default for Settings {
             capture_screenshots_dir: None,
             capture_recordings_dir: None,
             animations: true,
+            anim_preset: AnimationPreset::Lengkap,
+            anim_slowdown: 1.0,
+            iris_origin: IrisOrigin::TopRight,
             anim_speed: 1.0,
             kitty_sync_theme: true,
             kitty_font_family: default_kitty_font_family(),
@@ -640,6 +785,13 @@ impl Default for Settings {
             screen_sleep_charging_secs: default_sleep_charging_secs(),
             keep_awake_on_charging: false,
             screen_dim_percent: default_dim_percent(),
+            night_light_enabled: false,
+            night_light_temp: default_night_light_temp(),
+            night_light_schedule: false,
+            night_light_start_hour: default_night_light_start_hour(),
+            night_light_end_hour: default_night_light_end_hour(),
+            reading_mode_enabled: false,
+            reading_mode_preset: ReadingPreset::WarmPaper,
         }
     }
 }
@@ -652,12 +804,21 @@ impl Settings {
         let Ok(text) = fs::read_to_string(path) else {
             return Self::default();
         };
+        let has_preset = serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|v| v.get("anim_preset").cloned())
+            .is_some();
         let mut s: Self = serde_json::from_str(&text).unwrap_or_default();
+        if !has_preset && !s.animations {
+            s.anim_preset = AnimationPreset::Mati;
+        }
         s.sanitize();
         s
     }
 
     pub fn sanitize(&mut self) {
+        self.animations = self.anim_preset != AnimationPreset::Mati;
+        self.anim_slowdown = self.anim_slowdown.clamp(1.0, 1.7);
         self.anim_speed = self.anim_speed.clamp(0.25, 3.0);
         self.dock_icon_size = self.dock_icon_size.clamp(16, 40);
         self.dock_scale = self.dock_scale.clamp(0.6, 1.0);
@@ -672,6 +833,9 @@ impl Settings {
         self.screen_dim_charging_secs = self.screen_dim_charging_secs.min(14_400);
         self.screen_sleep_charging_secs = self.screen_sleep_charging_secs.min(14_400);
         self.screen_dim_percent = self.screen_dim_percent.clamp(5, 50);
+        self.night_light_temp = self.night_light_temp.clamp(2200, 6500);
+        self.night_light_start_hour = self.night_light_start_hour.min(23);
+        self.night_light_end_hour = self.night_light_end_hour.min(23);
         if self.kitty_font_family.trim().is_empty() {
             self.kitty_font_family = default_kitty_font_family();
         }
@@ -762,10 +926,14 @@ mod tests {
             dock_icon_size: 28,
             dock_style: DockStyle::Glossy,
             dock_scale: 0.8,
+            launcher_style: LauncherStyle::Palette,
             launcher_cols: 6,
             launcher_blur_backdrop: false,
             launcher_close_on_launch: false,
             animations: true,
+            anim_preset: AnimationPreset::Ringan,
+            anim_slowdown: 1.35,
+            iris_origin: IrisOrigin::Center,
             anim_speed: 1.5,
             kitty_sync_theme: true,
             kitty_font_family: "FantasqueSansM Nerd Font".to_string(),
@@ -796,6 +964,13 @@ mod tests {
             screen_sleep_charging_secs: 1800,
             keep_awake_on_charging: true,
             screen_dim_percent: 20,
+            night_light_enabled: true,
+            night_light_temp: 3400,
+            night_light_schedule: true,
+            night_light_start_hour: 20,
+            night_light_end_hour: 7,
+            reading_mode_enabled: true,
+            reading_mode_preset: ReadingPreset::Sepia,
             wallpaper: Some("/home/bagus/Pictures/nord.png".to_string()),
             wallpaper_dir: Some("/home/bagus/Pictures/Wallpapers".to_string()),
             wallpaper_layout: WallpaperLayout::Slanted,

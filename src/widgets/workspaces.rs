@@ -12,7 +12,6 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::f64::consts::FRAC_PI_2;
 use std::rc::Rc;
-use std::time::Instant;
 
 type WsKey = (Option<String>, i32);
 
@@ -24,22 +23,38 @@ struct WsEntry {
     closing: bool,
 }
 
-#[derive(Default)]
 struct HighlightAnim {
     active_key: Option<WsKey>,
-    active_idx: Option<usize>,
     urgent: bool,
+    start_spring: motion::Spring,
+    end_spring: motion::Spring,
+    frame_delta: motion::FrameDelta,
     actual_start: f64,
     actual_end: f64,
-    from_start: f64,
-    from_end: f64,
     target_start: f64,
     target_end: f64,
-    start_ms: u32,
-    end_ms: u32,
-    started_at: Option<Instant>,
     running: bool,
     has_pos: bool,
+    wait_frames: u8,
+}
+
+impl Default for HighlightAnim {
+    fn default() -> Self {
+        Self {
+            active_key: None,
+            urgent: false,
+            start_spring: motion::Spring::at(0.0, motion::SPRING_WORKSPACE),
+            end_spring: motion::Spring::at(0.0, motion::SPRING_WORKSPACE),
+            frame_delta: motion::FrameDelta::new(),
+            actual_start: 0.0,
+            actual_end: 0.0,
+            target_start: 0.0,
+            target_end: 0.0,
+            running: false,
+            has_pos: false,
+            wait_frames: 0,
+        }
+    }
 }
 
 /// Widget Workspaces bergaya `PillsFace` + `SlidingHighlight` Serpantinum:
@@ -154,7 +169,7 @@ impl WorkspacesWidget {
             let mut st = self.anim.borrow_mut();
             st.has_pos = false;
             st.running = false;
-            st.started_at = None;
+            st.wait_frames = 0;
         }
         self.row_box.queue_resize();
         self.container.queue_resize();
@@ -308,9 +323,8 @@ impl WorkspacesWidget {
 
     fn trigger_highlight(&self, next_active: Option<(usize, WsKey, bool)>, first_load: bool) {
         let mut st = self.anim.borrow_mut();
-        let Some((idx, key, urgent)) = next_active else {
+        let Some((_idx, key, urgent)) = next_active else {
             st.active_key = None;
-            st.active_idx = None;
             st.running = false;
             st.has_pos = false;
             drop(st);
@@ -319,9 +333,7 @@ impl WorkspacesWidget {
         };
 
         let key_changed = st.active_key.as_ref() != Some(&key);
-        let prev_idx = st.active_idx;
-        st.active_key = Some(key);
-        st.active_idx = Some(idx);
+        st.active_key = Some(key.clone());
         st.urgent = urgent;
 
         if first_load || !st.has_pos || motion::reduced_motion() {
@@ -337,41 +349,101 @@ impl WorkspacesWidget {
             return;
         }
 
-        // Elastic Trailing Pill adaptasi Caelestia `ActiveIndicator.qml`:
-        // sisi depan (leading) melesat dengan M3 Expressive Spatial (1.0x),
-        // sisi belakang (trailing) menyusul 1.5x lebih lambat sehingga pil melar elastis.
-        let lead = motion::dur(300).max(1);
-        let trail = motion::dur(450).max(1);
-        let base = motion::dur(320).max(1);
-        let (start_ms, end_ms) = match prev_idx {
-            Some(p) if idx > p => (trail, lead),
-            Some(p) if idx < p => (lead, trail),
-            _ => (base, base),
-        };
-
-        st.from_start = st.actual_start;
-        st.from_end = st.actual_end;
-        st.start_ms = start_ms;
-        st.end_ms = end_ms;
-        st.started_at = Some(Instant::now());
+        // Ambil target awal langsung bila bounds tombol sudah tersedia (SPRING_WORKSPACE ζ=1.2, k=1000)
+        let area_w = self.highlight_area.width() as f64;
+        if area_w > 1.0 {
+            let entries_ref = self.entries.borrow();
+            if let Some(b) = entries_ref
+                .get(&key)
+                .filter(|e| !e.closing)
+                .and_then(|e| e.button.compute_bounds(&self.highlight_area))
+            {
+                let bx = (b.x() as f64).clamp(0.0, area_w);
+                let bw = (b.width() as f64).max(1.0);
+                let end = (bx + bw).min(area_w);
+                st.target_start = bx;
+                st.target_end = end;
+                st.start_spring.set_target(bx);
+                st.end_spring.set_target(end);
+            }
+        }
 
         let need_tick = !st.running;
+        if need_tick {
+            st.frame_delta.reset();
+        }
+        st.wait_frames = 0;
         st.running = true;
         drop(st);
 
         self.highlight_area.queue_draw();
 
-        // Tersinkron langsung ke Wayland VSync frame clock (60/120/240Hz, 0% CPU saat diam)
+        // Integrasi SPRING_WORKSPACE pada Wayland VSync frame clock (0% CPU saat diam)
         if need_tick {
             let anim_tick = self.anim.clone();
-            self.highlight_area.add_tick_callback(move |area, _| {
-                area.queue_draw();
-                if anim_tick.borrow().running {
-                    glib::ControlFlow::Continue
-                } else {
-                    glib::ControlFlow::Break
-                }
-            });
+            let entries_tick = self.entries.clone();
+            self.highlight_area
+                .add_tick_callback(move |area, frame_clock| {
+                    let keep = {
+                        let mut st = anim_tick.borrow_mut();
+                        if !st.running {
+                            return glib::ControlFlow::Break;
+                        }
+                        let width = area.width() as f64;
+                        let live_bounds = st.active_key.as_ref().and_then(|k| {
+                            entries_tick
+                                .borrow()
+                                .get(k)
+                                .filter(|e| !e.closing)
+                                .and_then(|e| e.button.compute_bounds(area))
+                        });
+                        if width > 1.0 {
+                            if let Some(b) = live_bounds {
+                                let bx = (b.x() as f64).clamp(0.0, width);
+                                let bw = (b.width() as f64).max(1.0);
+                                let end = (bx + bw).min(width);
+                                st.target_start = bx;
+                                st.target_end = end;
+                                st.start_spring.set_target(bx);
+                                st.end_spring.set_target(end);
+                                st.wait_frames = 0;
+                            } else {
+                                st.wait_frames = st.wait_frames.saturating_add(1);
+                            }
+                        }
+
+                        let dt = st.frame_delta.step(frame_clock);
+                        let m1 = st.start_spring.step(dt);
+                        let m2 = st.end_spring.step(dt);
+
+                        if width > 1.0 {
+                            let s = st.start_spring.value().clamp(0.0, width);
+                            let e = st.end_spring.value().clamp(s + 2.0, width);
+                            st.actual_start = s;
+                            st.actual_end = e;
+                        }
+
+                        if (!m1 && !m2) || st.wait_frames >= 8 {
+                            let ts = st.target_start;
+                            let te = st.target_end;
+                            st.actual_start = ts;
+                            st.actual_end = te;
+                            st.start_spring.snap(ts);
+                            st.end_spring.snap(te);
+                            st.running = false;
+                            false
+                        } else {
+                            true
+                        }
+                    };
+
+                    area.queue_draw();
+                    if keep {
+                        glib::ControlFlow::Continue
+                    } else {
+                        glib::ControlFlow::Break
+                    }
+                });
         }
     }
 }
@@ -414,31 +486,14 @@ fn draw_sliding_highlight(
     };
 
     if !st.has_pos || !st.running || motion::reduced_motion() {
-        st.actual_start = st.target_start;
-        st.actual_end = st.target_end;
+        let ts = st.target_start;
+        let te = st.target_end;
+        st.actual_start = ts;
+        st.actual_end = te;
+        st.start_spring.snap(ts);
+        st.end_spring.snap(te);
         st.has_pos = true;
         st.running = false;
-    } else if let Some(t0) = st.started_at {
-        let elapsed = t0.elapsed().as_secs_f64() * 1000.0;
-        let ps = (elapsed / st.start_ms as f64).clamp(0.0, 1.0);
-        let pe = (elapsed / st.end_ms as f64).clamp(0.0, 1.0);
-        let es = motion::cubic_bezier(motion::CURVE_M3_DEFAULT_SPATIAL, ps as f32) as f64;
-        let ee = motion::cubic_bezier(motion::CURVE_M3_DEFAULT_SPATIAL, pe as f32) as f64;
-
-        let raw_start = st.from_start + (st.target_start - st.from_start) * es;
-        let raw_end = st.from_end + (st.target_end - st.from_end) * ee;
-        st.actual_start = raw_start.clamp(0.0, width);
-        st.actual_end = raw_end.clamp(st.actual_start + 2.0, width);
-
-        if ps >= 1.0
-            && pe >= 1.0
-            && (st.actual_start - st.target_start).abs() < 0.25
-            && (st.actual_end - st.target_end).abs() < 0.25
-        {
-            st.actual_start = st.target_start;
-            st.actual_end = st.target_end;
-            st.running = false;
-        }
     }
 
     let x = st.actual_start;

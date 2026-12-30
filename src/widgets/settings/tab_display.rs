@@ -2,7 +2,8 @@ use super::row::{
     build_row, make_chip_selector, make_synced_switch, make_tab_page, section_heading, tab_header,
     RowSpec, SettingsBlob, SettingsCtx,
 };
-use crate::{idle, motion};
+use crate::settings::ReadingPreset;
+use crate::{idle, motion, screen_filter};
 use gtk::prelude::*;
 use gtk::{glib, Align, Box, Button, Label, Orientation, ScrolledWindow, Switch};
 use std::path::PathBuf;
@@ -67,6 +68,29 @@ const DIM_PERCENT_OPTS: [(&str, u8); 5] = [
     ("15%", 15),
     ("20%", 20),
     ("30%", 30),
+];
+
+const NIGHT_TEMP_OPTS: [(&str, u32); 6] = [
+    ("2500K", 2500),
+    ("3000K", 3000),
+    ("3500K", 3500),
+    ("3800K", 3800),
+    ("4500K", 4500),
+    ("5000K", 5000),
+];
+
+const NIGHT_SCHED_OPTS: [(&str, (u8, u8)); 5] = [
+    ("18–06", (18, 6)),
+    ("19–06", (19, 6)),
+    ("20–06", (20, 6)),
+    ("21–07", (21, 7)),
+    ("22–06", (22, 6)),
+];
+
+const READING_PRESET_OPTS: [(&str, ReadingPreset); 3] = [
+    ("Kertas Hangat", ReadingPreset::WarmPaper),
+    ("Sepia Klasik", ReadingPreset::Sepia),
+    ("Redup Lembut", ReadingPreset::SoftFocus),
 ];
 
 pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
@@ -158,6 +182,213 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     );
     display_blob.add_row(&r_out);
     body.append(&display_blob.container);
+
+    // --- Night Light & Mode Baca (hardware Wayland gamma LUT) ---
+    body.append(&section_heading("Night Light & Mode Baca"));
+    let mut filter_blob = SettingsBlob::new();
+
+    let filter_status_pill = Label::builder()
+        .css_classes(["sp-status-pill", "ok"])
+        .build();
+    let (r_filter_status, filter_status_desc) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Night Light & Mode Baca",
+            icon: "weather-clear-night-symbolic",
+            title: "Status Filter Layar",
+            desc: "",
+            keywords: "night light mode baca reading sepia kertas hangat filter cahaya biru gamma",
+        },
+        &filter_status_pill,
+    );
+    filter_blob.add_row(&r_filter_status);
+
+    let sw_night = make_synced_switch(
+        ctx,
+        |s| s.night_light_enabled,
+        |s, v| {
+            s.night_light_enabled = v;
+            if v {
+                s.reading_mode_enabled = false;
+            }
+        },
+    );
+    let (r_night, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Night Light & Mode Baca",
+            icon: "weather-clear-night-symbolic",
+            title: "Night Light (Filter Cahaya Biru)",
+            desc: "Menghangatkan warna layar secara halus via hardware gamma Wayland agar mata rileks di malam hari.",
+            keywords: "night light cahaya biru hangat malam kelvin gamma wlsunset",
+        },
+        &sw_night,
+    );
+    filter_blob.add_row(&r_night);
+
+    let night_temp_chips = make_chip_selector(
+        ctx,
+        &NIGHT_TEMP_OPTS,
+        |s| nearest_u32(s.night_light_temp, &NIGHT_TEMP_OPTS),
+        |s, v| s.night_light_temp = v,
+    );
+    let (r_night_temp, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Night Light & Mode Baca",
+            icon: "display-brightness-symbolic",
+            title: "Suhu Warna Night Light",
+            desc: "Makin rendah (2500K–3500K) makin hangat dan redup cahaya birunya; 3800K–4500K lebih natural.",
+            keywords: "night light suhu warna temperatur kelvin 2500k 3000k 3800k 4500k",
+        },
+        &night_temp_chips,
+    );
+    filter_blob.add_row(&r_night_temp);
+
+    let sw_night_sched = make_synced_switch(
+        ctx,
+        |s| s.night_light_schedule,
+        |s, v| s.night_light_schedule = v,
+    );
+    let (r_night_sched, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Night Light & Mode Baca",
+            icon: "preferences-system-time-symbolic",
+            title: "Jadwal Otomatis Malam",
+            desc: "Aktifkan Night Light secara otomatis sesuai rentang jam malam tanpa perlu klik manual.",
+            keywords: "night light jadwal schedule otomatis malam sunset jam",
+        },
+        &sw_night_sched,
+    );
+    filter_blob.add_row(&r_night_sched);
+
+    let night_sched_chips = make_chip_selector(
+        ctx,
+        &NIGHT_SCHED_OPTS,
+        |s| nearest_sched((s.night_light_start_hour, s.night_light_end_hour)),
+        |s, (start_h, end_h)| {
+            s.night_light_start_hour = start_h;
+            s.night_light_end_hour = end_h;
+        },
+    );
+    let (r_night_hours, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Night Light & Mode Baca",
+            icon: "alarm-symbolic",
+            title: "Rentang Jam Malam",
+            desc: "Jam mulai dan berakhirnya jadwal otomatis Night Light.",
+            keywords: "night light jam jadwal 18 19 20 21 06 07",
+        },
+        &night_sched_chips,
+    );
+    filter_blob.add_row(&r_night_hours);
+
+    let sw_reading = make_synced_switch(
+        ctx,
+        |s| s.reading_mode_enabled,
+        |s, v| s.reading_mode_enabled = v,
+    );
+    let (r_reading, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Night Light & Mode Baca",
+            icon: "accessories-text-editor-symbolic",
+            title: "Mode Baca (Reading Mode)",
+            desc: "Melembutkan putih silau & menaikkan nuansa kertas matte untuk membaca PDF, artikel, atau Zotero berlama-lama.",
+            keywords: "mode baca reading mode kertas sepia pdf zotero artikel mata nyaman",
+        },
+        &sw_reading,
+    );
+    filter_blob.add_row(&r_reading);
+
+    let reading_chips = make_chip_selector(
+        ctx,
+        &READING_PRESET_OPTS,
+        |s| s.reading_mode_preset,
+        |s, v| s.reading_mode_preset = v,
+    );
+    let (r_reading_preset, _) = build_row(
+        ctx,
+        &scroller,
+        RowSpec {
+            tab_id: ID,
+            tab_title: TITLE,
+            section: "Night Light & Mode Baca",
+            icon: "preferences-desktop-appearance-symbolic",
+            title: "Profil Mode Baca",
+            desc: "Kertas Hangat (~3300K matte), Sepia Klasik (~2750K), atau Redup Lembut (~4300K tanpa terlalu kuning).",
+            keywords: "mode baca profil preset kertas hangat sepia klasik redup lembut",
+        },
+        &reading_chips,
+    );
+    filter_blob.add_row(&r_reading_preset);
+    body.append(&filter_blob.container);
+
+    let sync_filter_ui: Rc<dyn Fn(&crate::settings::Settings)> = {
+        let pill = filter_status_pill.clone();
+        let desc = filter_status_desc.clone();
+        let row_hours = r_night_hours.clone();
+        let sw_nl = sw_night.clone();
+        let sw_rm = sw_reading.clone();
+        Rc::new(move |s| {
+            let (tag, detail) = screen_filter::describe_status(s);
+            pill.set_label(tag);
+            desc.set_label(&detail);
+            desc.set_visible(true);
+            row_hours.set_sensitive(s.night_light_schedule);
+            if sw_nl.is_active() != s.night_light_enabled {
+                sw_nl.set_active(s.night_light_enabled);
+            }
+            if sw_rm.is_active() != s.reading_mode_enabled {
+                sw_rm.set_active(s.reading_mode_enabled);
+            }
+        })
+    };
+    sync_filter_ui(&ctx.state.borrow());
+    {
+        let f = sync_filter_ui.clone();
+        ctx.on_sync(move |s| f(s));
+    }
+    for sw in [&sw_night, &sw_night_sched, &sw_reading] {
+        let st = ctx.state.clone();
+        let f = sync_filter_ui.clone();
+        sw.connect_active_notify(move |_| {
+            let st_c = st.clone();
+            let f_c = f.clone();
+            glib::idle_add_local_once(move || f_c(&st_c.borrow()));
+        });
+    }
+    for container in [&night_temp_chips, &night_sched_chips, &reading_chips] {
+        let mut child = container.first_child();
+        while let Some(w) = child {
+            if let Ok(btn) = w.clone().downcast::<Button>() {
+                let st = ctx.state.clone();
+                let f = sync_filter_ui.clone();
+                btn.connect_clicked(move |_| f(&st.borrow()));
+            }
+            child = w.next_sibling();
+        }
+    }
 
     // --- Manajemen Layar & Daya (Dim Screen & Sleep: Charging vs On Battery) ---
     body.append(&section_heading("Manajemen Layar & Daya"));
@@ -645,4 +876,12 @@ fn nearest_u8(val: u8, opts: &[(&str, u8)]) -> u8 {
         .map(|&(_, v)| v)
         .min_by_key(|&v| v.abs_diff(val))
         .unwrap_or(15)
+}
+
+fn nearest_sched(pair: (u8, u8)) -> (u8, u8) {
+    NIGHT_SCHED_OPTS
+        .iter()
+        .map(|&(_, p)| p)
+        .min_by_key(|&(s, e)| s.abs_diff(pair.0) as u16 + e.abs_diff(pair.1) as u16)
+        .unwrap_or((19, 6))
 }

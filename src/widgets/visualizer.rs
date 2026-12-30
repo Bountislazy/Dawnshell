@@ -4,7 +4,7 @@ use gtk::cairo;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::{Align, Box, DrawingArea, Orientation};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
@@ -27,6 +27,7 @@ struct SharedAudio {
     energy: Mutex<f32>,
     active_clients: AtomicUsize,
     running: AtomicBool,
+    live_signal: AtomicBool,
 }
 
 impl SharedAudio {
@@ -36,6 +37,7 @@ impl SharedAudio {
             energy: Mutex::new(0.0),
             active_clients: AtomicUsize::new(0),
             running: AtomicBool::new(false),
+            live_signal: AtomicBool::new(false),
         }
     }
 }
@@ -161,6 +163,7 @@ fn capture_loop(audio: Arc<SharedAudio>) {
         let mut smoothed = [0.0_f32; BANDS];
         let mut auto_gain = 10.0_f32; // Referensi puncak adaptif (AGC)
         let log_norm = (1.0_f32 + 5.5).ln();
+        let mut settled_silent = false;
 
         while audio.active_clients.load(Ordering::SeqCst) > 0 {
             if stdout.read_exact(&mut byte_buf).is_err() {
@@ -176,6 +179,9 @@ fn capture_loop(audio: Arc<SharedAudio>) {
 
             // Noise gate ringan agar sunyi total tidak memicu gerakan palsu
             let active = rms > 0.0025;
+            if !active && settled_silent {
+                continue;
+            }
             let mut frame_peak = 0.0_f32;
 
             for b in 0..BANDS {
@@ -212,15 +218,23 @@ fn capture_loop(audio: Arc<SharedAudio>) {
             }
 
             // Penghalusan spasial tipis [0.14, 0.72, 0.14] agar transisi antar bar musikal & rapi
+            let mut max_band = 0.0_f32;
             for b in 0..BANDS {
                 let left = if b > 0 { shaped[b - 1] } else { shaped[b] };
                 let right = if b + 1 < BANDS { shaped[b + 1] } else { shaped[b] };
                 let target = (left * 0.14 + shaped[b] * 0.72 + right * 0.14).clamp(0.0, 1.0);
                 let rate = if target > smoothed[b] { 0.70 } else { 0.14 };
                 smoothed[b] += (target - smoothed[b]) * rate;
+                if smoothed[b] > max_band {
+                    max_band = smoothed[b];
+                }
             }
 
+            let mut cur_e = 0.0_f32;
             if let Ok(mut dst) = audio.bands.lock() {
+                if !active && max_band < 0.0005 {
+                    smoothed = [0.0; BANDS];
+                }
                 *dst = smoothed;
             }
             if let Ok(mut e) = audio.energy.lock() {
@@ -231,7 +245,14 @@ fn capture_loop(audio: Arc<SharedAudio>) {
                 };
                 let r = if target_e > *e { 0.56 } else { 0.12 };
                 *e += (target_e - *e) * r;
+                if !active && *e < 0.0005 {
+                    *e = 0.0;
+                }
+                cur_e = *e;
             }
+            let has_live = active || max_band > 0.02 || cur_e > 0.015;
+            audio.live_signal.store(has_live, Ordering::Relaxed);
+            settled_silent = !active && max_band < 0.0005 && cur_e == 0.0;
         }
 
         let _ = child.kill();
@@ -244,6 +265,7 @@ fn capture_loop(audio: Arc<SharedAudio>) {
     if let Ok(mut e) = audio.energy.lock() {
         *e = 0.0;
     }
+    audio.live_signal.store(false, Ordering::Relaxed);
     audio.running.store(false, Ordering::SeqCst);
 }
 
@@ -256,6 +278,8 @@ struct VizState {
     phase: f64,
     bass_pulse: f64,
     last_us: i64,
+    idle_acc_us: i64,
+    last_signal: bool,
 }
 
 impl VizState {
@@ -269,10 +293,12 @@ impl VizState {
             phase: 0.0,
             bass_pulse: 0.0,
             last_us: 0,
+            idle_acc_us: 0,
+            last_signal: false,
         }
     }
 
-    fn step(&mut self, dt: f64) {
+    fn step(&mut self, dt: f64) -> bool {
         let audio = shared_audio();
         let raw = audio.bands.lock().map(|b| *b).unwrap_or([0.0; BANDS]);
         let raw_energy = audio.energy.lock().map(|e| *e as f64).unwrap_or(0.0);
@@ -318,6 +344,8 @@ impl VizState {
         let bass = (self.bars[0] + self.bars[1] + self.bars[2] + self.bars[3]) * 0.25;
         let pulse_r = if bass > self.bass_pulse { 16.0 } else { 5.5 };
         self.bass_pulse += (bass - self.bass_pulse) * (pulse_r * dt).min(1.0);
+        self.last_signal = has_signal;
+        has_signal
     }
 }
 
@@ -370,22 +398,53 @@ pub fn build_visualizer_face(style: u8, width: Option<i32>, height: Option<i32>)
 
     let st_tick = state.clone();
     let lease_tick = _lease;
+    let was_reduced = Cell::new(false);
     area.add_tick_callback(move |w, fc| {
         let _ = &lease_tick;
-        if !w.is_visible() {
+        if !w.is_visible() || !w.is_mapped() {
+            let mut st = st_tick.borrow_mut();
+            st.last_us = 0;
+            st.idle_acc_us = 0;
             return glib::ControlFlow::Continue;
         }
-        let mut st = st_tick.borrow_mut();
+        if motion::reduced_motion() {
+            let mut st = st_tick.borrow_mut();
+            st.last_us = 0;
+            st.idle_acc_us = 0;
+            drop(st);
+            if !was_reduced.replace(true) {
+                w.queue_draw();
+            }
+            return glib::ControlFlow::Continue;
+        }
+        was_reduced.set(false);
+
         let now = fc.frame_time();
-        let dt = if st.last_us == 0 {
-            1.0 / 60.0
+        let mut st = st_tick.borrow_mut();
+        let frame_dt_us = if st.last_us == 0 {
+            16_667
         } else {
-            ((now - st.last_us) as f64 / 1_000_000.0).clamp(0.001, 0.05)
+            (now - st.last_us).clamp(1_000, 100_000)
         };
         st.last_us = now;
-        if !motion::reduced_motion() {
-            st.step(dt);
-        }
+
+        // Saat audio aktif: penuh native VSync 60/120Hz.
+        // Saat audio sunyi total: pacing gelombang ambient ~20 FPS (hemat CPU/GPU ~70%).
+        let live_now = shared_audio().live_signal.load(Ordering::Relaxed);
+        let dt = if live_now || st.last_signal {
+            st.idle_acc_us = 0;
+            (frame_dt_us as f64 / 1_000_000.0).clamp(0.001, 0.05)
+        } else {
+            st.idle_acc_us += frame_dt_us;
+            if st.idle_acc_us < 50_000 {
+                return glib::ControlFlow::Continue;
+            }
+            let acc = st.idle_acc_us;
+            st.idle_acc_us = 0;
+            (acc as f64 / 1_000_000.0).clamp(0.001, 0.08)
+        };
+
+        let _ = st.step(dt);
         drop(st);
         w.queue_draw();
         glib::ControlFlow::Continue

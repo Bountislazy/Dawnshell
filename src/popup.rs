@@ -1,7 +1,7 @@
 use crate::motion;
 use crate::motion::attached_shape::{
-    draw_morph_attached, draw_morph_detached, smoothstep, AttachEdge, CARD_PADDING, CARD_RADIUS,
-    EAR_RADIUS,
+    draw_morph_attached, draw_morph_detached, smoothstep, AttachEdge, IrisAnimator, CARD_PADDING,
+    CARD_RADIUS, EAR_RADIUS,
 };
 use gtk::cairo;
 use gtk::prelude::*;
@@ -25,9 +25,6 @@ type StateListener = std::boxed::Box<dyn Fn(Option<&str>)>;
 
 const DETACHED_GAP: i32 = 8;
 const DETACHED_EDGE_PAD: f64 = 10.0;
-const OPEN_MS: u32 = 340;
-const MORPH_MS: u32 = 380;
-const CLOSE_MS: u32 = 210;
 const FOCUS_CLOSE_GRACE_MS: u64 = 160;
 
 /// Deskriptor ringan untuk satu halaman popup di dalam Single Morphing Bar Popout Host.
@@ -73,21 +70,20 @@ enum AnimMode {
 
 struct MorphState {
     mode: AnimMode,
-    started_at: Instant,
-    dur_ms: u32,
-    // Geometri bodi kartu (tidak termasuk telinga concave 18px)
-    from_x: f64,
-    from_w: f64,
-    from_h: f64,
-    to_x: f64,
-    to_w: f64,
-    to_h: f64,
+    frame_delta: motion::FrameDelta,
+    // Geometri bodi kartu (tidak termasuk telinga concave 18px), digerakkan SPRING_MAIN
+    x: motion::Spring,
+    w: motion::Spring,
+    h: motion::Spring,
+    // Progress reveal vertikal 0..1 & opacity 0..1 (membuka dari bar / menarik kembali ke bar)
+    reveal: motion::Spring,
+    opacity: motion::Spring,
+    // Circular Iris Reveal (200ms ease-out-quad, feather 0.03)
+    iris: IrisAnimator,
+    // Nilai efektif terakhir (telah diklem ke batas layar) untuk rendering & input_region
     cur_x: f64,
     cur_w: f64,
     cur_h: f64,
-    // Progress reveal vertikal 0..1 (membuka dari bar / menarik kembali ke bar)
-    from_reveal: f64,
-    to_reveal: f64,
     cur_reveal: f64,
     cur_opacity: f64,
     // Dimensi layar logis terakhir
@@ -101,19 +97,16 @@ impl Default for MorphState {
     fn default() -> Self {
         Self {
             mode: AnimMode::Idle,
-            started_at: Instant::now(),
-            dur_ms: OPEN_MS,
-            from_x: 0.0,
-            from_w: 290.0,
-            from_h: 220.0,
-            to_x: 0.0,
-            to_w: 290.0,
-            to_h: 220.0,
+            frame_delta: motion::FrameDelta::new(),
+            x: motion::Spring::at(0.0, motion::SPRING_MAIN),
+            w: motion::Spring::at(290.0, motion::SPRING_MAIN),
+            h: motion::Spring::at(220.0, motion::SPRING_MAIN),
+            reveal: motion::Spring::at(0.0, motion::SPRING_MAIN),
+            opacity: motion::Spring::at(0.0, motion::SPRING_MAIN),
+            iris: IrisAnimator::default(),
             cur_x: 0.0,
             cur_w: 290.0,
             cur_h: 220.0,
-            from_reveal: 0.0,
-            to_reveal: 0.0,
             cur_reveal: 0.0,
             cur_opacity: 0.0,
             bar_w: 1920.0,
@@ -128,11 +121,15 @@ struct MorphHost {
     window: ApplicationWindow,
     morph_bg: DrawingArea,
     fixed: Fixed,
+    /// Kontainer GPU iris clip membungkus seluruh `stage` (`morph_bg` + `fixed`) dalam 1 pass
+    /// tanpa alokasi `cairo::push_group()` per frame.
+    stage_iris_bin: motion::SpringTransformBin,
     /// `ScrolledWindow` (External, propagate=false) memaksa alokasi tepat `w_px x h_px`
     /// di dalam `Fixed` hingga 1px, dan saat terbuka penuh (`upper == page_size`) semua
     /// event scroll diteruskan alami ke daftar dalam (Wi-Fi / Lyrics).
     card_clip: ScrolledWindow,
     content_stack: Stack,
+    last_stack_req: Cell<(i32, i32)>,
     position: Cell<BarPosition>,
     detached: Cell<bool>,
     macos: Cell<bool>,
@@ -201,6 +198,7 @@ impl PopupManager {
             .orientation(Orientation::Vertical)
             .hexpand(true)
             .vexpand(false)
+            .valign(Align::Start)
             .margin_start(CARD_PADDING)
             .margin_end(CARD_PADDING)
             .margin_top(CARD_PADDING)
@@ -351,18 +349,25 @@ impl PopupManager {
         *host.active_name.borrow_mut() = Some(name.to_string());
         host.is_open.set(true);
 
-        // Boleh langsung morph jika host masih terbuka atau baru mulai menutup (reveal > 0.20)
-        let is_morph = host.window.is_visible() && host.state.borrow().cur_reveal > 0.20;
+        // Boleh langsung morph jika host masih terbuka atau baru mulai menutup (> 20%)
+        let is_morph = host.window.is_visible() && {
+            let st = host.state.borrow();
+            if motion::iris_enabled() {
+                st.iris.reveal() > 0.20
+            } else {
+                st.cur_reveal > 0.20
+            }
+        };
         let reduced = motion::reduced_motion();
 
         if is_morph && !reduced {
-            host.content_stack.set_transition_duration(motion::dur(180));
+            host.content_stack.set_transition_duration(motion::dur(150));
             host.content_stack.set_visible_child_name(name);
         } else {
             host.content_stack.set_transition_duration(0);
             host.content_stack.set_visible_child_name(name);
             host.content_stack
-                .set_transition_duration(if reduced { 0 } else { motion::dur(180) });
+                .set_transition_duration(if reduced { 0 } else { motion::dur(150) });
         }
 
         // 3. Hitung dimensi & posisi target terhadap window root bar (lebar penuh monitor
@@ -387,56 +392,73 @@ impl PopupManager {
             st.bar_w = bar_w;
             if reduced {
                 st.mode = AnimMode::Idle;
-                st.from_x = to_x;
-                st.from_w = to_w;
-                st.from_h = to_h;
-                st.to_x = to_x;
-                st.to_w = to_w;
-                st.to_h = to_h;
+                st.x.snap(to_x);
+                st.w.snap(to_w);
+                st.h.snap(to_h);
+                st.reveal.snap(1.0);
+                st.opacity.snap(1.0);
+                st.iris.snap(1.0);
                 st.cur_x = to_x;
                 st.cur_w = to_w;
                 st.cur_h = to_h;
-                st.from_reveal = 1.0;
-                st.to_reveal = 1.0;
                 st.cur_reveal = 1.0;
                 st.cur_opacity = 1.0;
                 st.recheck_height = false;
                 false
             } else if is_morph {
-                let live_h = host.content_stack.height() as f64;
+                let live_h = if st.cur_h > 40.0 {
+                    st.cur_h
+                } else {
+                    host.card_clip.height() as f64
+                };
                 if st.mode == AnimMode::Idle && live_h > 40.0 {
+                    st.h.snap(live_h);
                     st.cur_h = live_h;
                 }
+                if !st.tick_active {
+                    st.frame_delta.reset();
+                }
                 st.mode = AnimMode::Morphing;
-                st.started_at = Instant::now();
-                st.dur_ms = motion::dur(MORPH_MS).max(1);
-                st.from_x = st.cur_x;
-                st.from_w = st.cur_w;
-                st.from_h = st.cur_h;
-                st.to_x = to_x;
-                st.to_w = to_w;
-                st.to_h = to_h;
-                st.from_reveal = st.cur_reveal.clamp(0.0, 1.0);
-                st.to_reveal = 1.0;
-                st.recheck_height = true;
+                st.x.set_target(to_x);
+                st.w.set_target(to_w);
+                st.h.set_target(to_h);
+                st.reveal.set_target(1.0);
+                st.opacity.set_target(1.0);
+                // Bila sedang closing mid-flight lalu user pindah kartu lain, buka iris kembali mulus
+                if st.iris.reveal() < 0.999 {
+                    st.iris.start_open();
+                } else {
+                    st.iris.snap(1.0);
+                }
+                st.recheck_height = false;
                 !st.tick_active
             } else {
+                st.frame_delta.reset();
                 st.mode = AnimMode::Opening;
-                st.started_at = Instant::now();
-                st.dur_ms = motion::dur(OPEN_MS).max(1);
-                st.from_x = to_x;
-                st.from_w = to_w;
-                st.from_h = to_h;
-                st.to_x = to_x;
-                st.to_w = to_w;
-                st.to_h = to_h;
+                st.x.snap(to_x);
+                st.w.snap(to_w);
+                st.h.snap(to_h);
+                if motion::iris_enabled() {
+                    st.reveal.snap(0.02);
+                    st.reveal.set_target(1.0);
+                    st.opacity.snap(0.0);
+                    st.opacity.set_target(1.0);
+                    st.iris.snap(0.0);
+                    st.iris.start_open();
+                    st.cur_reveal = 0.02;
+                    st.cur_opacity = 0.0;
+                } else {
+                    st.reveal.snap(0.02);
+                    st.reveal.set_target(1.0);
+                    st.opacity.snap(0.0);
+                    st.opacity.set_target(1.0);
+                    st.iris.snap(1.0);
+                    st.cur_reveal = 0.02;
+                    st.cur_opacity = 0.0;
+                }
                 st.cur_x = to_x;
                 st.cur_w = to_w;
                 st.cur_h = to_h;
-                st.from_reveal = 0.0;
-                st.to_reveal = 1.0;
-                st.cur_reveal = 0.02;
-                st.cur_opacity = 0.0;
                 st.recheck_height = true;
                 !st.tick_active
             }
@@ -493,7 +515,7 @@ fn build_morph_host(
         .build();
 
     let content_stack = Stack::builder()
-        .transition_type(StackTransitionType::Crossfade)
+        .transition_type(StackTransitionType::None)
         .transition_duration(if reduced { 0 } else { motion::dur(180) })
         .hhomogeneous(false)
         .vhomogeneous(false)
@@ -538,10 +560,16 @@ fn build_morph_host(
     stage.set_child(Some(&morph_bg));
     stage.add_overlay(&fixed);
 
+    let stage_iris_bin = motion::SpringTransformBin::new(&stage);
+    stage_iris_bin.set_hexpand(true);
+    stage_iris_bin.set_vexpand(true);
+    stage_iris_bin.set_halign(Align::Fill);
+    stage_iris_bin.set_valign(Align::Fill);
+
     if reduced {
         window.add_css_class("reduced-motion");
     }
-    window.set_child(Some(&stage));
+    window.set_child(Some(&stage_iris_bin));
 
     let state = Rc::new(RefCell::new(MorphState::default()));
     let is_open = Rc::new(Cell::new(false));
@@ -554,8 +582,10 @@ fn build_morph_host(
         window: window.clone(),
         morph_bg: morph_bg.clone(),
         fixed,
+        stage_iris_bin,
         card_clip: card_clip.clone(),
         content_stack,
+        last_stack_req: Cell::new((0, 0)),
         position: Cell::new(position),
         detached: Cell::new(detached),
         macos: Cell::new(macos),
@@ -592,21 +622,28 @@ fn build_morph_host(
             let Some(h) = host_weak.upgrade() else {
                 return;
             };
-            let (bx, bw, bh, rev, op, bar_w, need_sync) = {
+            let (bx, bw, bh, rev, op, iris_on, bar_w, need_sync) = {
                 let mut st = h.state.borrow_mut();
                 if st.cur_reveal <= 0.002 && st.mode == AnimMode::Idle {
                     return;
                 }
                 let mut sync_flag = false;
-                // Sinkronisasi tinggi dinamis saat konten (mis. scan Wi-Fi) bertambah tinggi
+                // Sinkronisasi tinggi dinamis saat konten benar-benar berubah (mis. laci password
+                // dibuka atau hasil scan baru menambah item) secara halus via SPRING_MAIN.
                 if st.mode == AnimMode::Idle && h.is_open.get() {
                     if let Some(child) = h.content_stack.visible_child() {
                         let (_, nat_h, _, _) =
                             child.measure(Orientation::Vertical, st.cur_w.round() as i32);
                         let live_h = (nat_h as f64).max(96.0);
                         if (live_h - st.cur_h).abs() > 2.0 {
-                            st.cur_h = live_h;
-                            st.to_h = live_h;
+                            if motion::reduced_motion() {
+                                st.h.snap(live_h);
+                                st.cur_h = live_h;
+                            } else {
+                                st.frame_delta.reset();
+                                st.mode = AnimMode::Morphing;
+                                st.h.set_target(live_h);
+                            }
                             if !st.pending_resize_sync {
                                 st.pending_resize_sync = true;
                                 sync_flag = true;
@@ -616,12 +653,14 @@ fn build_morph_host(
                 }
                 let eff_w = if width > 100 { width as f64 } else { st.bar_w };
                 let vis_h = (st.cur_h * st.cur_reveal).max(0.0);
+                let use_iris = motion::iris_enabled() && st.iris.reveal() < 0.999;
                 (
                     st.cur_x,
                     st.cur_w,
                     vis_h,
                     st.cur_reveal,
                     st.cur_opacity,
+                    use_iris,
                     eff_w,
                     sync_flag,
                 )
@@ -630,8 +669,15 @@ fn build_morph_host(
             if need_sync {
                 let h_sync = h.clone();
                 glib::idle_add_local_once(move || {
-                    h_sync.state.borrow_mut().pending_resize_sync = false;
+                    let start_loop = {
+                        let mut st = h_sync.state.borrow_mut();
+                        st.pending_resize_sync = false;
+                        st.mode != AnimMode::Idle && !st.tick_active
+                    };
                     apply_geometry_frame(&h_sync);
+                    if start_loop {
+                        start_tick_loop(&h_sync);
+                    }
                 });
             }
 
@@ -641,16 +687,26 @@ fn build_morph_host(
 
             let stage_h = height as f64;
             let pos = h.position.get();
-            if h.detached.get() {
-                let mac = h.macos.get();
-                let rad = if mac { 18.0 } else { 20.0 };
+            let detached = h.detached.get();
+            let by_card = if detached {
                 let gap = DETACHED_GAP as f64;
                 let slide_offset = (1.0 - rev) * 14.0;
-                let by = match pos {
+                match pos {
                     BarPosition::Top => gap - slide_offset,
                     BarPosition::Bottom => (stage_h - gap - bh) + slide_offset,
-                };
-                draw_morph_detached(cr, bx, by, bw, bh, rad, mac, op);
+                }
+            } else {
+                match pos {
+                    BarPosition::Top => 0.0,
+                    BarPosition::Bottom => (stage_h - bh).max(0.0),
+                }
+            };
+
+            if detached {
+                let mac = h.macos.get();
+                let rad = if mac { 18.0 } else { 20.0 };
+                let eff_op = if iris_on { 1.0 } else { op };
+                draw_morph_detached(cr, bx, by_card, bw, bh, rad, mac, eff_op);
             } else {
                 let edge = match pos {
                     BarPosition::Top => AttachEdge::Top,
@@ -662,9 +718,20 @@ fn build_morph_host(
                 let dist_right = (bar_w - (bx + bw)).max(0.0);
                 let ear_left = EAR_RADIUS * ear_grow * smoothstep(2.0, 24.0, dist_left);
                 let ear_right = EAR_RADIUS * ear_grow * smoothstep(2.0, 24.0, dist_right);
-                let edge_ear_left = EAR_RADIUS * ear_grow * (1.0 - smoothstep(0.0, 12.0, dist_left));
+                let edge_ear_left =
+                    EAR_RADIUS * ear_grow * (1.0 - smoothstep(0.0, 12.0, dist_left));
                 let edge_ear_right =
                     EAR_RADIUS * ear_grow * (1.0 - smoothstep(0.0, 12.0, dist_right));
+                let bottom_tab = if matches!(
+                    h.active_name.borrow().as_deref(),
+                    Some("wifi") | Some("battery") | Some("audio") | Some("control")
+                )
+                    && pos == BarPosition::Top
+                {
+                    26.0 * rev
+                } else {
+                    0.0
+                };
                 draw_morph_attached(
                     cr,
                     bx,
@@ -677,6 +744,7 @@ fn build_morph_host(
                     edge_ear_left,
                     edge_ear_right,
                     CARD_RADIUS,
+                    bottom_tab,
                 );
             }
         });
@@ -760,26 +828,39 @@ fn start_close(
         {
             let mut st = host.state.borrow_mut();
             st.mode = AnimMode::Idle;
+            st.reveal.snap(0.0);
+            st.opacity.snap(0.0);
+            st.iris.snap(0.0);
             st.cur_reveal = 0.0;
             st.cur_opacity = 0.0;
         }
+        host.stage_iris_bin.clear_iris();
         host.window.set_visible(false);
         return;
     }
 
     let need_tick = {
         let mut st = host.state.borrow_mut();
+        if !st.tick_active {
+            st.frame_delta.reset();
+        }
         st.mode = AnimMode::Closing;
-        st.started_at = Instant::now();
-        st.dur_ms = motion::dur(CLOSE_MS).max(1);
-        st.from_x = st.cur_x;
-        st.from_w = st.cur_w;
-        st.from_h = st.cur_h;
-        st.to_x = st.cur_x;
-        st.to_w = st.cur_w;
-        st.to_h = st.cur_h;
-        st.from_reveal = st.cur_reveal.clamp(0.0, 1.0);
-        st.to_reveal = 0.0;
+        let cx = st.cur_x;
+        let cw = st.cur_w;
+        let ch = st.cur_h;
+        st.x.snap(cx);
+        st.w.snap(cw);
+        st.h.snap(ch);
+        if motion::iris_enabled() {
+            // Tutup murni lewat penyusutan lingkaran iris kembali ke sudut asal
+            st.reveal.snap(1.0);
+            st.opacity.snap(1.0);
+            st.iris.start_close();
+        } else {
+            st.reveal.set_target(0.0);
+            st.opacity.set_target(0.0);
+            st.iris.snap(1.0);
+        }
         !st.tick_active
     };
 
@@ -791,8 +872,8 @@ fn start_close(
 fn start_tick_loop(host: &Rc<MorphHost>) {
     host.state.borrow_mut().tick_active = true;
     let host_ref = host.clone();
-    // Tempelkan tick callback langsung pada `window` (selalu punya FrameClock aktif saat presented)
-    host.window.add_tick_callback(move |_, _| {
+    // Tempelkan tick callback langsung pada `window` (FrameClock VSync Wayland)
+    host.window.add_tick_callback(move |_, frame_clock| {
         let (done, hide_window) = {
             let mut st = host_ref.state.borrow_mut();
             let mode = st.mode;
@@ -806,58 +887,58 @@ fn start_tick_loop(host: &Rc<MorphHost>) {
                 st.recheck_height = false;
                 if let Some(child) = host_ref.content_stack.visible_child() {
                     let (_, nat_h, _, _) =
-                        child.measure(Orientation::Vertical, st.to_w.round() as i32);
+                        child.measure(Orientation::Vertical, st.w.target().round() as i32);
                     let real_h = (nat_h as f64).max(96.0);
-                    if (real_h - st.to_h).abs() > 2.0 {
-                        st.to_h = real_h;
+                    if (real_h - st.h.target()).abs() > 2.0 {
                         if mode == AnimMode::Opening {
-                            st.from_h = real_h;
+                            st.h.snap(real_h);
                             st.cur_h = real_h;
+                        } else {
+                            st.h.set_target(real_h);
                         }
                     }
                 }
             }
 
-            let elapsed_ms = st.started_at.elapsed().as_secs_f64() * 1000.0;
-            let t = (elapsed_ms / st.dur_ms.max(1) as f64).clamp(0.0, 1.0) as f32;
-
-            let spatial_curve = match mode {
-                AnimMode::Closing => motion::CURVE_M3_DEFAULT_EFFECTS,
-                _ => motion::CURVE_M3_DEFAULT_SPATIAL,
-            };
-            let p_spatial = motion::cubic_bezier(spatial_curve, t) as f64;
-            let p_effects = motion::cubic_bezier(motion::CURVE_M3_DEFAULT_EFFECTS, t) as f64;
-
-            st.cur_x = st.from_x + (st.to_x - st.from_x) * p_spatial;
-            st.cur_w = (st.from_w + (st.to_w - st.from_w) * p_spatial).max(24.0);
-            st.cur_h = (st.from_h + (st.to_h - st.from_h) * p_spatial).max(24.0);
+            let dt = st.frame_delta.step(frame_clock);
+            let m_x = st.x.step(dt);
+            let m_w = st.w.step(dt);
+            let m_h = st.h.step(dt);
+            let m_r = st.reveal.step(dt);
+            let m_o = st.opacity.step(dt);
+            let m_iris = st.iris.step(dt);
+            let iris_close_done =
+                mode == AnimMode::Closing && motion::iris_enabled() && st.iris.reveal() <= 0.001;
+            let still_moving = !iris_close_done && (m_x || m_w || m_h || m_r || m_o || m_iris);
 
             let win_w = host_ref.window.width() as f64;
             if win_w > 100.0 {
                 st.bar_w = win_w;
             }
+            st.cur_w = st.w.value().max(24.0);
+            st.cur_h = st.h.value().max(24.0);
             let max_x = (st.bar_w - st.cur_w).max(0.0);
-            st.cur_x = st.cur_x.clamp(0.0, max_x);
+            st.cur_x = st.x.value().clamp(0.0, max_x);
+            st.cur_reveal = st.reveal.value().clamp(0.0, 1.0);
+            st.cur_opacity = st.opacity.value().clamp(0.0, 1.0);
 
-            let raw_rev = st.from_reveal + (st.to_reveal - st.from_reveal) * p_spatial;
-            st.cur_reveal = match mode {
-                AnimMode::Closing => raw_rev.clamp(0.0, 1.0),
-                _ => raw_rev.clamp(0.0, 1.015),
-            };
-            st.cur_opacity = match mode {
-                AnimMode::Opening => p_effects.clamp(0.0, 1.0),
-                AnimMode::Morphing => 1.0,
-                AnimMode::Closing => (1.0 - p_effects).clamp(0.0, 1.0),
-                AnimMode::Idle => 1.0,
-            };
-
-            if t >= 1.0 {
-                st.cur_x = st.to_x;
-                st.cur_w = st.to_w;
-                st.cur_h = st.to_h;
-                st.cur_reveal = st.to_reveal;
-                st.cur_opacity = if mode == AnimMode::Closing { 0.0 } else { 1.0 };
+            if !still_moving {
+                st.cur_w = st.w.target().max(24.0);
+                st.cur_h = st.h.target().max(24.0);
+                let final_max_x = (st.bar_w - st.cur_w).max(0.0);
+                st.cur_x = st.x.target().clamp(0.0, final_max_x);
                 let was_closing = mode == AnimMode::Closing;
+                if was_closing {
+                    st.reveal.snap(0.0);
+                    st.opacity.snap(0.0);
+                    st.iris.snap(0.0);
+                    st.cur_reveal = 0.0;
+                    st.cur_opacity = 0.0;
+                } else {
+                    st.cur_reveal = st.reveal.target().clamp(0.0, 1.0);
+                    st.cur_opacity = st.opacity.target().clamp(0.0, 1.0);
+                    st.iris.snap(1.0);
+                }
                 st.mode = AnimMode::Idle;
                 st.tick_active = false;
                 (true, was_closing)
@@ -870,6 +951,7 @@ fn start_tick_loop(host: &Rc<MorphHost>) {
 
         if done {
             if hide_window {
+                host_ref.stage_iris_bin.clear_iris();
                 host_ref.window.set_visible(false);
             }
             glib::ControlFlow::Break
@@ -880,10 +962,23 @@ fn start_tick_loop(host: &Rc<MorphHost>) {
 }
 
 fn apply_geometry_frame(host: &MorphHost) {
-    let (bx, bw, full_h, vis_h, rev, op) = {
+    let (bx, bw, full_h, tgt_w, tgt_h, vis_h, rev, op, iris_rev, iris_active) = {
         let st = host.state.borrow();
         let vis_h = (st.cur_h * st.cur_reveal).max(1.0);
-        (st.cur_x, st.cur_w, st.cur_h, vis_h, st.cur_reveal, st.cur_opacity)
+        let ir = st.iris.reveal();
+        let use_iris = motion::iris_enabled() && (st.iris.is_active() || ir < 0.999);
+        (
+            st.cur_x,
+            st.cur_w,
+            st.cur_h,
+            st.w.target().max(24.0),
+            st.h.target().max(24.0),
+            vis_h,
+            st.cur_reveal,
+            st.cur_opacity,
+            ir,
+            use_iris,
+        )
     };
 
     let stage_h = (host.window.height() as f64).max(full_h + 64.0);
@@ -905,18 +1000,38 @@ fn apply_geometry_frame(host: &MorphHost) {
 
     let w_px = bw.round().max(1.0) as i32;
     let h_px = vis_h.round().max(1.0) as i32;
-    let full_h_px = full_h.round().max(1.0) as i32;
+    let stack_req = (tgt_w.round().max(1.0) as i32, -1);
+    let _ = tgt_h;
 
-    // `content_stack` berukuran penuh (`w_px x full_h_px`), digeser mulus lewat `vadjustment`
-    // di dalam `card_clip` (`ScrolledWindow` External) sehingga kartu benar-benar tumbuh dari bar!
-    host.content_stack.set_size_request(w_px, full_h_px);
-    host.content_stack.set_opacity(op);
+    // Tetapkan lebar `content_stack` hanya saat target lebar berubah (tinggi alami `-1`),
+    // sehingga kedua halaman tetap menempel rapi di y=0 selama crossfade tanpa lompat ke atas
+    // ataupun relayout 60-120×/detik, sementara `card_clip` memangkas lembut ke `w_px x h_px`.
+    if host.last_stack_req.get() != stack_req {
+        host.last_stack_req.set(stack_req);
+        host.content_stack.set_size_request(stack_req.0, stack_req.1);
+    }
+    host.content_stack
+        .set_opacity(if iris_active { 1.0 } else { op });
     host.card_clip.set_size_request(w_px, h_px);
     let scroll_y = match pos {
         BarPosition::Top => (full_h - vis_h).max(0.0),
         BarPosition::Bottom => 0.0,
     };
     host.card_clip.vadjustment().set_value(scroll_y);
+
+    if iris_active {
+        host.stage_iris_bin.set_iris_rect(
+            bx,
+            by,
+            bw,
+            full_h.max(vis_h),
+            iris_rev,
+            motion::iris_origin(),
+        );
+    } else {
+        host.stage_iris_bin.clear_iris();
+    }
+
     host.fixed.move_(&host.card_clip, bx.round(), by.round());
     host.morph_bg.queue_draw();
 

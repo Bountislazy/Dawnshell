@@ -1,6 +1,7 @@
 use gtk::cairo;
 use gtk::prelude::*;
 use gtk::{Align, DrawingArea};
+use serde::{Deserialize, Serialize};
 use std::cell::Cell;
 use std::f64::consts::{FRAC_PI_2, PI};
 use std::rc::Rc;
@@ -11,6 +12,192 @@ pub const EAR_RADIUS: f64 = 18.0;
 pub const CARD_RADIUS: f64 = 14.0;
 /// Padding konten di dalam kartu popup.
 pub const CARD_PADDING: i32 = 12;
+
+/// Durasi standar efek Circular Iris Reveal (ms) sesuai Hakuspace `niri-animation.kdl`.
+pub const IRIS_DURATION_MS: f64 = 200.0;
+/// Lebar feather tepi lingkaran dalam unit ternormalisasi tinggi kartu (Hakuspace `feather = 0.03`).
+pub const IRIS_FEATHER: f64 = 0.03;
+
+/// Titik asal lingkaran Iris Reveal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IrisOrigin {
+    /// Radius membesar dari pojok kanan atas kartu (tidak bentrok dengan hot corner kiri atas).
+    #[default]
+    TopRight,
+    /// Radius membesar dari pojok kiri atas kartu (Hakuspace `OpenTopLeftCorner`).
+    TopLeft,
+    /// Radius membesar dari titik tengah kartu (`OpenCenterCircular`).
+    Center,
+}
+
+impl IrisOrigin {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::TopRight => "Pojok Kanan Atas",
+            Self::TopLeft => "Pojok Kiri Atas",
+            Self::Center => "Tengah",
+        }
+    }
+}
+
+/// Kurva `ease-out-quad`: `1 - (1 - t)^2` (identik dengan Hakuspace `curve "ease-out-quad"`).
+pub fn ease_out_quad(t: f64) -> f64 {
+    let t = t.clamp(0.0, 1.0);
+    let inv = 1.0 - t;
+    1.0 - inv * inv
+}
+
+/// Geometri Iris Reveal siap render untuk satu frame.
+#[derive(Debug, Clone, Copy)]
+pub struct IrisMetrics {
+    pub cx: f64,
+    pub cy: f64,
+    pub radius: f64,
+    pub inner_radius: f64,
+    /// Faktor alpha global fade-in/out (`smoothstep(0.0, 0.2, reveal)`).
+    pub fade_alpha: f64,
+    /// True bila lingkaran sudah terbuka penuh (fast-path tanpa clip/mask).
+    pub full: bool,
+    /// True bila tertutup penuh (skip render).
+    pub hidden: bool,
+}
+
+/// Hitung geometri Iris Reveal pada kotak `(bx, by, bw, bh)` untuk progres `reveal` (`0.0..=1.0`).
+pub fn compute_iris_metrics(
+    bx: f64,
+    by: f64,
+    bw: f64,
+    bh: f64,
+    reveal: f64,
+    origin: IrisOrigin,
+) -> IrisMetrics {
+    let r = reveal.clamp(0.0, 1.0);
+    let w = bw.max(1.0);
+    let h = bh.max(1.0);
+    let (cx, cy, max_radius) = match origin {
+        IrisOrigin::TopRight => (bx + w, by, w.hypot(h)),
+        IrisOrigin::TopLeft => (bx, by, w.hypot(h)),
+        IrisOrigin::Center => (bx + w * 0.5, by + h * 0.5, (w * 0.5).hypot(h * 0.5)),
+    };
+    let feather_px = (IRIS_FEATHER * h).max(1.0);
+    let radius = (max_radius + feather_px) * r;
+    let inner_radius = (radius - feather_px).max(0.0);
+    let fade_alpha = smoothstep(0.0, 0.2, r);
+    IrisMetrics {
+        cx,
+        cy,
+        radius,
+        inner_radius,
+        fade_alpha,
+        full: r >= 0.999,
+        hidden: r <= 0.001,
+    }
+}
+
+/// 5 titik henti Hermite smoothstep pada rentang feather `[0..=1]` untuk gradien radial
+/// (setara GLSL `smoothstep(current_radius, current_radius - feather, dist)`).
+pub const IRIS_FEATHER_STOPS: [(f64, f64); 5] = [
+    (0.00, 1.00000),
+    (0.25, 0.84375),
+    (0.50, 0.50000),
+    (0.75, 0.15625),
+    (1.00, 0.00000),
+];
+
+/// Animator Circular Iris Reveal berbasis `FrameClock` (`200ms`, `ease-out-quad`).
+/// - Open: `reveal` naik `0 -> 1` mengikuti `ease_out_quad(t)`.
+/// - Close: `reveal` turun `1 -> 0` mengikuti `1 - ease_out_quad(t)` (radius menyusut).
+/// - Retargeting mid-flight mulus tanpa lonjakan (inversi analitik dari posisi `reveal` aktual).
+#[derive(Debug, Clone, Copy)]
+pub struct IrisAnimator {
+    opening: bool,
+    t: f64,
+    reveal: f64,
+    active: bool,
+}
+
+impl Default for IrisAnimator {
+    fn default() -> Self {
+        Self {
+            opening: false,
+            t: 0.0,
+            reveal: 0.0,
+            active: false,
+        }
+    }
+}
+
+impl IrisAnimator {
+    pub fn reveal(&self) -> f64 {
+        self.reveal
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.active
+    }
+
+    pub fn snap(&mut self, reveal: f64) {
+        let r = reveal.clamp(0.0, 1.0);
+        self.reveal = r;
+        self.opening = r >= 0.5;
+        self.t = 1.0;
+        self.active = false;
+    }
+
+    pub fn start_open(&mut self) {
+        if crate::motion::reduced_motion() || !crate::motion::iris_enabled() {
+            self.snap(1.0);
+            return;
+        }
+        let r0 = self.reveal.clamp(0.0, 1.0);
+        self.opening = true;
+        // Inversi `r = 1 - (1 - t)^2` => `t = 1 - sqrt(1 - r)`
+        self.t = (1.0 - (1.0 - r0).max(0.0).sqrt()).clamp(0.0, 1.0);
+        self.active = self.t < 1.0;
+    }
+
+    pub fn start_close(&mut self) {
+        if crate::motion::reduced_motion() || !crate::motion::iris_enabled() {
+            self.snap(0.0);
+            return;
+        }
+        let r0 = self.reveal.clamp(0.0, 1.0);
+        self.opening = false;
+        // Inversi `r = (1 - t)^2` => `t = 1 - sqrt(r)`
+        self.t = (1.0 - r0.max(0.0).sqrt()).clamp(0.0, 1.0);
+        self.active = self.t < 1.0;
+    }
+
+    /// Langkah waktu berbasis `FrameClock` (`dt_secs`), mengembalikan `true` selama masih berjalan.
+    pub fn step(&mut self, dt_secs: f64) -> bool {
+        if !self.active {
+            return false;
+        }
+        if crate::motion::reduced_motion() || !crate::motion::iris_enabled() {
+            let target = if self.opening { 1.0 } else { 0.0 };
+            self.snap(target);
+            return false;
+        }
+        let dur_secs = (IRIS_DURATION_MS / 1000.0)
+            * crate::motion::slowdown()
+            * crate::motion::duration_scale()
+            / (crate::motion::anim_speed() as f64);
+        let eff_dur = dur_secs.max(0.02);
+        if dt_secs > 0.0 {
+            self.t = (self.t + dt_secs / eff_dur).clamp(0.0, 1.0);
+        }
+        let p = ease_out_quad(self.t);
+        self.reveal = if self.opening { p } else { (1.0 - p).clamp(0.0, 1.0) };
+        if self.t >= 1.0 {
+            self.reveal = if self.opening { 1.0 } else { 0.0 };
+            self.active = false;
+            false
+        } else {
+            true
+        }
+    }
+}
 
 /// Posisi tepi layar/bar tempat elemen menempel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -294,6 +481,7 @@ pub fn draw_morph_attached(
     edge_ear_left: f64,
     edge_ear_right: f64,
     card_r: f64,
+    bottom_tab: f64,
 ) {
     if bw < 6.0 || bh < 2.0 {
         return;
@@ -326,26 +514,48 @@ pub fn draw_morph_attached(
         cr.arc_negative(bx + bw + er, er, er, -FRAC_PI_2, PI);
     }
 
+    // Tab tengah bawah (mis. judul Wi-Fi): sisi bawah naik, tab menonjol ke bh
+    // dengan lekukan concave di kedua sisinya.
+    let tab = bottom_tab.clamp(0.0, bh * 0.35);
+    let base = bh - tab;
+
     // Sisi kanan + sudut kanan bawah (concave ke tepi layar kanan ATAU convex rounded)
     if br_ear > 0.4 {
-        cr.line_to(bx + bw, bh + br_ear);
-        cr.arc_negative(bx + bw - br_ear, bh + br_ear, br_ear, 0.0, -FRAC_PI_2);
+        cr.line_to(bx + bw, base + br_ear);
+        cr.arc_negative(bx + bw - br_ear, base + br_ear, br_ear, 0.0, -FRAC_PI_2);
     } else if r_br > 0.4 {
-        cr.line_to(bx + bw, bh - r_br);
-        cr.arc(bx + bw - r_br, bh - r_br, r_br, 0.0, FRAC_PI_2);
+        cr.line_to(bx + bw, base - r_br);
+        cr.arc(bx + bw - r_br, base - r_br, r_br, 0.0, FRAC_PI_2);
     } else {
-        cr.line_to(bx + bw, bh);
+        cr.line_to(bx + bw, base);
+    }
+
+    if tab > 0.4 {
+        let tab_w = 170.0_f64.min(bw * 0.55);
+        let cx = bx + bw / 2.0;
+        let tx1 = cx - tab_w / 2.0;
+        let tx2 = cx + tab_w / 2.0;
+        let curve = 18.0_f64.min(tab);
+        let tab_r = 14.0_f64.min(tab * 0.6);
+        cr.line_to(tx2 + curve, base);
+        cr.arc_negative(tx2 + curve, base + curve, curve, -FRAC_PI_2, PI);
+        cr.line_to(tx2, bh - tab_r);
+        cr.arc(tx2 - tab_r, bh - tab_r, tab_r, 0.0, FRAC_PI_2);
+        cr.line_to(tx1 + tab_r, bh);
+        cr.arc(tx1 + tab_r, bh - tab_r, tab_r, FRAC_PI_2, PI);
+        cr.line_to(tx1, base + curve);
+        cr.arc_negative(tx1 - curve, base + curve, curve, 0.0, -FRAC_PI_2);
     }
 
     // Sisi bawah + sudut kiri bawah (concave ke tepi layar kiri ATAU convex rounded)
     if bl_ear > 0.4 {
-        cr.line_to(bx + bl_ear, bh);
-        cr.arc_negative(bx + bl_ear, bh + bl_ear, bl_ear, -FRAC_PI_2, PI);
+        cr.line_to(bx + bl_ear, base);
+        cr.arc_negative(bx + bl_ear, base + bl_ear, bl_ear, -FRAC_PI_2, PI);
     } else if r_bl > 0.4 {
-        cr.line_to(bx + r_bl, bh);
-        cr.arc(bx + r_bl, bh - r_bl, r_bl, FRAC_PI_2, PI);
+        cr.line_to(bx + r_bl, base);
+        cr.arc(bx + r_bl, base - r_bl, r_bl, FRAC_PI_2, PI);
     } else {
-        cr.line_to(bx, bh);
+        cr.line_to(bx, base);
     }
 
     // Sisi kiri + telinga concave kiri atas (menempel ke bar)
@@ -546,5 +756,69 @@ mod tests {
             content_margins(AttachEdge::Bottom, DockSide::Right),
             (30, 12, 30, 12)
         );
+    }
+
+    #[test]
+    fn iris_metrics_top_left_and_center_match_hakuspace() {
+        assert!((ease_out_quad(0.0) - 0.0).abs() < 1e-6);
+        assert!((ease_out_quad(0.5) - 0.75).abs() < 1e-6);
+        assert!((ease_out_quad(1.0) - 1.0).abs() < 1e-6);
+
+        let tr = compute_iris_metrics(10.0, 20.0, 400.0, 300.0, 0.5, IrisOrigin::TopRight);
+        assert!((tr.cx - 410.0).abs() < 1e-6);
+        assert!((tr.cy - 20.0).abs() < 1e-6);
+        assert!((tr.radius - (500.0 + 9.0) * 0.5).abs() < 1e-6);
+
+        let tl = compute_iris_metrics(10.0, 20.0, 400.0, 300.0, 0.5, IrisOrigin::TopLeft);
+        assert!((tl.cx - 10.0).abs() < 1e-6);
+        assert!((tl.cy - 20.0).abs() < 1e-6);
+        assert!((tl.radius - (500.0 + 9.0) * 0.5).abs() < 1e-6);
+        assert!(((tl.radius - tl.inner_radius) - 9.0).abs() < 1e-6);
+        assert!((tl.fade_alpha - 1.0).abs() < 1e-6);
+        assert!(!tl.full && !tl.hidden);
+
+        let early = compute_iris_metrics(0.0, 0.0, 400.0, 300.0, 0.1, IrisOrigin::Center);
+        assert!((early.cx - 200.0).abs() < 1e-6);
+        assert!((early.cy - 150.0).abs() < 1e-6);
+        assert!((early.radius - (250.0 + 9.0) * 0.1).abs() < 1e-6);
+        assert!((early.fade_alpha - 0.5).abs() < 1e-6);
+
+        let full = compute_iris_metrics(0.0, 0.0, 400.0, 300.0, 1.0, IrisOrigin::TopLeft);
+        assert!(full.full && !full.hidden);
+
+        let hidden = compute_iris_metrics(0.0, 0.0, 400.0, 300.0, 0.0, IrisOrigin::TopLeft);
+        assert!(hidden.hidden && !hidden.full);
+    }
+
+    #[test]
+    fn iris_animator_opens_closes_and_retargets_smoothly() {
+        let _guard = crate::motion::TEST_GLOBAL_LOCK.lock().unwrap();
+        crate::motion::set_animations_enabled(true);
+        crate::motion::set_iris_enabled(true);
+        crate::motion::set_slowdown(1.0);
+        crate::motion::set_duration_scale(1.0);
+
+        let mut anim = IrisAnimator::default();
+        anim.start_open();
+        assert!(anim.is_active());
+        let mut steps = 0;
+        let mut prev = 0.0;
+        while anim.step(1.0 / 60.0) {
+            assert!(anim.reveal() >= prev);
+            prev = anim.reveal();
+            steps += 1;
+            assert!(steps <= 20, "200ms @ 60Hz harus selesai <= 20 frame");
+        }
+        assert!((anim.reveal() - 1.0).abs() < 1e-6);
+        assert!(!anim.is_active());
+
+        // Tutup separuh lalu balik buka lagi tanpa lompatan
+        anim.start_close();
+        assert!(anim.step(0.08));
+        let mid = anim.reveal();
+        assert!(mid > 0.05 && mid < 0.95);
+        anim.start_open();
+        assert!(anim.step(0.0));
+        assert!((anim.reveal() - mid).abs() < 0.02);
     }
 }

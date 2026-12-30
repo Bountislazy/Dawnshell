@@ -120,6 +120,17 @@ pub fn spawn_ipc_listener() -> mpsc::Receiver<IpcEvent> {
     thread::spawn(move || {
         // Backend Hyprland: polling hyprctl bila sesi Hyprland terdeteksi,
         // agar DawnShell stabil di WM mana pun tanpa bergantung Umbriel.
+        if std::env::var_os("NIRI_SOCKET").is_some() {
+            let mut last_ws: Vec<Workspace> = Vec::new();
+            let mut last_wins: Vec<WindowInfo> = Vec::new();
+            loop {
+                if let Some((ws, wins)) = niri_snapshot() {
+                    if ws != last_ws { last_ws = ws.clone(); let _ = tx.send(IpcEvent::Workspaces(ws)); }
+                    if wins != last_wins { last_wins = wins.clone(); let _ = tx.send(IpcEvent::Windows(wins)); }
+                }
+                thread::sleep(Duration::from_millis(700));
+            }
+        }
         if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
             let mut last_ws: Vec<Workspace> = Vec::new();
             let mut last_wins: Vec<WindowInfo> = Vec::new();
@@ -273,6 +284,11 @@ fn hypr_set_layout(layout: WorkspaceLayout) {
 
 /// Mengirim perintah pindah workspace langsung ke socket Umbriel (mendukung multi-monitor)
 pub fn switch_workspace(id: i32, output: Option<String>) {
+    if std::env::var_os("NIRI_SOCKET").is_some() {
+        let _ = std::process::Command::new("niri")
+            .args(["msg", "action", "focus-workspace", &id.to_string()]).spawn();
+        return;
+    }
     if is_hyprland() {
         hypr_dispatch(&format!("hl.dsp.focus({{ workspace = {id} }})"));
         return;
@@ -292,6 +308,11 @@ pub fn switch_workspace(id: i32, output: Option<String>) {
 
 /// Pindah ke workspace berikutnya atau sebelumnya (mis. via scroll roda mouse di kapsul workspace)
 pub fn cycle_workspace(next: bool) {
+    if std::env::var_os("NIRI_SOCKET").is_some() {
+        let _ = std::process::Command::new("niri").args(["msg", "action",
+            if next { "focus-workspace-down" } else { "focus-workspace-up" }]).spawn();
+        return;
+    }
     if is_hyprland() {
         let dir = if next { "+1" } else { "-1" };
         hypr_dispatch(&format!("workspace e{dir}"));
@@ -745,4 +766,51 @@ fn hypr_current_layout() -> WorkspaceLayout {
         }
     }
     WorkspaceLayout::Tiling
+}
+
+/// Backend Niri: polling `niri msg --json` bila sesi Niri terdeteksi.
+/// Umbriel tidak disentuh; backend dipilih dari env sesi.
+fn niri_snapshot() -> Option<(Vec<Workspace>, Vec<WindowInfo>)> {
+    let run = |args: &[&str]| -> Option<Value> {
+        let out = std::process::Command::new("niri").args(args).output().ok()?;
+        serde_json::from_slice(&out.stdout).ok()
+    };
+    let ws_v = run(&["msg", "--json", "workspaces"])?;
+    let win_v = run(&["msg", "--json", "windows"])?;
+    let mut occupied = HashSet::new();
+    let mut wins = Vec::new();
+    for w in win_v.as_array().cloned().unwrap_or_default() {
+        let ws_id = w["workspace_id"].as_i64().unwrap_or(0);
+        occupied.insert(ws_id);
+        wins.push(WindowInfo {
+            id: w["id"].as_u64().unwrap_or(0).to_string(),
+            app_id: w["app_id"].as_str().unwrap_or_default().to_string(),
+            title: w["title"].as_str().unwrap_or_default().to_string(),
+            pid: w["pid"].as_u64().unwrap_or(0) as u32,
+            active: w["is_focused"].as_bool().unwrap_or(false),
+            minimized: false,
+            maximized: false,
+            fullscreen: false,
+            floating: w["is_floating"].as_bool().unwrap_or(false),
+            title_bar: false,
+            x: 0, y: 0, width: 0, height: 0,
+            visible: true,
+            urgent: w["is_urgent"].as_bool().unwrap_or(false),
+            workspace: Some(ws_id.to_string()),
+        });
+    }
+    let mut ws = Vec::new();
+    for w in ws_v.as_array().cloned().unwrap_or_default() {
+        let id = w["id"].as_i64().unwrap_or(0);
+        ws.push(Workspace {
+            id: w["idx"].as_i64().unwrap_or(id) as i32,
+            output: w["output"].as_str().map(|s| s.to_string()),
+            name: w["name"].as_str().map(|s| s.to_string()),
+            focused: w["is_focused"].as_bool().unwrap_or(false),
+            occupied: occupied.contains(&id),
+            urgent: w["is_urgent"].as_bool().unwrap_or(false),
+            layout: WorkspaceLayout::Drift,
+        });
+    }
+    Some((ws, wins))
 }

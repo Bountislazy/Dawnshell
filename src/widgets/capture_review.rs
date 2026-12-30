@@ -303,7 +303,12 @@ impl ReviewModal {
                 dialog.set_initial_folder(Some(&gio::File::for_path(capture::screenshots_folder())));
                 let m2 = m.clone();
                 let src = p.clone();
-                dialog.save(Some(&m.window), gio::Cancellable::NONE, move |res| {
+                // Parent layer-shell exclusive membuat FileDialog portal
+                // mengekspor parent handle tidak valid -> Wayland protocol
+                // error & shell disconnect. Lepas keyboard, tanpa parent.
+                m.window.set_keyboard_mode(KeyboardMode::None);
+                dialog.save(None::<&gtk::Window>, gio::Cancellable::NONE, move |res| {
+                    m2.window.set_keyboard_mode(KeyboardMode::Exclusive);
                     if let Ok(file) = res {
                         if let Some(dst) = file.path() {
                             match fs::copy(&src, &dst) {
@@ -758,7 +763,12 @@ impl ReviewModal {
                 dialog.set_initial_folder(Some(&gio::File::for_path(capture::recordings_folder())));
                 let m2 = m.clone();
                 let src = p.clone();
-                dialog.save(Some(&m.window), gio::Cancellable::NONE, move |res| {
+                // Parent layer-shell exclusive membuat FileDialog portal
+                // mengekspor parent handle tidak valid -> Wayland protocol
+                // error & shell disconnect. Lepas keyboard, tanpa parent.
+                m.window.set_keyboard_mode(KeyboardMode::None);
+                dialog.save(None::<&gtk::Window>, gio::Cancellable::NONE, move |res| {
+                    m2.window.set_keyboard_mode(KeyboardMode::Exclusive);
                     if let Ok(file) = res {
                         if let Some(dst) = file.path() {
                             match fs::copy(&src, &dst) {

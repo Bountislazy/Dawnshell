@@ -1,0 +1,124 @@
+/* Native Live Screen Drawing Overlay (`dawnshell-draw`) — Flat Tonal + Hairline Sheen */
+.draw-window {
+    background: transparent;
+}
+
+.draw-toolbar {
+    background-color: var(--bg);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 999px;
+    padding: 6px 10px;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.07),
+        0 10px 30px rgba(0, 0, 0, 0.36);
+}
+
+.draw-group {
+    background-color: var(--surface);
+    border-radius: 999px;
+    padding: 3px 4px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.draw-tool-btn,
+.draw-size-btn {
+    background-color: transparent;
+    color: var(--subtext);
+    border: none;
+    border-radius: 999px;
+    padding: 4px 10px;
+    min-height: 26px;
+    font-size: 11px;
+    font-weight: 700;
+    transition:
+        background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.draw-size-btn {
+    padding: 4px 8px;
+    font-family: "Spline Sans Mono", monospace;
+}
+
+.draw-tool-btn:hover,
+.draw-size-btn:hover {
+    background-color: var(--surface-hover);
+    color: var(--text);
+}
+
+.draw-tool-btn.active,
+.draw-size-btn.active {
+    background-color: var(--accent);
+    color: var(--on-accent);
+}
+
+.draw-swatch-btn {
+    background-color: transparent;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    padding: 3px;
+    min-width: 24px;
+    min-height: 24px;
+    transition:
+        border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.draw-swatch-btn:hover {
+    transform: scale(1.12);
+}
+
+.draw-swatch-btn.active {
+    border-color: var(--text);
+}
+
+.draw-swatch-dot {
+    border-radius: 999px;
+}
+
+.draw-swatch-dot.swatch-red { background-color: #f38ba8; }
+.draw-swatch-dot.swatch-amber { background-color: #f59e0b; }
+.draw-swatch-dot.swatch-green { background-color: #a6e3a1; }
+.draw-swatch-dot.swatch-blue { background-color: #89b4fa; }
+.draw-swatch-dot.swatch-purple { background-color: #cba6f7; }
+.draw-swatch-dot.swatch-white { background-color: #f8fafc; }
+
+.draw-icon-btn,
+.draw-close-btn {
+    background-color: transparent;
+    color: var(--subtext);
+    border: none;
+    border-radius: 999px;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    transition:
+        background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.draw-icon-btn:hover {
+    background-color: var(--surface-hover);
+    color: var(--text);
+}
+
+.draw-close-btn:hover {
+    background-color: var(--red);
+    color: var(--on-accent);
+}
+
+.draw-save-btn {
+    background-color: var(--accent);
+    color: var(--on-accent);
+    border: none;
+    border-radius: 999px;
+    padding: 4px 12px;
+    min-height: 28px;
+    font-size: 11px;
+    font-weight: 700;
+    transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.draw-save-btn:hover {
+    opacity: 0.9;
+}

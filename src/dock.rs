@@ -10,8 +10,8 @@ use gtk::cairo;
 use gtk::prelude::*;
 use gtk::{
     gdk, glib, Align, Application, ApplicationWindow, Box, Button, EventControllerMotion,
-    IconTheme, Image, Label, Orientation, Overflow, Overlay, PositionType, PropagationPhase,
-    Separator,
+    DropTarget, IconTheme, Image, Label, Orientation, Overflow, Overlay, PositionType,
+    PropagationPhase, Separator,
 };
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
@@ -440,6 +440,13 @@ impl DockHandle {
             return;
         }
         *self.last_render_sig.borrow_mut() = sig;
+        dock_log(&format!(
+            "render windows={:?}",
+            windows
+                .iter()
+                .map(|w| format!("{}|{}|active={}|min={}", w.app_id, w.title, w.active, w.minimized))
+                .collect::<Vec<_>>()
+        ));
         while let Some(child) = self.items.first_child() {
             self.items.remove(&child);
         }
@@ -462,21 +469,29 @@ impl DockHandle {
         for app in &pinned_snapshot {
             let matches: Vec<WindowInfo> = windows
                 .iter()
-                .filter(|w| matches_pinned(app, &w.app_id))
+                .filter(|w| matches_pinned(app, &w.app_id, &w.title))
                 .map(|w| {
                     matched_ids.push(w.id.as_str());
                     w.clone()
                 })
                 .collect();
 
-            let icon_name = icon_theme.as_ref().and_then(|theme| {
-                app.icon
-                    .as_deref()
-                    .filter(|n| theme.has_icon(n))
-                    .map(str::to_string)
-                    .or_else(|| resolve_app_icon(theme, &app.app_id))
-                    .or_else(|| resolve_app_icon(theme, &app.bin))
-            });
+            // Ikon pinned diterima apa adanya; resolusi file lintas tema
+            // ditangani icons::apply_app_icon_name (jaring permanen).
+            let icon_name = app
+                .icon
+                .clone()
+                .or_else(|| {
+                    icon_theme
+                        .as_ref()
+                        .and_then(|theme| resolve_app_icon(theme, &app.app_id))
+                })
+                .or_else(|| {
+                    icon_theme
+                        .as_ref()
+                        .and_then(|theme| resolve_app_icon(theme, &app.bin))
+                })
+                .or_else(|| Some("application-x-executable".to_string()));
 
             let btn = self.build_dock_button(
                 app.clone(),
@@ -505,13 +520,14 @@ impl DockHandle {
 
             for win in unpinned {
                 let (name, bin, desktop_icon) = resolve_desktop_entry(&win.app_id, &win.title);
-                let icon_name = icon_theme.as_ref().and_then(|theme| {
-                    desktop_icon
-                        .as_deref()
-                        .filter(|n| theme.has_icon(n))
-                        .map(str::to_string)
-                        .or_else(|| resolve_app_icon(theme, &win.app_id))
-                });
+                let icon_name = desktop_icon
+                    .clone()
+                    .or_else(|| {
+                        icon_theme
+                            .as_ref()
+                            .and_then(|theme| resolve_app_icon(theme, &win.app_id))
+                    })
+                    .or_else(|| Some("application-x-executable".to_string()));
 
                 let app = PinnedApp {
                     name,
@@ -637,7 +653,10 @@ impl DockHandle {
                 .pixel_size(icon_px)
                 .css_classes(["dock-icon"])
                 .build();
-            icons::apply_app_icon_name(&img, name, icon_px);
+            // Sumber utama: ikon langsung dari .desktop aplikasi.
+            if !icons::apply_desktop_app_icon(&img, &app.app_id, &app.bin, icon_px) {
+                icons::apply_app_icon_name(&img, name, icon_px);
+            }
             content.append(&img);
         } else {
             let lbl = Label::builder()
@@ -664,10 +683,91 @@ impl DockHandle {
             .css_classes(classes)
             .build();
 
+        // Drag & drop berkas dari jendela mana pun:
+        // - drag masuk dock -> dock muncul (peek)
+        // - hover ikon 650ms sambil drag -> aplikasi dibuka/diangkat
+        //   (spring-loaded), drag bisa dilanjut masuk ke jendelanya
+        // - drop di ikon -> aplikasi dibuka dengan berkas tersebut
+        {
+            let drop = DropTarget::new(
+                gdk::FileList::static_type(),
+                gdk::DragAction::COPY | gdk::DragAction::MOVE,
+            );
+            let hover_gen = Rc::new(Cell::new(0u64));
+            let h_enter = self.clone();
+            let gen_enter = hover_gen.clone();
+            let wins_enter = windows.to_vec();
+            let bin_enter = app.bin.clone();
+            drop.connect_enter(move |_, _, _| {
+                h_enter.peeking.set(true);
+                h_enter.sync_visibility();
+                let gen = gen_enter.get().wrapping_add(1);
+                gen_enter.set(gen);
+                let gen2 = gen_enter.clone();
+                let wins = wins_enter.clone();
+                let bin = bin_enter.clone();
+                glib::timeout_add_local_once(Duration::from_millis(650), move || {
+                    if gen2.get() != gen {
+                        return;
+                    }
+                    if let Some(w) = wins.first() {
+                        focus_window(&w.id);
+                    } else if !bin.is_empty() {
+                        spawn_app(&bin);
+                    }
+                });
+                gdk::DragAction::COPY
+            });
+            let gen_leave = hover_gen.clone();
+            drop.connect_leave(move |_| {
+                gen_leave.set(gen_leave.get().wrapping_add(1));
+            });
+            let wins_drop = windows.to_vec();
+            let bin_drop = app.bin.clone();
+            drop.connect_drop(move |_, value, _, _| {
+                let Ok(list) = value.get::<gdk::FileList>() else {
+                    return false;
+                };
+                let paths: Vec<String> = list
+                    .files()
+                    .iter()
+                    .filter_map(|f| f.path())
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .collect();
+                if paths.is_empty() {
+                    return false;
+                }
+                dock_log(&format!("drop bin={bin_drop} files={paths:?}"));
+                if let Some(w) = wins_drop.first() {
+                    focus_window(&w.id);
+                }
+                if !bin_drop.is_empty() {
+                    let mut parts = bin_drop.split_whitespace();
+                    if let Some(bin) = parts.next() {
+                        let _ = Command::new(bin)
+                            .args(parts)
+                            .args(&paths)
+                            .stdin(Stdio::null())
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::null())
+                            .spawn();
+                    }
+                }
+                true
+            });
+            btn.add_controller(drop);
+        }
+
         // Klik kiri: fokus/restore/minimize atau luncurkan jika belum berjalan
         let wins_left = windows.to_vec();
         let bin_left = app.bin.clone();
+        let log_name = app.name.clone();
+        let log_id = app.app_id.clone();
         btn.connect_clicked(move |_| {
+            dock_log(&format!(
+                "click app={log_name} app_id={log_id} bin={bin_left} windows={}",
+                wins_left.len()
+            ));
             if wins_left.is_empty() {
                 spawn_app(&bin_left);
                 return;
@@ -1017,6 +1117,19 @@ where
     });
     clip.add_controller(motion_ctrl);
 
+    // Drag berkas masuk strip dock -> dock muncul agar ikon bisa dituju.
+    let dock_drop = DropTarget::new(
+        gdk::FileList::static_type(),
+        gdk::DragAction::COPY | gdk::DragAction::MOVE,
+    );
+    let h_drag = handle.clone();
+    dock_drop.connect_enter(move |_, _, _| {
+        h_drag.peeking.set(true);
+        h_drag.sync_visibility();
+        gdk::DragAction::COPY
+    });
+    clip.add_controller(dock_drop);
+
     handle.render(&[]);
     if initial_visible {
         handle.window.present();
@@ -1057,9 +1170,12 @@ fn indicator_classes(
     c
 }
 
-fn matches_pinned(app: &PinnedApp, app_id: &str) -> bool {
+fn matches_pinned(app: &PinnedApp, app_id: &str, title: &str) -> bool {
     if app_id.is_empty() {
-        return false;
+        // Aplikasi tanpa app_id Wayland (mis. Neo/GPUI): cocokkan judul
+        // window dengan nama/bin pinned agar indikator aktif muncul.
+        let t = title.trim().to_ascii_lowercase();
+        return t == app.name.to_ascii_lowercase() || t == app.bin.to_ascii_lowercase();
     }
     let lower = app_id.to_ascii_lowercase();
     let pin_id = app.app_id.to_ascii_lowercase();
@@ -1076,6 +1192,21 @@ fn matches_pinned(app: &PinnedApp, app_id: &str) -> bool {
 }
 
 /// Cari metadata `.desktop` (Nama, perintah `Exec`, dan `Icon`) dari `app_id` aplikasi aktif.
+pub fn dock_log(msg: &str) {
+    use std::io::Write;
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open("/tmp/dawnshell-dock.log")
+    {
+        let _ = writeln!(f, "[{ts}] {msg}");
+    }
+}
+
 fn resolve_desktop_entry(app_id: &str, fallback_title: &str) -> (String, String, Option<String>) {
     if let Some(found) = find_desktop_file(app_id) {
         if let Ok(text) = fs::read_to_string(found) {

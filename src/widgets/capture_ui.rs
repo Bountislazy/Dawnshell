@@ -58,6 +58,7 @@ pub struct CaptureOverlay {
     on_recording_changed: RecordingCallback,
     review: ReviewModal,
     settings: Rc<RefCell<Settings>>,
+    auto_ocr: Rc<Cell<bool>>,
     // Widget pill bawah
     toolbar: Box,
     foto_btn: Button,
@@ -112,6 +113,7 @@ impl CaptureOverlay {
         let drag_origin: Rc<Cell<Option<(f64, f64)>>> = Rc::new(Cell::new(None));
         let drag_init_reg: Rc<Cell<Option<Region>>> = Rc::new(Cell::new(None));
         let freeze_path: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
+        let auto_ocr = Rc::new(Cell::new(false));
 
         let overlay = Overlay::builder()
             .hexpand(true)
@@ -145,6 +147,7 @@ impl CaptureOverlay {
         let sel_draw = selection.clone();
         let scope_draw = scope.clone();
         let mode_draw = mode.clone();
+        let ocr_draw = auto_ocr.clone();
         canvas.set_draw_func(move |_, cr, w, h| {
             draw_serpantinum_overlay(
                 cr,
@@ -153,6 +156,7 @@ impl CaptureOverlay {
                 scope_draw.get(),
                 mode_draw.get(),
                 sel_draw.get(),
+                ocr_draw.get(),
             );
         });
 
@@ -386,6 +390,7 @@ impl CaptureOverlay {
             shutter_btn: shutter_btn.clone(),
             shutter_box,
             settings: settings.clone(),
+            auto_ocr,
         };
 
         // Wiring Mode Switch (Foto ⇄ Video)
@@ -551,6 +556,10 @@ impl CaptureOverlay {
                 if reg.is_valid() {
                     c_de.selection.set(Some(reg));
                     c_de.saved_area.set(Some(reg));
+                    if c_de.auto_ocr.get() {
+                        c_de.run_ocr();
+                        return;
+                    }
                 } else {
                     c_de.selection.set(None);
                 }
@@ -575,6 +584,20 @@ impl CaptureOverlay {
     }
 
     pub fn open(&self) {
+        self.auto_ocr.set(false);
+        self.open_internal();
+    }
+
+    /// Buka overlay seleksi langsung dalam mode OCR satu-tarik:
+    /// begitu pengguna melepas kotak seleksi di atas teks, OCR (`tesseract`) langsung dieksekusi & disalin ke clipboard.
+    pub fn open_for_ocr(&self) {
+        self.mode.set(CaptureMode::Screenshot);
+        self.selection.set(None);
+        self.auto_ocr.set(true);
+        self.open_internal();
+    }
+
+    fn open_internal(&self) {
         self.review.close();
         self.drag_origin.set(None);
         // Selalu mulai di mode Area agar pengguna bisa langsung menarik kotak region
@@ -605,6 +628,7 @@ impl CaptureOverlay {
     }
 
     pub fn close(&self) {
+        self.auto_ocr.set(false);
         self.drag_origin.set(None);
         self.window.set_visible(false);
         self.freeze_pic.set_filename(None::<&std::path::Path>);
@@ -1070,6 +1094,7 @@ fn draw_serpantinum_overlay(
     scope: CaptureScope,
     mode: CaptureMode,
     selection: Option<Region>,
+    auto_ocr: bool,
 ) {
     let pal = theme::current_palette();
     let (ar, ag, ab) = if mode == CaptureMode::Record {
@@ -1087,6 +1112,37 @@ fn draw_serpantinum_overlay(
     };
     cr.set_source_rgba(0.05, 0.07, 0.10, scrim_alpha);
     let _ = cr.paint();
+
+    if auto_ocr && selection.is_none() {
+        let banner = "OCR — Tarik kotak di atas teks untuk ekstrak & salin otomatis (Esc batal)";
+        cr.set_operator(cairo::Operator::Over);
+        cr.select_font_face("Ubuntu", cairo::FontSlant::Normal, cairo::FontWeight::Bold);
+        cr.set_font_size(12.5);
+        if let Ok(ext) = cr.text_extents(banner) {
+            let pad_x = 18.0;
+            let bw = ext.width() + pad_x * 2.0;
+            let bh = 34.0;
+            let bx = (w - bw) * 0.5;
+            let by = 52.0;
+            let r = bh * 0.5;
+            let (br, bg, bb) = pal.bg_rgb();
+            cr.new_path();
+            cr.arc(bx + bw - r, by + r, r, -std::f64::consts::FRAC_PI_2, 0.0);
+            cr.arc(bx + bw - r, by + bh - r, r, 0.0, std::f64::consts::FRAC_PI_2);
+            cr.arc(bx + r, by + bh - r, r, std::f64::consts::FRAC_PI_2, std::f64::consts::PI);
+            cr.arc(bx + r, by + r, r, std::f64::consts::PI, 1.5 * std::f64::consts::PI);
+            cr.close_path();
+            cr.set_source_rgba(br, bg, bb, 0.94);
+            let _ = cr.fill_preserve();
+            cr.set_source_rgba(ar, ag, ab, 0.65);
+            cr.set_line_width(1.2);
+            let _ = cr.stroke();
+            cr.set_source_rgba(ar, ag, ab, 1.0);
+            cr.move_to(bx + pad_x, by + bh * 0.5 + 4.2);
+            let _ = cr.show_text(banner);
+        }
+        cr.set_operator(cairo::Operator::Source);
+    }
 
     if scope == CaptureScope::Fullscreen {
         cr.set_operator(cairo::Operator::Over);

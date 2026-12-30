@@ -458,24 +458,6 @@ pub(super) fn toggle_dnd_daemon(on: bool) {
         .spawn();
 }
 
-pub(super) fn toggle_night_light(on: bool) {
-    if on {
-        let _ = Command::new("wlsunset")
-            .args(["-T", "4500"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn();
-    } else {
-        let _ = Command::new("pkill")
-            .args(["-x", "wlsunset"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn();
-    }
-}
-
 pub(super) fn lock_session() {
     for (bin, args) in [
         ("dawnshell-ctl", &["lock"][..]),

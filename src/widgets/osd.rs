@@ -15,31 +15,48 @@ use std::io::Cursor;
 use std::path::PathBuf;
 use std::process::Command;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const ICON_PX: i32 = 20;
 const LEVEL_HIDE_MS: u64 = 1350;
 const NOTIFY_HIDE_MS: u64 = 1700;
-const LEVEL_TWEEN_MS: u32 = 180;
 
-struct LevelTween {
-    from: f64,
-    to: f64,
-    cur: f64,
-    started: Instant,
+struct LevelSpring {
+    spring: motion::Spring,
+    frame_delta: motion::FrameDelta,
     running: bool,
     vertical: bool,
 }
 
-impl Default for LevelTween {
+impl Default for LevelSpring {
     fn default() -> Self {
         Self {
-            from: 0.0,
-            to: 0.0,
-            cur: 0.0,
-            started: Instant::now(),
+            spring: motion::Spring::at(0.0, motion::SPRING_OSD),
+            frame_delta: motion::FrameDelta::new(),
             running: false,
             vertical: true,
+        }
+    }
+}
+
+struct OsdVisAnim {
+    spring: motion::Spring,
+    frame_delta: motion::FrameDelta,
+    showing: bool,
+    vertical: bool,
+    from_top: bool,
+    tick_active: bool,
+}
+
+impl Default for OsdVisAnim {
+    fn default() -> Self {
+        Self {
+            spring: motion::Spring::at(0.0, motion::SPRING_OSD),
+            frame_delta: motion::FrameDelta::new(),
+            showing: false,
+            vertical: false,
+            from_top: true,
+            tick_active: false,
         }
     }
 }
@@ -59,6 +76,7 @@ pub struct OsdHandle {
     outer: Box,
     stack: gtk::Stack,
     // Horizontal card (KeyboardLight, Airplane, Notification)
+    h_bin: motion::SpringTransformBin,
     card: Box,
     icon: Image,
     title_lbl: Label,
@@ -66,6 +84,7 @@ pub struct OsdHandle {
     body_lbl: Label,
     progress: ProgressBar,
     // Vertical left-edge card (Volume & Brightness: % -> bar -> icon)
+    v_bin: motion::SpringTransformBin,
     v_shell: Overlay,
     v_bg: DrawingArea,
     v_card: Box,
@@ -79,9 +98,9 @@ pub struct OsdHandle {
     bar_style: Rc<Cell<BarStyle>>,
     bar_position: Rc<Cell<BarEdge>>,
     last_vertical: Rc<Cell<Option<bool>>>,
-    anim_gen: Rc<Cell<u64>>,
     hide_gen: Rc<Cell<u64>>,
-    level_tween: Rc<RefCell<LevelTween>>,
+    vis_anim: Rc<RefCell<OsdVisAnim>>,
+    level_spring: Rc<RefCell<LevelSpring>>,
 }
 
 impl OsdHandle {
@@ -262,11 +281,19 @@ impl OsdHandle {
         v_shell.add_overlay(&v_card);
         v_shell.set_measure_overlay(&v_card, true);
 
+        let h_bin = motion::SpringTransformBin::new(&card);
+        h_bin.set_halign(Align::Center);
+        h_bin.set_valign(Align::Center);
+
+        let v_bin = motion::SpringTransformBin::new(&v_shell);
+        v_bin.set_halign(Align::Start);
+        v_bin.set_valign(Align::Center);
+
         let stack = gtk::Stack::new();
         stack.set_hhomogeneous(false);
         stack.set_vhomogeneous(false);
-        stack.add_named(&card, Some("h"));
-        stack.add_named(&v_shell, Some("v"));
+        stack.add_named(&h_bin, Some("h"));
+        stack.add_named(&v_bin, Some("v"));
         stack.set_visible_child_name("h");
 
         let outer = Box::builder()
@@ -283,19 +310,20 @@ impl OsdHandle {
         let bar_style = Rc::new(Cell::new(initial.bar_style));
         let bar_position = Rc::new(Cell::new(initial.bar_position));
         let last_vertical = Rc::new(Cell::new(None));
-        let anim_gen = Rc::new(Cell::new(0u64));
         let hide_gen = Rc::new(Cell::new(0u64));
 
         let handle = Self {
             window,
             outer,
             stack,
+            h_bin,
             card,
             icon,
             title_lbl,
             value_lbl,
             body_lbl,
             progress,
+            v_bin,
             v_shell,
             v_bg,
             v_card,
@@ -308,9 +336,9 @@ impl OsdHandle {
             bar_style,
             bar_position,
             last_vertical,
-            anim_gen,
             hide_gen,
-            level_tween: Rc::new(RefCell::new(LevelTween::default())),
+            vis_anim: Rc::new(RefCell::new(OsdVisAnim::default())),
+            level_spring: Rc::new(RefCell::new(LevelSpring::default())),
         };
 
         // Klik pada kartu OSD langsung menutupnya
@@ -425,60 +453,54 @@ impl OsdHandle {
             // Lepas surface sejenak saat berganti anchor (Horizontal <-> Vertical) agar
             // Wayland tidak pernah menampilkan 1 frame ukuran lama di tepi baru.
             self.window.set_visible(false);
+            self.vis_anim.borrow_mut().spring.snap(0.0);
         }
 
         self.apply_anchor(is_vertical);
         self.render_event(&event);
         *self.current_event.borrow_mut() = Some(event);
 
-        let was_visible = self.window.is_visible();
-        if is_vertical {
-            motion::set_class(&self.card, "open", false);
-        } else {
-            motion::set_class(&self.v_shell, "open", false);
-        }
-
-        let gen = self.anim_gen.get().wrapping_add(1);
-        self.anim_gen.set(gen);
+        motion::set_class(&self.v_shell, "open", is_vertical);
+        motion::set_class(&self.card, "open", !is_vertical);
+        let from_top = self.bar_position.get() == BarEdge::Top;
 
         if motion::reduced_motion() {
-            if is_vertical {
-                motion::set_class(&self.v_shell, "open", true);
-            } else {
-                motion::set_class(&self.card, "open", true);
+            {
+                let mut st = self.vis_anim.borrow_mut();
+                st.spring.snap(1.0);
+                st.showing = true;
+                st.vertical = is_vertical;
+                st.from_top = from_top;
+                st.tick_active = false;
             }
+            self.h_bin.reset_transform();
+            self.v_bin.reset_transform();
             self.window.present();
-        } else if !was_visible {
-            if is_vertical {
-                motion::set_class(&self.v_shell, "open", false);
-            } else {
-                motion::set_class(&self.card, "open", false);
-            }
-            self.window.present();
-            let v_anim = self.v_shell.clone();
-            let h_anim = self.card.clone();
-            let gen_ref = self.anim_gen.clone();
-            let ticks = Cell::new(0u8);
-            self.window.add_tick_callback(move |_, _| {
-                if gen_ref.get() != gen {
-                    return glib::ControlFlow::Break;
-                }
-                let n = ticks.get().saturating_add(1);
-                ticks.set(n);
-                if n >= 1 {
-                    if is_vertical {
-                        motion::set_class(&v_anim, "open", true);
-                    } else {
-                        motion::set_class(&h_anim, "open", true);
-                    }
-                    return glib::ControlFlow::Break;
-                }
-                glib::ControlFlow::Continue
-            });
-        } else if is_vertical {
-            motion::set_class(&self.v_shell, "open", true);
         } else {
-            motion::set_class(&self.card, "open", true);
+            let need_tick = {
+                let mut st = self.vis_anim.borrow_mut();
+                if !self.window.is_visible() {
+                    st.spring.snap(0.0);
+                    st.frame_delta.reset();
+                } else if !st.tick_active {
+                    st.frame_delta.reset();
+                }
+                st.showing = true;
+                st.vertical = is_vertical;
+                st.from_top = from_top;
+                st.spring.set_target(1.0);
+                let p = st.spring.value();
+                apply_osd_vis_frame(&self.h_bin, &self.v_bin, is_vertical, from_top, p);
+                let start = !st.tick_active;
+                if start {
+                    st.tick_active = true;
+                }
+                start
+            };
+            self.window.present();
+            if need_tick {
+                self.start_vis_tick();
+            }
         }
 
         // Reset auto-hide timer setiap kali ada input baru (mis. menahan Fn+Volume)
@@ -494,21 +516,74 @@ impl OsdHandle {
     }
 
     pub fn hide(&self) {
-        let gen = self.anim_gen.get().wrapping_add(1);
-        self.anim_gen.set(gen);
         motion::set_class(&self.card, "open", false);
         motion::set_class(&self.v_shell, "open", false);
 
-        let exit_ms = motion::dur(180);
-        if exit_ms == 0 {
+        if !self.window.is_visible() || motion::reduced_motion() {
+            {
+                let mut st = self.vis_anim.borrow_mut();
+                st.spring.snap(0.0);
+                st.showing = false;
+                st.tick_active = false;
+            }
+            self.h_bin.reset_transform();
+            self.v_bin.reset_transform();
             self.window.set_visible(false);
             return;
         }
-        let win = self.window.clone();
-        let gen_ref = self.anim_gen.clone();
-        glib::timeout_add_local_once(Duration::from_millis(exit_ms as u64 + 20), move || {
-            if gen_ref.get() == gen {
-                win.set_visible(false);
+
+        let need_tick = {
+            let mut st = self.vis_anim.borrow_mut();
+            st.showing = false;
+            st.spring.set_target(0.0);
+            let start = !st.tick_active;
+            if start {
+                st.frame_delta.reset();
+                st.tick_active = true;
+            }
+            start
+        };
+        if need_tick {
+            self.start_vis_tick();
+        }
+    }
+
+    fn start_vis_tick(&self) {
+        let this = self.clone();
+        self.window.add_tick_callback(move |_, frame_clock| {
+            let (p, showing, vertical, from_top, done) = {
+                let mut st = this.vis_anim.borrow_mut();
+                if !st.tick_active {
+                    return glib::ControlFlow::Break;
+                }
+                let dt = st.frame_delta.step(frame_clock);
+                let moving = st.spring.step(dt);
+                let p = st.spring.value();
+                let hide_done = !st.showing && (!moving || p <= 0.002);
+                let show_done = st.showing && !moving;
+                if hide_done {
+                    st.spring.snap(0.0);
+                    st.tick_active = false;
+                    (0.0, false, st.vertical, st.from_top, true)
+                } else if show_done {
+                    st.spring.snap(1.0);
+                    st.tick_active = false;
+                    (1.0, true, st.vertical, st.from_top, true)
+                } else {
+                    (p, st.showing, st.vertical, st.from_top, false)
+                }
+            };
+
+            if done {
+                this.h_bin.reset_transform();
+                this.v_bin.reset_transform();
+                if !showing {
+                    this.window.set_visible(false);
+                }
+                glib::ControlFlow::Break
+            } else {
+                apply_osd_vis_frame(&this.h_bin, &this.v_bin, vertical, from_top, p);
+                glib::ControlFlow::Continue
             }
         });
     }
@@ -605,20 +680,17 @@ impl OsdHandle {
         self.animate_level(percent, false);
     }
 
-    /// Interpolasi level bar secara cair pada Wayland VSync (M3 FastSpatial)
-    /// sehingga menahan Fn+Volume/Brightness terasa meluncur halus tanpa patah tiap 5%.
+    /// Interpolasi level bar secara cair pada Wayland VSync (`SPRING_OSD`, ζ=0.6 k=1000)
+    /// sehingga menahan Fn+Volume/Brightness terasa responsif dan elastis.
     fn animate_level(&self, percent: u8, vertical: bool) {
         let target = (percent.min(100) as f64) / 100.0;
         let was_visible = self.window.is_visible();
-        let dur_ms = motion::dur(LEVEL_TWEEN_MS);
 
-        if dur_ms == 0 || !was_visible {
-            let mut tw = self.level_tween.borrow_mut();
-            tw.from = target;
-            tw.to = target;
-            tw.cur = target;
-            tw.vertical = vertical;
-            tw.running = false;
+        if motion::reduced_motion() || !was_visible {
+            let mut sp = self.level_spring.borrow_mut();
+            sp.spring.snap(target);
+            sp.vertical = vertical;
+            sp.running = false;
             if vertical {
                 self.v_bar_frac.set(target);
                 self.v_bar_area.queue_draw();
@@ -629,21 +701,19 @@ impl OsdHandle {
         }
 
         let need_tick = {
-            let mut tw = self.level_tween.borrow_mut();
-            let switched_axis = tw.vertical != vertical;
-            let start_val = if switched_axis {
-                if vertical {
+            let mut sp = self.level_spring.borrow_mut();
+            let switched_axis = sp.vertical != vertical;
+            if switched_axis {
+                let start_val = if vertical {
                     self.v_bar_frac.get()
                 } else {
                     self.progress.fraction()
-                }
-            } else {
-                tw.cur
-            };
-            if (start_val - target).abs() < 0.002 {
-                tw.cur = target;
-                tw.to = target;
-                tw.running = false;
+                };
+                sp.spring.snap(start_val);
+                sp.vertical = vertical;
+            }
+            if (sp.spring.value() - target).abs() < 0.001 && !sp.running {
+                sp.spring.snap(target);
                 if vertical {
                     self.v_bar_frac.set(target);
                     self.v_bar_area.queue_draw();
@@ -652,38 +722,34 @@ impl OsdHandle {
                 }
                 return;
             }
-            tw.from = start_val;
-            tw.to = target;
-            tw.cur = start_val;
-            tw.vertical = vertical;
-            tw.started = Instant::now();
-            let start_loop = !tw.running;
-            tw.running = true;
+            sp.spring.set_target(target);
+            let start_loop = !sp.running;
+            if start_loop {
+                sp.frame_delta.reset();
+                sp.running = true;
+            }
             start_loop
         };
 
         if need_tick {
-            let tw_ref = self.level_tween.clone();
+            let sp_ref = self.level_spring.clone();
             let v_frac = self.v_bar_frac.clone();
             let v_area = self.v_bar_area.clone();
             let h_bar = self.progress.clone();
-            self.window.add_tick_callback(move |_, _| {
+            self.window.add_tick_callback(move |_, frame_clock| {
                 let (frac, is_vert, keep) = {
-                    let mut tw = tw_ref.borrow_mut();
-                    if !tw.running {
+                    let mut sp = sp_ref.borrow_mut();
+                    if !sp.running {
                         return glib::ControlFlow::Break;
                     }
-                    let d = motion::dur(LEVEL_TWEEN_MS).max(1) as f64;
-                    let t = (tw.started.elapsed().as_secs_f64() * 1000.0 / d).clamp(0.0, 1.0) as f32;
-                    let p = motion::cubic_bezier(motion::CURVE_M3_FAST_SPATIAL, t) as f64;
-                    let v = (tw.from + (tw.to - tw.from) * p).clamp(0.0, 1.0);
-                    tw.cur = v;
-                    if t >= 1.0 {
-                        tw.cur = tw.to;
-                        tw.running = false;
-                        (tw.to, tw.vertical, false)
+                    let dt = sp.frame_delta.step(frame_clock);
+                    let moving = sp.spring.step(dt);
+                    let v = sp.spring.value().clamp(0.0, 1.0);
+                    if !moving {
+                        sp.running = false;
+                        (sp.spring.target().clamp(0.0, 1.0), sp.vertical, false)
                     } else {
-                        (v, tw.vertical, true)
+                        (v, sp.vertical, true)
                     }
                 };
                 if is_vert {
@@ -711,6 +777,27 @@ impl OsdHandle {
         if let Some(texture) = render_svg_texture(svg, ICON_PX * 2) {
             self.v_icon.set_paintable(Some(&texture));
         }
+    }
+}
+
+fn apply_osd_vis_frame(
+    h_bin: &motion::SpringTransformBin,
+    v_bin: &motion::SpringTransformBin,
+    vertical: bool,
+    from_top: bool,
+    p: f64,
+) {
+    let alpha = p.clamp(0.0, 1.0) as f32;
+    if vertical {
+        // Slide dari tepi kiri; klem <= 0 agar sisi kiri tidak pernah lepas dari tepi layar x=0 saat overshoot
+        let tx = ((p - 1.0) * 20.0).min(0.0) as f32;
+        v_bin.set_transform(tx, 0.0, 1.0, alpha);
+        h_bin.reset_transform();
+    } else {
+        let sign = if from_top { -1.0 } else { 1.0 };
+        let ty = ((1.0 - p) * sign * 12.0) as f32;
+        h_bin.set_transform(0.0, ty, 1.0, alpha);
+        v_bin.reset_transform();
     }
 }
 

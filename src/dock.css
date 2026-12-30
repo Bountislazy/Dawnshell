@@ -188,3 +188,6 @@
 .dock-container.dock-hidden.dock-scale-80 { transform: translateY(84px) scale(0.8); }
 .dock-container.dock-hidden.dock-scale-70 { transform: translateY(84px) scale(0.7); }
 .dock-container.dock-hidden.dock-scale-60 { transform: translateY(84px) scale(0.6); }
+
+/* Dock Glossy tanpa bayangan luar */
+.dock-container.dock-style-glossy { box-shadow: inset 0 1px 0 rgba(255,255,255,0.55); }
