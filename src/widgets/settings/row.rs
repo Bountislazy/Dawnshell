@@ -1,6 +1,6 @@
-use crate::dock::DockHandle;
+use crate::dock::detect_default_pinned;
 use crate::motion;
-use crate::settings::Settings;
+use crate::settings::{PinnedApp, Settings};
 use gtk::prelude::*;
 use gtk::{
     gio, glib, Align, ApplicationWindow, Box, Button, Image, Label, Orientation, ScrolledWindow,
@@ -52,7 +52,6 @@ impl SearchEntry {
 pub struct SettingsCtx {
     pub state: Rc<RefCell<Settings>>,
     pub on_change: ChangeCallback,
-    pub dock: DockHandle,
     pub window: ApplicationWindow,
     pub open_wallpaper: ActionCallback,
     pub clear_wallpaper: ActionCallback,
@@ -68,7 +67,6 @@ impl SettingsCtx {
     pub fn new(
         state: Rc<RefCell<Settings>>,
         on_change: ChangeCallback,
-        dock: DockHandle,
         window: ApplicationWindow,
         open_wallpaper: ActionCallback,
         clear_wallpaper: ActionCallback,
@@ -79,7 +77,6 @@ impl SettingsCtx {
         Self {
             state,
             on_change,
-            dock,
             window,
             open_wallpaper,
             clear_wallpaper,
@@ -89,6 +86,31 @@ impl SettingsCtx {
             search_index: Rc::new(RefCell::new(Vec::new())),
             sync_hooks: Rc::new(RefCell::new(Vec::new())),
         }
+    }
+
+    pub fn pinned_apps_snapshot(&self) -> Vec<PinnedApp> {
+        self.state
+            .borrow()
+            .pinned_apps
+            .clone()
+            .unwrap_or_else(detect_default_pinned)
+    }
+
+    pub fn unpin_app(&self, app_id: &str) {
+        self.update(|s| {
+            let mut list = s
+                .pinned_apps
+                .clone()
+                .unwrap_or_else(detect_default_pinned);
+            list.retain(|p| !p.app_id.eq_ignore_ascii_case(app_id));
+            s.pinned_apps = Some(list);
+        });
+    }
+
+    pub fn reset_default_pins(&self) {
+        self.update(|s| {
+            s.pinned_apps = None;
+        });
     }
 
     /// Mutasi pengaturan, simpan ke disk, dan beritahu shell tanpa memicu loop.
@@ -121,7 +143,6 @@ impl SettingsCtx {
             s.save();
             s.clone()
         };
-        self.dock.reset_default_pins();
         (self.on_change)(&snap);
         self.sync_all();
     }

@@ -14,7 +14,6 @@ mod tab_profile;
 mod tab_wallpaper;
 mod tab_widgets;
 
-use crate::dock::DockHandle;
 use crate::motion;
 use crate::motion::attached_shape::{AttachEdge, AttachedShape, DockSide};
 use crate::settings::Settings;
@@ -62,26 +61,28 @@ struct BuiltUi {
 pub struct SettingsWindow {
     app: Application,
     state: Rc<RefCell<Settings>>,
-    dock: DockHandle,
     on_change: ChangeCallback,
     on_open_wallpaper: Callback,
     on_clear_wallpaper: Callback,
     on_open_launcher: Callback,
     on_open_capture: Callback,
+    on_dock_suppress: Rc<dyn Fn(bool)>,
+    on_closed: Callback,
     ui: Rc<RefCell<Option<BuiltUi>>>,
 }
 
 impl SettingsWindow {
     #[allow(clippy::too_many_arguments)]
-    pub fn new<C, W, CW, L, K>(
+    pub fn new<C, W, CW, L, K, DS, CL>(
         app: &Application,
         state: Rc<RefCell<Settings>>,
-        dock: DockHandle,
         on_change: C,
         on_open_wallpaper: W,
         on_clear_wallpaper: CW,
         on_open_launcher: L,
         on_open_capture: K,
+        on_dock_suppress: DS,
+        on_closed: CL,
     ) -> Self
     where
         C: Fn(&Settings) + 'static,
@@ -89,16 +90,19 @@ impl SettingsWindow {
         CW: Fn() + 'static,
         L: Fn() + 'static,
         K: Fn() + 'static,
+        DS: Fn(bool) + 'static,
+        CL: Fn() + 'static,
     {
         Self {
             app: app.clone(),
             state,
-            dock,
             on_change: Rc::new(on_change),
             on_open_wallpaper: Rc::new(on_open_wallpaper),
             on_clear_wallpaper: Rc::new(on_clear_wallpaper),
             on_open_launcher: Rc::new(on_open_launcher),
             on_open_capture: Rc::new(on_open_capture),
+            on_dock_suppress: Rc::new(on_dock_suppress),
+            on_closed: Rc::new(on_closed),
             ui: Rc::new(RefCell::new(None)),
         }
     }
@@ -135,7 +139,7 @@ impl SettingsWindow {
             // jam dan menggantikan dock selama Settings terbuka.
             let attach = self.state.borrow().settings_attach_bottom;
             ui.apply_attach_mode(attach);
-            self.dock.set_suppressed(attach);
+            (self.on_dock_suppress)(attach);
 
             ui.scrim.remove_css_class("open");
             ui.revealer.remove_css_class("sp-slide-out");
@@ -199,14 +203,14 @@ impl SettingsWindow {
         };
 
         let ui_slot = self.ui.clone();
-        let dock = self.dock.clone();
+        let dock_sup = self.on_dock_suppress.clone();
+        let on_closed = self.on_closed.clone();
         let teardown = move || {
             win.set_visible(false);
-            dock.set_suppressed(false);
-            // Bongkar penuh seluruh 14 tab & surface fullscreen agar ~70-100 MB RAM langsung kembali ke OS.
+            (dock_sup)(false);
             *ui_slot.borrow_mut() = None;
             win.destroy();
-            glib::idle_add_local_once(crate::trim_heap);
+            (on_closed)();
         };
 
         if dur == 0 || !visible {
@@ -283,7 +287,6 @@ impl SettingsWindow {
         let ctx = SettingsCtx::new(
             self.state.clone(),
             self.on_change.clone(),
-            self.dock.clone(),
             window.clone(),
             self.on_open_wallpaper.clone(),
             self.on_clear_wallpaper.clone(),

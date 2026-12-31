@@ -800,12 +800,13 @@ fi
 step "6/9 Build DawnShell (Release) & Pemasangan Binary"
 
 cd "$REPO_DIR"
-info "Menjalankan cargo build --release (CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2})..."
-CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}" cargo build --release
+info "Menjalankan cargo build --release --bins (CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2})..."
+CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}" cargo build --release --bins
 ok "Build release selesai."
 
-mkdir -p "$BIN_DIR"
+mkdir -p "$BIN_DIR" "$HOME/.local/share/applications"
 install -m 755 "$REPO_DIR/target/release/dawnshell" "$BIN_DIR/dawnshell"
+install -m 755 "$REPO_DIR/target/release/dawnshell-settings" "$BIN_DIR/dawnshell-settings"
 cat > "$BIN_DIR/dawnshell-ctl" <<'EOF'
 #!/bin/sh
 if [ -x "$HOME/.local/bin/dawnshell" ]; then
@@ -815,14 +816,30 @@ exec /usr/local/bin/dawnshell "$@"
 EOF
 chmod 755 "$BIN_DIR/dawnshell-ctl"
 
+cat > "$HOME/.local/share/applications/dawnshell-settings.desktop" <<EOF
+[Desktop Entry]
+Name=DawnShell Settings
+GenericName=Pengaturan Shell
+Comment=Pengaturan tampilan, bar, dock, widget, animasi, dan daya DawnShell
+Exec=$BIN_DIR/dawnshell-settings
+Icon=dawnshell
+Terminal=false
+Type=Application
+Categories=Settings;DesktopSettings;GTK;
+Keywords=dawnshell;settings;theme;wallpaper;bar;dock;night light;
+StartupNotify=false
+EOF
+
 # Pasang juga ke /usr/local/bin agar sesi Wayland dari ReGreet/tuigreet selalu menemukan binary tanpa masalah $PATH
 sudo mkdir -p "$SYS_BIN_DIR"
 sudo install -m 755 "$REPO_DIR/target/release/dawnshell" "$SYS_BIN_DIR/dawnshell"
+sudo install -m 755 "$REPO_DIR/target/release/dawnshell-settings" "$SYS_BIN_DIR/dawnshell-settings"
 sudo install -m 755 "$BIN_DIR/dawnshell-ctl" "$SYS_BIN_DIR/dawnshell-ctl"
-ok "Terpasang: $BIN_DIR/dawnshell & $SYS_BIN_DIR/dawnshell (+ dawnshell-ctl)"
+ok "Terpasang: $BIN_DIR/dawnshell, dawnshell-settings & $SYS_BIN_DIR/* (+ dawnshell-ctl)"
 
 # Hentikan instance lama agar binary baru aktif saat reload
 pkill -x dawnshell 2>/dev/null || true
+pkill -f 'dawnshell-settings' 2>/dev/null || true
 
 # ------------------------------------------------------------------------------
 # 12. Konfigurasi Umbriel, Settings DawnShell, Wallpaper Default & Preset Widget

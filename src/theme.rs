@@ -1105,12 +1105,27 @@ const MODULAR_CSS: &str = concat!(
     "\n",
     include_str!("widgets/recording_osd.css"),
     "\n",
+    include_str!("motion/motion.css"),
+);
+
+const SETTINGS_APP_CSS: &str = concat!(
+    ".cc-scrim { background-color: rgba(10, 12, 18, 0.56); opacity: 0.0; transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1); }\n",
+    ".cc-scrim.open { opacity: 1.0; }\n",
     include_str!("widgets/settings/settings.css"),
     "\n",
     include_str!("motion/motion.css"),
 );
 
+static SETTINGS_APP_MODE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 static FONT_SCALE_X100: AtomicU16 = AtomicU16::new(100);
+
+/// Inisialisasi CSS khusus untuk aplikasi mandiri `dawnshell-settings` (hanya memuat
+/// `settings.css` + `motion.css` + palet aktif, tanpa 20+ stylesheet widget bar/desktop).
+pub fn init_settings_app(id: ThemeId, icon_mode: IconMode) {
+    SETTINGS_APP_MODE.store(true, Ordering::Relaxed);
+    init(id, icon_mode);
+}
 
 /// Skala font global shell (90-140%): semua `font-size: Xpx` di CSS modular
 /// diskalakan saat stylesheet dimuat, jadi bar/popup/Control Center/Settings
@@ -1159,7 +1174,18 @@ fn scale_font_sizes(css: &str, factor: f64) -> String {
 
 pub fn full_css(id: ThemeId) -> String {
     let factor = FONT_SCALE_X100.load(Ordering::Relaxed) as f64 / 100.0;
-    let css = format!("{}\n{}", MODULAR_CSS, Palette::of(id).css_vars());
+    let base = if SETTINGS_APP_MODE.load(Ordering::Relaxed) {
+        SETTINGS_APP_CSS
+    } else {
+        MODULAR_CSS
+    };
+    let css = format!("{}\n{}", base, Palette::of(id).css_vars());
+    scale_font_sizes(&css, factor)
+}
+
+pub fn settings_app_css(id: ThemeId) -> String {
+    let factor = FONT_SCALE_X100.load(Ordering::Relaxed) as f64 / 100.0;
+    let css = format!("{}\n{}", SETTINGS_APP_CSS, Palette::of(id).css_vars());
     scale_font_sizes(&css, factor)
 }
 
@@ -1265,7 +1291,6 @@ mod tests {
             ".cc-card",
             ".capture-window",
             ".osd-card",
-            ".sp-settings-card",
             ".reduced-motion",
         ] {
             assert!(
@@ -1273,5 +1298,9 @@ mod tests {
                 "CSS modular kehilangan selector {selector}"
             );
         }
+        let sc = settings_app_css(ThemeId::Nord);
+        assert_eq!(sc.matches('{').count(), sc.matches('}').count());
+        assert!(sc.contains(".sp-settings-card"));
+        assert!(sc.contains(".cc-scrim"));
     }
 }

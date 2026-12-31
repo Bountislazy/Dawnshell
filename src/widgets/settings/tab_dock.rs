@@ -178,7 +178,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         let ctx_r = ctx.clone();
         let list_r = pins_list.clone();
         reset_pins_btn.connect_clicked(move |_| {
-            ctx_r.dock.reset_default_pins();
+            ctx_r.reset_default_pins();
             rebuild_pins_list(&list_r, &ctx_r);
         });
     }
@@ -199,7 +199,7 @@ fn rebuild_pins_list(list_box: &Box, ctx: &SettingsCtx) {
         list_box.remove(&child);
     }
 
-    let pinned = ctx.dock.pinned_apps_snapshot();
+    let pinned = ctx.pinned_apps_snapshot();
     if pinned.is_empty() {
         let empty = Label::builder()
             .label("Belum ada aplikasi yang di-pin. Klik kanan aplikasi di App Launcher atau Dock lalu pilih 'Pin ke Dock'.")
@@ -277,7 +277,7 @@ fn rebuild_pins_list(list_box: &Box, ctx: &SettingsCtx) {
         let app_id = app.app_id.clone();
         let list_u = list_box.clone();
         unpin_btn.connect_clicked(move |_| {
-            ctx_u.dock.unpin_app(&app_id);
+            ctx_u.unpin_app(&app_id);
             rebuild_pins_list(&list_u, &ctx_u);
         });
 

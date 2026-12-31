@@ -1339,7 +1339,7 @@ fn resolve_app_icon(theme: &IconTheme, app_id: &str) -> Option<String> {
     None
 }
 
-fn detect_default_pinned() -> Vec<PinnedApp> {
+pub fn detect_default_pinned() -> Vec<PinnedApp> {
     let mut found = Vec::new();
     for group in DEFAULT_GROUPS {
         if let Some(app) = group.iter().find(|c| bin_exists(c.bin)) {
