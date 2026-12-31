@@ -180,7 +180,7 @@ pub fn apply_app_icon_name(image: &Image, icon_name: &str, pixel_size: i32) {
         // tanpa trim tampil kecil di dock.
         if let Some(path) = find_icon_file(icon_name) {
             if let Ok(pixbuf) =
-                gtk::gdk_pixbuf::Pixbuf::from_file_at_size(&path, 256, 256)
+                gtk::gdk_pixbuf::Pixbuf::from_file_at_size(&path, 64, 64)
             {
                 if let Some(trimmed) = trim_transparent(&pixbuf) {
                     let texture = gtk::gdk::Texture::for_pixbuf(&trimmed);

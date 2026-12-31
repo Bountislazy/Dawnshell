@@ -1,4 +1,3 @@
-pub mod ai_agent;
 pub mod audio;
 pub mod audio_popup;
 pub mod avatar;
@@ -32,9 +31,6 @@ pub mod settings;
 pub mod sidebar_overview;
 pub mod state_layer;
 pub mod visualizer;
-pub mod vpn;
-pub mod vpn_popup;
 pub mod wallpaper_picker;
 pub mod workspace_strip;
 pub mod workspaces;
-pub mod zotero;

@@ -1073,10 +1073,8 @@ const MODULAR_CSS: &str = concat!(
     "\n",
     include_str!("widgets/network.css"),
     "\n",
-    include_str!("widgets/vpn.css"),
     "
 ",
-    include_str!("widgets/zotero.css"),
     "\n",
     include_str!("widgets/calendar.css"),
     "\n",

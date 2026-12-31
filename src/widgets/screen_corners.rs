@@ -9,11 +9,13 @@ const CORNER_R: i32 = 16;
 
 /// 4 sudut membulat (concave cutout) tipis di pojok layar agar frame desktop menyatu penuh
 /// seperti `screenCorners/` di iNiR. 100% click-through & 0% CPU idle.
+#[allow(dead_code)]
 #[derive(Clone)]
 pub struct ScreenCorners {
     _windows: [ApplicationWindow; 4],
 }
 
+#[allow(dead_code)]
 impl ScreenCorners {
     pub fn new(app: &Application) -> Self {
         let specs = [

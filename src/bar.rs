@@ -4,7 +4,6 @@ use crate::motion;
 use crate::popup::{BarPosition, PopupCard, PopupManager};
 use crate::settings::{BarEdge, BarStyle, Settings};
 use crate::theme;
-use crate::widgets::ai_agent::{AiPopup, AiWidget};
 use crate::widgets::audio::AudioWidget;
 use crate::widgets::cloud_popup::CloudPopup;
 use crate::widgets::audio_popup::AudioPopup;
@@ -20,9 +19,6 @@ use crate::widgets::network::NetworkWidget;
 use crate::widgets::network_popup::NetworkPopup;
 use crate::widgets::profile_popup::ProfilePopup;
 use crate::widgets::radial_menu::{RadialAction, RadialMenu};
-use crate::widgets::vpn::VpnWidget;
-use crate::widgets::vpn_popup::VpnPopup;
-use crate::widgets::zotero::{ZoteroPopup, ZoteroWidget};
 use crate::widgets::workspaces::WorkspacesWidget;
 use gtk::cairo;
 use gtk::prelude::*;
@@ -58,10 +54,7 @@ pub struct BarHandle {
     capture_btn: Button,
     music_btn: Button,
     music_popup: Rc<MusicPopup>,
-    zotero_btn: Button,
-    warp_btn: Button,
     cloud_btn: Button,
-    zotero_popup: Rc<ZoteroPopup>,
     audio_btn: Button,
     audio_popup: Rc<AudioPopup>,
     battery_btn: Button,
@@ -189,13 +182,6 @@ impl BarHandle {
         self.popups.connect_state_changed(cb);
     }
 
-    pub fn toggle_zotero(&self) {
-        let z = self.zotero_popup.clone();
-        self.popups
-            .toggle_for("zotero", &self.zotero_btn, &self.bar_root, move || {
-                z.refresh();
-            });
-    }
 
     pub fn toggle_music(&self) {
         self.radial_menu.close();
@@ -262,8 +248,6 @@ impl BarHandle {
 
     /// Terapkan seluruh kustomisasi Bar & Jam secara real-time tanpa restart.
     pub fn apply_settings(&self, s: &Settings) {
-        self.zotero_btn.set_visible(s.zotero_show_in_bar);
-        self.warp_btn.set_visible(s.warp_enabled);
         self.cloud_btn.set_visible(s.cloud_enabled);
         self.style.set(s.bar_style);
         self.set_position(s.bar_position);
@@ -587,9 +571,6 @@ where
     let battery_popup = Rc::new(BatteryPopup::new());
     let calendar_popup = Rc::new(CalendarPopup::new());
     let music_popup = Rc::new(MusicPopup::new());
-    let vpn_popup = Rc::new(VpnPopup::new());
-    let ai_popup = Rc::new(AiPopup::new());
-    let zotero_popup = Rc::new(ZoteroPopup::new());
     let profile_settings = Rc::new(std::cell::RefCell::new(initial.clone()));
     let profile_popup = Rc::new(ProfilePopup::new(profile_settings.clone()));
     let cloud_popup = Rc::new(CloudPopup::new());
@@ -643,18 +624,6 @@ where
     popups.register(
         "battery",
         PopupCard::new(app, popup_pos, 286, "popup-battery", &battery_stack),
-    );
-    popups.register(
-        "ai",
-        PopupCard::new(app, popup_pos, 310, "popup-ai", &ai_popup.content),
-    );
-    popups.register(
-        "vpn",
-        PopupCard::new(app, popup_pos, 290, "popup-vpn", &vpn_popup.content),
-    );
-    popups.register(
-        "zotero",
-        PopupCard::new(app, popup_pos, 330, "popup-zotero", &zotero_popup.content),
     );
     popups.register(
         "profile",
@@ -765,19 +734,6 @@ where
             cal_refresh.refresh();
         });
     });
-    let island_lbl = Label::builder()
-        .label("●")
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .max_width_chars(28)
-        .css_classes(["dynamic-island-label"])
-        .build();
-    let island = Box::builder()
-        .orientation(Orientation::Horizontal)
-        .halign(Align::Center)
-        .valign(Align::Center)
-        .css_classes(["dynamic-island"])
-        .build();
-    island.append(&island_lbl);
     center_section.append(&clock_widget.button);
 
     // Section Kanan: Telemetry (Audio, Baterai, Wi-Fi) | Aksi (Capture, Control Center)
@@ -832,8 +788,6 @@ where
         });
         let lbl = music_lbl.clone();
         let btn = music_btn.clone();
-        let island_lbl2 = island_lbl.clone();
-        let island2 = island.clone();
         glib::timeout_add_local(Duration::from_secs(1), move || {
             let mut latest = None;
             while let Ok(info) = rx.try_recv() { latest = Some(info); }
@@ -849,18 +803,6 @@ where
                     if lbl.text().as_str() != text { lbl.set_label(&text); }
                 }
                 crate::motion::set_class(&btn, "now-playing-pill", playing);
-                if playing {
-                    let text = if info.artist.is_empty() {
-                        info.title.clone()
-                    } else {
-                        format!("{} · {}", info.title, info.artist)
-                    };
-                    island_lbl2.set_label(&text);
-                    island2.add_css_class("expanded");
-                } else {
-                    island_lbl2.set_label("●");
-                    island2.remove_css_class("expanded");
-                }
             }
             glib::ControlFlow::Continue
         });
@@ -901,36 +843,6 @@ where
         let net_refresh = net_popup_click.clone();
         popups_wifi.toggle_for("wifi", btn, &root_wifi, move || {
             net_refresh.refresh();
-        });
-    });
-
-    let popups_ai = popups.clone();
-    let ai_click = ai_popup.clone();
-    let root_ai = root.clone();
-    let ai_widget = AiWidget::new(move |btn| {
-        let ai_refresh = ai_click.clone();
-        popups_ai.toggle_for("ai", btn, &root_ai, move || {
-            ai_refresh.refresh();
-        });
-    });
-
-    let popups_vpn = popups.clone();
-    let vpn_click = vpn_popup.clone();
-    let root_vpn = root.clone();
-    let vpn_widget = VpnWidget::new(move |btn| {
-        let vpn_refresh = vpn_click.clone();
-        popups_vpn.toggle_for("vpn", btn, &root_vpn, move || {
-            vpn_refresh.refresh();
-        });
-    });
-
-    let popups_zot = popups.clone();
-    let zot_click = zotero_popup.clone();
-    let root_zot = root.clone();
-    let zotero_widget = ZoteroWidget::new(move |btn| {
-        let zot_refresh = zot_click.clone();
-        popups_zot.toggle_for("zotero", btn, &root_zot, move || {
-            zot_refresh.refresh();
         });
     });
 
@@ -1035,8 +947,6 @@ where
     let music_state_ref = music_popup.clone();
     let bat_btn_state = battery_widget.button.clone();
     let net_btn_state = net_widget.button.clone();
-    let vpn_btn_state = vpn_widget.button.clone();
-    let zot_btn_state = zotero_widget.button.clone();
     let popup_open_flag = popup_open.clone();
     let auto_hide_popup = auto_hide.clone();
     let hidden_popup = hidden.clone();
@@ -1117,10 +1027,6 @@ where
         motion::set_class(&bat_btn_state, "popup-open", bat_open);
         let wifi_open = active_page == Some("wifi");
         motion::set_class(&net_btn_state, "popup-open", wifi_open);
-        let vpn_open = active_page == Some("vpn");
-        motion::set_class(&vpn_btn_state, "popup-open", vpn_open);
-        let zot_open = active_page == Some("zotero");
-        motion::set_class(&zot_btn_state, "popup-open", zot_open);
         let ctrl_open = active_page == Some("control");
         motion::set_class(&ctrl_btn_state, "popup-open", ctrl_open);
         if !ctrl_open {
@@ -1180,10 +1086,7 @@ where
     right_section.append(&audio_widget.button);
     right_section.append(&battery_widget.button);
     right_section.append(&net_widget.button);
-    ai_widget.button.set_visible(false); // AI dinonaktifkan (laptop panas)
     right_section.append(&cloud_btn);
-    right_section.append(&vpn_widget.button);
-    right_section.append(&zotero_widget.button);
     right_section.append(&right_sep);
     right_section.append(&capture_btn);
     let gear_btn = Button::builder()
@@ -1200,48 +1103,6 @@ where
     control_btn.set_visible(false);
     right_section.append(&control_btn);
     right_section.append(&avatar.area);
-
-    // Menu Dynamic Island di dalam island sendiri: hover membesar,
-    // klik menu menampilkan info di label island (bukan popup lain)
-    {
-        let island_h = island.clone();
-        let hover = EventControllerMotion::new();
-        hover.connect_enter(move |_, _, _| {
-            island_h.add_css_class("expanded");
-        });
-        let island_h2 = island.clone();
-        hover.connect_leave(move |_| {
-            island_h2.remove_css_class("expanded");
-        });
-        island.add_controller(hover);
-    }
-    for (icon, text) in [
-        ("x-office-calendar-symbolic", "Calendar"),
-        ("utilities-system-monitor-symbolic", "Monitor"),
-        ("audio-x-generic-symbolic", "Music"),
-        ("avatar-default-symbolic", "Profile"),
-    ] {
-        let b = Button::builder()
-            .child(&Image::builder().icon_name(icon).pixel_size(13).build())
-            .can_focus(false)
-            .css_classes(["dynamic-island-btn"])
-            .build();
-        let lbl = island_lbl.clone();
-        b.connect_clicked(move |_| {
-            if text == "Calendar" {
-                let now = glib::DateTime::now_local().unwrap();
-                lbl.set_label(&now.format("%A, %d %B %Y").unwrap());
-            } else {
-                lbl.set_label(text);
-            }
-        });
-        island.append(&b);
-    }
-
-    // Dynamic Island modular (src/island): layer Overlay terpisah
-    let island_window = crate::island::window::build(app);
-    let _ = &island_window;
-    let _ = &island;
 
     root.set_start_widget(Some(&left_section));
     root.set_center_widget(Some(&center_section));
@@ -1265,10 +1126,7 @@ where
         capture_btn,
         music_btn,
         music_popup,
-        zotero_btn: zotero_widget.button.clone(),
-        warp_btn: vpn_widget.button.clone(),
         cloud_btn: cloud_btn.clone(),
-        zotero_popup,
         audio_btn: audio_widget.button.clone(),
         audio_popup,
         battery_btn: battery_widget.button.clone(),

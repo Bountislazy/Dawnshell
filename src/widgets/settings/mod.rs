@@ -12,7 +12,6 @@ mod tab_lockscreen;
 mod tab_motion;
 mod tab_profile;
 mod tab_wallpaper;
-mod tab_zotero;
 mod tab_widgets;
 
 use crate::dock::DockHandle;
@@ -177,7 +176,7 @@ impl SettingsWindow {
     }
 
     pub fn close(&self) {
-        if let Some(ui) = self.ui.borrow().as_ref() {
+        let close_info = if let Some(ui) = self.ui.borrow().as_ref() {
             let gen = ui.anim_gen.get().wrapping_add(1);
             ui.anim_gen.set(gen);
 
@@ -188,23 +187,37 @@ impl SettingsWindow {
                 ui.revealer.remove_css_class("sp-slide-in");
                 ui.revealer.add_css_class("sp-slide-out");
             }
-
             let dur = motion::dur(if attach { 250 } else { 220 });
-            if dur == 0 || !ui.window.is_visible() {
-                ui.window.set_visible(false);
-                self.dock.set_suppressed(false);
-                return;
-            }
-            let win = ui.window.clone();
-            let dock = self.dock.clone();
-            let gen_ref = ui.anim_gen.clone();
-            glib::timeout_add_local_once(Duration::from_millis(dur as u64), move || {
-                if gen_ref.get() == gen {
-                    win.set_visible(false);
-                    dock.set_suppressed(false);
-                }
-            });
+            let visible = ui.window.is_visible();
+            Some((ui.window.clone(), ui.anim_gen.clone(), gen, dur, visible))
+        } else {
+            None
+        };
+
+        let Some((win, gen_ref, gen, dur, visible)) = close_info else {
+            return;
+        };
+
+        let ui_slot = self.ui.clone();
+        let dock = self.dock.clone();
+        let teardown = move || {
+            win.set_visible(false);
+            dock.set_suppressed(false);
+            // Bongkar penuh seluruh 14 tab & surface fullscreen agar ~70-100 MB RAM langsung kembali ke OS.
+            *ui_slot.borrow_mut() = None;
+            win.destroy();
+            glib::idle_add_local_once(crate::trim_heap);
+        };
+
+        if dur == 0 || !visible {
+            teardown();
+            return;
         }
+        glib::timeout_add_local_once(Duration::from_millis(dur as u64), move || {
+            if gen_ref.get() == gen {
+                teardown();
+            }
+        });
     }
 
     pub fn set_reduced_motion(&self, reduced: bool) {
@@ -472,12 +485,6 @@ impl SettingsWindow {
                         title: tab_cloud::TITLE,
                         icon: tab_cloud::ICON,
                         page: tab_cloud::build(&ctx),
-                    },
-                    TabDef {
-                        id: tab_zotero::ID,
-                        title: tab_zotero::TITLE,
-                        icon: tab_zotero::ICON,
-                        page: tab_zotero::build(&ctx),
                     },
                     TabDef {
                         id: tab_launcher::ID,

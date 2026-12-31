@@ -43,7 +43,6 @@ use widgets::lockscreen::Lockscreen;
 use widgets::osd::{self, OsdEvent, OsdHandle};
 use widgets::radial_menu::RadialAction;
 use widgets::recording_osd::RecordingOsd;
-use widgets::screen_corners::ScreenCorners;
 use widgets::screen_draw::ScreenDrawOverlay;
 use widgets::settings::SettingsWindow;
 use widgets::sidebar_overview::SidebarOverview;
@@ -52,11 +51,45 @@ use widgets::workspace_strip::WorkspaceStrip;
 
 const APP_ID: &str = "id.dawnshell.Bar";
 
+#[cfg(target_os = "linux")]
+fn configure_allocator() {
+    extern "C" {
+        fn mallopt(param: std::os::raw::c_int, value: std::os::raw::c_int) -> std::os::raw::c_int;
+    }
+    // `M_ARENA_MAX = -8` di glibc: batasi arena per-thread (default 8x core) agar heap tidak membesar.
+    const M_ARENA_MAX: std::os::raw::c_int = -8;
+    unsafe {
+        let _ = mallopt(M_ARENA_MAX, 2);
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn configure_allocator() {}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn trim_heap() {
+    extern "C" {
+        fn malloc_trim(pad: usize) -> std::os::raw::c_int;
+    }
+    // Kembalikan halaman heap kosong ke kernel (aman bila memakai glibc; no-op aman di jemalloc).
+    unsafe {
+        let _ = malloc_trim(0);
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn trim_heap() {}
+
+type LazyInitSlot = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
+
 fn main() {
-    // Default ke renderer OpenGL (`gl`) yang jauh lebih hemat RAM daripada Vulkan swapchain di iGPU AMD,
-    // tetap 100% GPU-accelerated dan dapat di-override lewat `GSK_RENDERER=vulkan`.
+    configure_allocator();
+
+    // Default ke renderer Vulkan (`vulkan`): di AMD RADV (ACO) tidak memuat `libLLVM.so` (36 MB)
+    // dan berbagi satu `VkDevice` untuk semua window GTK4 (hemat ~50 MB vs `gl`/`ngl`),
+    // tetap 100% GPU-accelerated dan dapat di-override lewat `GSK_RENDERER=cairo|gl`.
     if std::env::var_os("GSK_RENDERER").is_none() {
-        std::env::set_var("GSK_RENDERER", "gl");
+        std::env::set_var("GSK_RENDERER", "vulkan");
     }
 
     let initial_settings = Settings::load();
@@ -71,7 +104,6 @@ fn main() {
         initial_settings.capture_recordings_dir.as_deref(),
     );
     kitty::apply(&initial_settings);
-    easyeffects::ensure_presets_installed();
     idle::init(&initial_settings);
     screen_filter::init(&initial_settings);
 
@@ -111,6 +143,20 @@ fn main() {
     let widgets_slot: Rc<RefCell<Option<DesktopWidgets>>> = Rc::new(RefCell::new(None));
     let osd_slot: Rc<RefCell<Option<OsdHandle>>> = Rc::new(RefCell::new(None));
     let bar_global: Rc<RefCell<Option<BarHandle>>> = Rc::new(RefCell::new(None));
+    let island_slot: Rc<RefCell<Option<gtk::ApplicationWindow>>> = Rc::new(RefCell::new(None));
+    let last_ws_global: Rc<RefCell<Vec<ipc::Workspace>>> = Rc::new(RefCell::new(Vec::new()));
+    let last_wins_global: Rc<RefCell<Vec<ipc::WindowInfo>>> = Rc::new(RefCell::new(Vec::new()));
+
+    // Pabrik lazy-loading struktural: overlay jarang-pakai baru dialokasikan saat pertama dipanggil
+    // sehingga menghemat puluhan MB RAM & konteks GL saat startup/idle.
+    let ensure_wall_slot: LazyInitSlot = Rc::new(RefCell::new(None));
+    let ensure_launcher_slot: LazyInitSlot = Rc::new(RefCell::new(None));
+    let ensure_capture_slot: LazyInitSlot = Rc::new(RefCell::new(None));
+    let ensure_settings_slot: LazyInitSlot = Rc::new(RefCell::new(None));
+    let ensure_draw_slot: LazyInitSlot = Rc::new(RefCell::new(None));
+    let ensure_cheatsheet_slot: LazyInitSlot = Rc::new(RefCell::new(None));
+    let ensure_overview_slot: LazyInitSlot = Rc::new(RefCell::new(None));
+    let ensure_ws_strip_slot: LazyInitSlot = Rc::new(RefCell::new(None));
 
     let started_cmd = started.clone();
     let wall_cmd = wall_slot.clone();
@@ -129,6 +175,17 @@ fn main() {
     let widgets_cmd = widgets_slot.clone();
     let osd_cmd = osd_slot.clone();
     let bar_cmd = bar_global.clone();
+    let island_cmd = island_slot.clone();
+    let last_ws_cmd = last_ws_global.clone();
+    let last_wins_cmd = last_wins_global.clone();
+    let ensure_wall_cmd = ensure_wall_slot.clone();
+    let ensure_launcher_cmd = ensure_launcher_slot.clone();
+    let ensure_capture_cmd = ensure_capture_slot.clone();
+    let ensure_settings_cmd = ensure_settings_slot.clone();
+    let ensure_draw_cmd = ensure_draw_slot.clone();
+    let ensure_cheatsheet_cmd = ensure_cheatsheet_slot.clone();
+    let ensure_overview_cmd = ensure_overview_slot.clone();
+    let ensure_ws_strip_cmd = ensure_ws_strip_slot.clone();
     app.connect_command_line(move |app, cmd| {
         let args: Vec<String> = cmd
             .arguments()
@@ -150,7 +207,6 @@ fn main() {
         let want_audio = args.iter().any(|s| s == "audio" || s == "--audio");
         let want_calendar = args.iter().any(|s| s == "calendar" || s == "--calendar");
         let want_island = args.iter().any(|s| s == "island" || s == "--island");
-        let want_zotero = args.iter().any(|s| s == "zotero" || s == "--zotero");
         let want_widgets = args.iter().any(|s| s == "widgets" || s == "--widgets");
         let want_cloud = args.iter().any(|s| s == "cloud" || s == "--cloud");
         let want_overview = args.iter().any(|s| s == "overview" || s == "--overview");
@@ -183,8 +239,16 @@ fn main() {
             *shared_settings_cmd.borrow_mut() = Some(shared_settings.clone());
             let bar_slot: Rc<RefCell<Option<BarHandle>>> = Rc::new(RefCell::new(None));
 
+            let run_lazy = |slot: &LazyInitSlot| {
+                let cb = slot.borrow().clone();
+                if let Some(f) = cb {
+                    f();
+                }
+            };
+
             let open_settings_any = {
                 let set = settings_cmd.clone();
+                let ens_set = ensure_settings_cmd.clone();
                 let wall = wall_cmd.clone();
                 let launch = launcher_cmd.clone();
                 let cc = control_cmd.clone();
@@ -202,6 +266,7 @@ fn main() {
                     if let Some(k) = cap.borrow().as_ref() {
                         k.close();
                     }
+                    run_lazy(&ens_set);
                     if let Some(sw) = set.borrow().as_ref() {
                         sw.open(None);
                     }
@@ -225,11 +290,13 @@ fn main() {
             };
             let open_wall_desktop = {
                 let slot = wall_cmd.clone();
+                let ens_w = ensure_wall_cmd.clone();
                 let set = settings_cmd.clone();
                 move || {
                     if let Some(sw) = set.borrow().as_ref() {
                         sw.close();
                     }
+                    run_lazy(&ens_w);
                     if let Some(picker) = slot.borrow().as_ref() {
                         picker.toggle();
                     }
@@ -237,11 +304,13 @@ fn main() {
             };
             let open_wall_cc = {
                 let slot = wall_cmd.clone();
+                let ens_w = ensure_wall_cmd.clone();
                 let set = settings_cmd.clone();
                 move || {
                     if let Some(sw) = set.borrow().as_ref() {
                         sw.close();
                     }
+                    run_lazy(&ens_w);
                     if let Some(picker) = slot.borrow().as_ref() {
                         picker.open();
                     }
@@ -249,11 +318,13 @@ fn main() {
             };
             let open_launcher_dock = {
                 let slot = launcher_cmd.clone();
+                let ens_l = ensure_launcher_cmd.clone();
                 let set = settings_cmd.clone();
                 move || {
                     if let Some(sw) = set.borrow().as_ref() {
                         sw.close();
                     }
+                    run_lazy(&ens_l);
                     if let Some(launcher) = slot.borrow().as_ref() {
                         launcher.toggle();
                     }
@@ -265,6 +336,7 @@ fn main() {
 
             let open_capture_any = {
                 let cap = capture_cmd.clone();
+                let ens_cap = ensure_capture_cmd.clone();
                 let wall = wall_cmd.clone();
                 let launch = launcher_cmd.clone();
                 let cc = control_cmd.clone();
@@ -282,6 +354,7 @@ fn main() {
                     if let Some(sw) = set.borrow().as_ref() {
                         sw.close();
                     }
+                    run_lazy(&ens_cap);
                     if let Some(k) = cap.borrow().as_ref() {
                         k.toggle();
                     }
@@ -333,8 +406,6 @@ fn main() {
             );
             let desktop_clear = desktop_handle.clone();
             let desktop_apply = desktop_handle.clone();
-            let picker = WallpaperPicker::new(app, desktop_handle.clone(), shared_settings.clone());
-            *wall_cmd.borrow_mut() = Some(picker.clone());
 
             let dock_handle = dock::build_dock(
                 app,
@@ -342,21 +413,58 @@ fn main() {
                 open_settings_dock,
                 open_launcher_dock,
             );
-            let launcher = AppLauncher::new(app, dock_handle.clone(), shared_settings.clone());
-            *launcher_cmd.borrow_mut() = Some(launcher.clone());
 
-            let bar_rec = bar_slot.clone();
-            let stop_recording_osd = stop_recording_bar.clone();
-            let rec_osd = RecordingOsd::new(app, stop_recording_osd);
-            let rec_osd_cb = rec_osd.clone();
-            let capture_overlay =
-                CaptureOverlay::new(app, shared_settings.clone(), move |recording| {
-                    if let Some(bar) = bar_rec.borrow().as_ref() {
-                        bar.set_recording(recording);
+            // Lazy factory: WallpaperPicker
+            {
+                let app_w = app.clone();
+                let desk_w = desktop_handle.clone();
+                let set_w = shared_settings.clone();
+                let slot_w = wall_cmd.clone();
+                *ensure_wall_cmd.borrow_mut() = Some(Rc::new(move || {
+                    if slot_w.borrow().is_none() {
+                        let p = WallpaperPicker::new(&app_w, desk_w.clone(), set_w.clone());
+                        p.set_reduced_motion(motion::reduced_motion());
+                        *slot_w.borrow_mut() = Some(p);
                     }
-                    rec_osd_cb.set_recording(recording);
-                });
-            *capture_cmd.borrow_mut() = Some(capture_overlay);
+                }));
+            }
+
+            // Lazy factory: AppLauncher
+            {
+                let app_l = app.clone();
+                let dock_l = dock_handle.clone();
+                let set_l = shared_settings.clone();
+                let slot_l = launcher_cmd.clone();
+                *ensure_launcher_cmd.borrow_mut() = Some(Rc::new(move || {
+                    if slot_l.borrow().is_none() {
+                        let l = AppLauncher::new(&app_l, dock_l.clone(), set_l.clone());
+                        l.set_reduced_motion(motion::reduced_motion());
+                        *slot_l.borrow_mut() = Some(l);
+                    }
+                }));
+            }
+
+            // Lazy factory: CaptureOverlay + RecordingOsd
+            {
+                let app_c = app.clone();
+                let set_c = shared_settings.clone();
+                let bar_rec = bar_slot.clone();
+                let stop_rec = stop_recording_bar.clone();
+                let slot_c = capture_cmd.clone();
+                *ensure_capture_cmd.borrow_mut() = Some(Rc::new(move || {
+                    if slot_c.borrow().is_none() {
+                        let rec_osd = RecordingOsd::new(&app_c, stop_rec.clone());
+                        let bar_r = bar_rec.clone();
+                        let ov = CaptureOverlay::new(&app_c, set_c.clone(), move |recording| {
+                            if let Some(bar) = bar_r.borrow().as_ref() {
+                                bar.set_recording(recording);
+                            }
+                            rec_osd.set_recording(recording);
+                        });
+                        *slot_c.borrow_mut() = Some(ov);
+                    }
+                }));
+            }
 
             let control_center = ControlCenter::new(
                 app,
@@ -367,120 +475,151 @@ fn main() {
             );
             *control_cmd.borrow_mut() = Some(control_center);
 
-            // `Lockscreen` dibuat lazy (hanya dialokasikan saat pertama kali dikunci)
-            // agar hemat RAM & GPU surface saat idle.
             let desktop_widgets = DesktopWidgets::new(app, shared_settings.clone());
             *widgets_cmd.borrow_mut() = Some(desktop_widgets);
 
-            let bar_apply = bar_slot.clone();
-            let dock_apply = dock_handle.clone();
-            let launcher_apply = launcher.clone();
-            let picker_apply = picker;
-            let cc_apply = control_cmd.clone();
-            let set_apply = settings_cmd.clone();
-            let lock_apply = lock_cmd.clone();
-            let widgets_apply = widgets_cmd.clone();
-            let gm_apply = gamemode_cmd.clone();
             let osd_handle = OsdHandle::new(app, &shared_settings.borrow());
             *osd_cmd.borrow_mut() = Some(osd_handle);
-            let osd_apply = osd_cmd.clone();
-            let last_settings = Rc::new(RefCell::new(shared_settings.borrow().clone()));
-            let kitty_debounce_gen = Rc::new(Cell::new(0u64));
 
-            let settings_window = SettingsWindow::new(
-                app,
-                shared_settings.clone(),
-                dock_handle.clone(),
-                move |next| {
-                    if theme::current_id() != next.theme {
-                        theme::apply(next.theme);
+            // Lazy factory: SettingsWindow (10+ tab & ratusan widget baru dibuat saat Settings dibuka)
+            {
+                let app_s = app.clone();
+                let shared_s = shared_settings.clone();
+                let dock_s = dock_handle.clone();
+                let bar_apply = bar_slot.clone();
+                let dock_apply = dock_handle.clone();
+                let launcher_apply = launcher_cmd.clone();
+                let picker_apply = wall_cmd.clone();
+                let cc_apply = control_cmd.clone();
+                let set_apply = settings_cmd.clone();
+                let lock_apply = lock_cmd.clone();
+                let widgets_apply = widgets_cmd.clone();
+                let gm_apply = gamemode_cmd.clone();
+                let osd_apply = osd_cmd.clone();
+                let last_settings = Rc::new(RefCell::new(shared_settings.borrow().clone()));
+                let kitty_debounce_gen = Rc::new(Cell::new(0u64));
+                let slot_s = settings_cmd.clone();
+                *ensure_settings_cmd.borrow_mut() = Some(Rc::new(move || {
+                    if slot_s.borrow().is_some() {
+                        return;
                     }
-                    if theme::current_icon_mode() != next.icon_mode {
-                        theme::apply_icon_mode(next.icon_mode);
-                    }
-                    theme::set_font_scale(next.font_scale);
-                    idle::apply_settings(next);
-                    screen_filter::apply_settings(next);
-                    motion::apply_settings(
-                        next.anim_preset,
-                        next.anim_slowdown,
-                        next.iris_origin,
-                        next.anim_speed,
-                    );
-                    if let Some(gm) = gm_apply.borrow().as_ref() {
-                        gm.set_user_animations(next.anim_preset != settings::AnimationPreset::Mati);
-                    }
-                    capture::set_custom_dirs(
-                        next.capture_screenshots_dir.as_deref(),
-                        next.capture_recordings_dir.as_deref(),
-                    );
-                    // Debounce 180ms agar geseran slider tidak menulis config & pkill Kitty berulang kali
-                    let k_gen = kitty_debounce_gen.get().wrapping_add(1);
-                    kitty_debounce_gen.set(k_gen);
-                    let k_ref = kitty_debounce_gen.clone();
-                    let k_snap = next.clone();
-                    glib::timeout_add_local_once(Duration::from_millis(180), move || {
-                        if k_ref.get() == k_gen {
-                            kitty::apply(&k_snap);
-                        }
-                    });
-
-                    let reduced = motion::reduced_motion();
-                    if let Some(bar) = bar_apply.borrow().as_ref() {
-                        bar.set_reduced_motion(reduced);
-                        bar.apply_settings(next);
-                    }
-                    dock_apply.set_reduced_motion(reduced);
-                    dock_apply.apply_settings(next);
-                    dock_apply.refresh_icons();
-                    launcher_apply.set_reduced_motion(reduced);
-                    picker_apply.set_reduced_motion(reduced);
-                    if let Some(cc) = cc_apply.borrow().as_ref() {
-                        cc.set_reduced_motion(reduced);
-                        cc.apply_settings(next);
-                    }
-                    if let Some(sw) = set_apply.borrow().as_ref() {
-                        sw.set_reduced_motion(reduced);
-                    }
-                    if let Some(lk) = lock_apply.borrow().as_ref() {
-                        lk.apply_settings();
-                    }
-                    if let Some(dw) = widgets_apply.borrow().as_ref() {
-                        dw.refresh_theme_and_avatar();
-                    }
-                    // Deteksi wallpaper dari nilai, bukan judul OSD.
-                    let (wall_changed, diff) = {
-                        let mut prev = last_settings.borrow_mut();
-                        let changed = prev.wallpaper != next.wallpaper;
-                        let msg = describe_settings_diff(&prev, next);
-                        *prev = next.clone();
-                        (changed, msg)
-                    };
-                    if wall_changed {
-                        // Settings sudah persist oleh caller; jangan save lagi.
-                        desktop_apply.apply_wallpaper(
-                            desktop::WallpaperSpec::from_path(
-                                next.wallpaper.as_deref().map(std::path::PathBuf::from),
-                            ),
-                            desktop::ApplyOptions { force: false, persist: false },
-                        );
-                    }
-                    if let Some(osd) = osd_apply.borrow().as_ref() {
-                        osd.apply_settings(next);
-                        if let Some((title, body)) = diff {
-                            osd.show(OsdEvent::Notification {
-                                title: title.to_string(),
-                                body,
+                    let bar_a = bar_apply.clone();
+                    let dock_a = dock_apply.clone();
+                    let launch_a = launcher_apply.clone();
+                    let pick_a = picker_apply.clone();
+                    let cc_a = cc_apply.clone();
+                    let set_a = set_apply.clone();
+                    let lock_a = lock_apply.clone();
+                    let wid_a = widgets_apply.clone();
+                    let gm_a = gm_apply.clone();
+                    let osd_a = osd_apply.clone();
+                    let desk_a = desktop_apply.clone();
+                    let desk_clr = desktop_clear.clone();
+                    let last_st = last_settings.clone();
+                    let k_gen_c = kitty_debounce_gen.clone();
+                    let sw = SettingsWindow::new(
+                        &app_s,
+                        shared_s.clone(),
+                        dock_s.clone(),
+                        move |next| {
+                            if theme::current_id() != next.theme {
+                                theme::apply(next.theme);
+                            }
+                            if theme::current_icon_mode() != next.icon_mode {
+                                theme::apply_icon_mode(next.icon_mode);
+                            }
+                            theme::set_font_scale(next.font_scale);
+                            idle::apply_settings(next);
+                            screen_filter::apply_settings(next);
+                            motion::apply_settings(
+                                next.anim_preset,
+                                next.anim_slowdown,
+                                next.iris_origin,
+                                next.anim_speed,
+                            );
+                            if let Some(gm) = gm_a.borrow().as_ref() {
+                                gm.set_user_animations(
+                                    next.anim_preset != settings::AnimationPreset::Mati,
+                                );
+                            }
+                            capture::set_custom_dirs(
+                                next.capture_screenshots_dir.as_deref(),
+                                next.capture_recordings_dir.as_deref(),
+                            );
+                            let k_gen = k_gen_c.get().wrapping_add(1);
+                            k_gen_c.set(k_gen);
+                            let k_ref = k_gen_c.clone();
+                            let k_snap = next.clone();
+                            glib::timeout_add_local_once(Duration::from_millis(180), move || {
+                                if k_ref.get() == k_gen {
+                                    kitty::apply(&k_snap);
+                                }
                             });
-                        }
-                    }
-                },
-                open_wall_settings,
-                move || desktop_clear.set_wallpaper(None),
-                open_launcher_settings,
-                open_capture_settings,
-            );
-            *settings_cmd.borrow_mut() = Some(settings_window);
+
+                            let reduced = motion::reduced_motion();
+                            if let Some(bar) = bar_a.borrow().as_ref() {
+                                bar.set_reduced_motion(reduced);
+                                bar.apply_settings(next);
+                            }
+                            dock_a.set_reduced_motion(reduced);
+                            dock_a.apply_settings(next);
+                            dock_a.refresh_icons();
+                            if let Some(l) = launch_a.borrow().as_ref() {
+                                l.set_reduced_motion(reduced);
+                            }
+                            if let Some(p) = pick_a.borrow().as_ref() {
+                                p.set_reduced_motion(reduced);
+                            }
+                            if let Some(cc) = cc_a.borrow().as_ref() {
+                                cc.set_reduced_motion(reduced);
+                                cc.apply_settings(next);
+                            }
+                            if let Some(sw) = set_a.borrow().as_ref() {
+                                sw.set_reduced_motion(reduced);
+                            }
+                            if let Some(lk) = lock_a.borrow().as_ref() {
+                                lk.apply_settings();
+                            }
+                            if let Some(dw) = wid_a.borrow().as_ref() {
+                                dw.refresh_theme_and_avatar();
+                            }
+                            let (wall_changed, diff) = {
+                                let mut prev = last_st.borrow_mut();
+                                let changed = prev.wallpaper != next.wallpaper;
+                                let msg = describe_settings_diff(&prev, next);
+                                *prev = next.clone();
+                                (changed, msg)
+                            };
+                            if wall_changed {
+                                desk_a.apply_wallpaper(
+                                    desktop::WallpaperSpec::from_path(
+                                        next.wallpaper.as_deref().map(std::path::PathBuf::from),
+                                    ),
+                                    desktop::ApplyOptions {
+                                        force: false,
+                                        persist: false,
+                                    },
+                                );
+                            }
+                            if let Some(osd) = osd_a.borrow().as_ref() {
+                                osd.apply_settings(next);
+                                if let Some((title, body)) = diff {
+                                    osd.show(OsdEvent::Notification {
+                                        title: title.to_string(),
+                                        body,
+                                    });
+                                }
+                            }
+                        },
+                        open_wall_settings.clone(),
+                        move || desk_clr.set_wallpaper(None),
+                        open_launcher_settings.clone(),
+                        open_capture_settings.clone(),
+                    );
+                    sw.set_reduced_motion(motion::reduced_motion());
+                    *slot_s.borrow_mut() = Some(sw);
+                }));
+            }
 
             let control_for_bar = control_cmd
                 .borrow()
@@ -490,7 +629,9 @@ fn main() {
             let on_radial_action = {
                 let clip = clipboard_cmd.clone();
                 let cap = capture_cmd.clone();
+                let ens_cap = ensure_capture_cmd.clone();
                 let draw = draw_cmd.clone();
+                let ens_draw = ensure_draw_cmd.clone();
                 let wall = wall_cmd.clone();
                 let launch = launcher_cmd.clone();
                 let cc = control_cmd.clone();
@@ -524,6 +665,7 @@ fn main() {
                             if let Some(d) = draw.borrow().as_ref() {
                                 d.close();
                             }
+                            run_lazy(&ens_cap);
                             if let Some(k) = cap.borrow().as_ref() {
                                 k.open_for_ocr();
                             }
@@ -532,6 +674,7 @@ fn main() {
                             if let Some(k) = cap.borrow().as_ref() {
                                 k.close();
                             }
+                            run_lazy(&ens_draw);
                             if let Some(d) = draw.borrow().as_ref() {
                                 d.toggle();
                             }
@@ -557,26 +700,75 @@ fn main() {
             *bar_slot.borrow_mut() = Some(bar_handle.clone());
             *bar_cmd.borrow_mut() = Some(bar_handle.clone());
 
-            let _screen_corners = ScreenCorners::new(app);
+            // 4 window `ScreenCorners` (4 konteks Mesa GL + 12 thread GPU ekstra) tidak lagi dibuat
+            // saat startup agar pemakaian RAM turun signifikan.
             boot_greeting::show_once(app, &shared_settings.borrow());
+            // ClipboardPopup tetap aktif sejak boot agar daemon `wl-paste --watch` merekam riwayat copy.
             let clipboard = ClipboardPopup::new(app);
             *clipboard_cmd.borrow_mut() = Some(clipboard);
-            let draw_overlay = ScreenDrawOverlay::new(app);
-            *draw_cmd.borrow_mut() = Some(draw_overlay);
-            let cheatsheet = Cheatsheet::new(app);
-            *cheatsheet_cmd.borrow_mut() = Some(cheatsheet);
+
+            // Lazy factory: ScreenDrawOverlay
+            {
+                let app_d = app.clone();
+                let slot_d = draw_cmd.clone();
+                *ensure_draw_cmd.borrow_mut() = Some(Rc::new(move || {
+                    if slot_d.borrow().is_none() {
+                        *slot_d.borrow_mut() = Some(ScreenDrawOverlay::new(&app_d));
+                    }
+                }));
+            }
+
+            // Lazy factory: Cheatsheet
+            {
+                let app_cs = app.clone();
+                let slot_cs = cheatsheet_cmd.clone();
+                *ensure_cheatsheet_cmd.borrow_mut() = Some(Rc::new(move || {
+                    if slot_cs.borrow().is_none() {
+                        *slot_cs.borrow_mut() = Some(Cheatsheet::new(&app_cs));
+                    }
+                }));
+            }
+
+            // Lazy factory: SidebarOverview
+            {
+                let app_ov = app.clone();
+                let slot_ov = overview_cmd.clone();
+                let ws_ov = last_ws_cmd.clone();
+                let win_ov = last_wins_cmd.clone();
+                *ensure_overview_cmd.borrow_mut() = Some(Rc::new(move || {
+                    if slot_ov.borrow().is_none() {
+                        let ov = SidebarOverview::new(&app_ov);
+                        ov.update(&ws_ov.borrow(), &win_ov.borrow());
+                        *slot_ov.borrow_mut() = Some(ov);
+                    }
+                }));
+            }
+
+            // Lazy factory: WorkspaceStrip
+            {
+                let app_ws = app.clone();
+                let slot_ws = ws_strip_cmd.clone();
+                let ws_s = last_ws_cmd.clone();
+                let win_s = last_wins_cmd.clone();
+                *ensure_ws_strip_cmd.borrow_mut() = Some(Rc::new(move || {
+                    if slot_ws.borrow().is_none() {
+                        let ws = WorkspaceStrip::new(&app_ws);
+                        ws.update(&ws_s.borrow(), &win_s.borrow());
+                        *slot_ws.borrow_mut() = Some(ws);
+                    }
+                }));
+            }
+
             let gm = game_mode::GameMode::new(
                 desktop_handle.clone(),
                 initial_settings.anim_preset != settings::AnimationPreset::Mati,
             );
             *gamemode_cmd.borrow_mut() = Some(gm.clone());
 
-            let overview = SidebarOverview::new(app);
-            *overview_cmd.borrow_mut() = Some(overview.clone());
-            let ws_strip = WorkspaceStrip::new(app);
-            *ws_strip_cmd.borrow_mut() = Some(ws_strip.clone());
-            let last_ws: Rc<RefCell<Vec<ipc::Workspace>>> = Rc::new(RefCell::new(Vec::new()));
-            let last_wins: Rc<RefCell<Vec<ipc::WindowInfo>>> = Rc::new(RefCell::new(Vec::new()));
+            let last_ws = last_ws_cmd.clone();
+            let last_wins = last_wins_cmd.clone();
+            let overview_ipc = overview_cmd.clone();
+            let ws_strip_ipc = ws_strip_cmd.clone();
 
             // Satu koneksi IPC Umbriel terpusat untuk Bar, Dock, Overview, WorkspaceStrip, GameMode, dan penjaga batas bar floating
             let rx = spawn_ipc_listener();
@@ -586,8 +778,12 @@ fn main() {
                         IpcEvent::Workspaces(ws_list) => {
                             bar_handle.update_workspaces(&ws_list);
                             *last_ws.borrow_mut() = ws_list;
-                            overview.update(&last_ws.borrow(), &last_wins.borrow());
-                            ws_strip.update(&last_ws.borrow(), &last_wins.borrow());
+                            if let Some(ov) = overview_ipc.borrow().as_ref() {
+                                ov.update(&last_ws.borrow(), &last_wins.borrow());
+                            }
+                            if let Some(ws) = ws_strip_ipc.borrow().as_ref() {
+                                ws.update(&last_ws.borrow(), &last_wins.borrow());
+                            }
                         }
                         IpcEvent::Windows(win_list) => {
                             if bar_handle.position() == BarEdge::Top {
@@ -604,12 +800,21 @@ fn main() {
                                         || (w.width >= 1400 && w.height >= 850))
                             }));
                             *last_wins.borrow_mut() = win_list;
-                            overview.update(&last_ws.borrow(), &last_wins.borrow());
-                            ws_strip.update(&last_ws.borrow(), &last_wins.borrow());
+                            if let Some(ov) = overview_ipc.borrow().as_ref() {
+                                ov.update(&last_ws.borrow(), &last_wins.borrow());
+                            }
+                            if let Some(ws) = ws_strip_ipc.borrow().as_ref() {
+                                ws.update(&last_ws.borrow(), &last_wins.borrow());
+                            }
                         }
                     }
                 }
                 glib::ControlFlow::Continue
+            });
+
+            // Pangkas halaman heap kosong pasca boot greeting selesai (~5 detik setelah startup)
+            glib::timeout_add_local_once(Duration::from_secs(5), || {
+                trim_heap();
             });
 
             // Scheduler ringan untuk auto-backup Google Drive (hanya bekerja bila `interval_mins > 0`)
@@ -645,6 +850,13 @@ fn main() {
             });
         }
 
+        let ensure = |slot: &LazyInitSlot| {
+            let cb = slot.borrow().clone();
+            if let Some(f) = cb {
+                f();
+            }
+        };
+
         if want_radial {
             if let Some(bar) = bar_cmd.borrow().as_ref() {
                 bar.toggle_radial();
@@ -656,6 +868,7 @@ fn main() {
             if let Some(d) = draw_cmd.borrow().as_ref() {
                 d.close();
             }
+            ensure(&ensure_capture_cmd);
             if let Some(k) = capture_cmd.borrow().as_ref() {
                 k.open_for_ocr();
             }
@@ -666,6 +879,7 @@ fn main() {
             if let Some(k) = capture_cmd.borrow().as_ref() {
                 k.close();
             }
+            ensure(&ensure_draw_cmd);
             if let Some(d) = draw_cmd.borrow().as_ref() {
                 d.toggle();
             }
@@ -682,6 +896,7 @@ fn main() {
             if let Some(sw) = settings_cmd.borrow().as_ref() {
                 sw.close();
             }
+            ensure(&ensure_wall_cmd);
             if let Some(picker) = wall_cmd.borrow().as_ref() {
                 picker.toggle();
             }
@@ -698,6 +913,7 @@ fn main() {
             if let Some(sw) = settings_cmd.borrow().as_ref() {
                 sw.close();
             }
+            ensure(&ensure_launcher_cmd);
             if let Some(launcher) = launcher_cmd.borrow().as_ref() {
                 launcher.toggle();
             }
@@ -730,6 +946,7 @@ fn main() {
             if let Some(sw) = settings_cmd.borrow().as_ref() {
                 sw.close();
             }
+            ensure(&ensure_capture_cmd);
             if let Some(cap) = capture_cmd.borrow().as_ref() {
                 cap.toggle();
             }
@@ -846,6 +1063,7 @@ fn main() {
             if let Some(cap) = capture_cmd.borrow().as_ref() {
                 cap.close();
             }
+            ensure(&ensure_settings_cmd);
             if let Some(sw) = settings_cmd.borrow().as_ref() {
                 if let Some(ref tab) = settings_tab_arg {
                     sw.open(Some(tab.as_str()));
@@ -956,11 +1174,12 @@ fn main() {
                 bar.toggle_calendar();
             }
         } else if want_island {
-            crate::island::window::toggle_expanded();
-        } else if want_zotero {
-            if let Some(bar) = bar_cmd.borrow().as_ref() {
-                bar.toggle_zotero();
+            if island_cmd.borrow().is_none() {
+                let win = island::window::build(app);
+                win.present();
+                *island_cmd.borrow_mut() = Some(win);
             }
+            crate::island::window::toggle_expanded();
         } else if want_overview {
             if let Some(picker) = wall_cmd.borrow().as_ref() {
                 picker.close();
@@ -986,6 +1205,7 @@ fn main() {
                 .map(|s| s.borrow().overview_custom)
                 .unwrap_or(true);
             if custom_on {
+                ensure(&ensure_overview_cmd);
                 if let Some(ov) = overview_cmd.borrow().as_ref() {
                     ov.toggle();
                 }
@@ -1014,6 +1234,7 @@ fn main() {
             if let Some(ov) = overview_cmd.borrow().as_ref() {
                 ov.close();
             }
+            ensure(&ensure_ws_strip_cmd);
             if let Some(ws) = ws_strip_cmd.borrow().as_ref() {
                 ws.toggle();
             }
@@ -1028,6 +1249,7 @@ fn main() {
             if let Some(cp) = clipboard_cmd.borrow().as_ref() {
                 cp.close();
             }
+            ensure(&ensure_cheatsheet_cmd);
             if let Some(cs) = cheatsheet_cmd.borrow().as_ref() {
                 cs.toggle();
             }

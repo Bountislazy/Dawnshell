@@ -360,7 +360,6 @@ impl QuickTile {
             }
             motion::set_class(&self.button, "has-bg", has);
             area.queue_draw();
-            self.start_bg_animation();
         }
     }
 

@@ -596,6 +596,7 @@ impl AppLauncher {
             self.window.set_visible(false);
             self.clear_mounted_view();
             self.all_apps.borrow_mut().clear();
+            glib::idle_add_local_once(crate::trim_heap);
             return;
         }
 
@@ -658,6 +659,7 @@ impl AppLauncher {
                     this.window.set_visible(false);
                     this.clear_mounted_view();
                     this.all_apps.borrow_mut().clear();
+                    glib::idle_add_local_once(crate::trim_heap);
                 }
                 glib::ControlFlow::Break
             } else {
