@@ -17,7 +17,7 @@
     "bt"
   ],
   "bar_position": "top",
-  "bar_style": "transparent",
+  "bar_style": "frame",
   "bar_show_layout": true,
   "bar_show_capture": false,
   "bar_compact": false,
