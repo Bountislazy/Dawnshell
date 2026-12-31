@@ -885,6 +885,7 @@ if icon_choice == "yamis":
     d["icon_mode"] = "custom"
 elif icon_choice in ("papirus", "adwaita"):
     d["icon_mode"] = "app_default"
+d["bar_style"] = "frame"
 d["fastfetch_enabled"] = (opt_ff == "1")
 d["wallpaper_dir"] = wall_dir
 if def_wall:
