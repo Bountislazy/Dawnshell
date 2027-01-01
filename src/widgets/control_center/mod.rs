@@ -3,6 +3,14 @@ mod icons;
 mod media;
 mod monitor;
 
+/// Brightness default saat DawnShell/sesi restart: 70%.
+/// Memakai jalur yang sama dengan slider Control Center (sysfs langsung,
+/// fallback logind SetBrightness pada sesi grafis/seat), sehingga menang
+/// atas nilai tersimpan sebelumnya. Slider manual sesudahnya tidak diubah.
+pub fn apply_default_brightness() {
+    set_backlight_percent(70);
+}
+
 use backend::{
     call_mpris_method, load_album_art_pixbuf, lock_session, read_control_snapshot,
     set_backlight_percent, spawn_detached, toggle_dnd_daemon, ControlCmd, ControlSnapshot,
@@ -2235,11 +2243,6 @@ impl ControlCenter {
         motion::set_class(&self.card, "cc-compact", true);
         motion::set_class(&self.card, "sidebar-mode", false);
         motion::set_class(&self.card, "bar-attached", false);
-        motion::set_class(
-            &self.card,
-            "cc-macos",
-            self.settings.borrow().bar_style == BarStyle::Transparent,
-        );
 
         self.card.set_margin_start(0);
         self.card.set_margin_end(0);
@@ -2254,15 +2257,10 @@ impl ControlCenter {
         self.card.set_width_request(POPOUT_INNER_W);
         self.card.set_height_request(-1);
 
-        // Mode macOS: hero Wi-Fi tanpa gambar latar, kartu putih ringkas
-        let macos = self.settings.borrow().bar_style == BarStyle::Transparent;
         if let Some(area) = &self.ui.wifi_tile.bg_area {
-            area.set_visible(!macos);
+            area.set_visible(true);
         }
-        self.ui
-            .wifi_tile
-            .button
-            .set_height_request(if macos { -1 } else { 184 });
+        self.ui.wifi_tile.button.set_height_request(184);
         self.ui.wifi_tile.button.set_overflow(gtk::Overflow::Hidden);
 
         self.head_row.set_orientation(Orientation::Vertical);
@@ -2712,11 +2710,6 @@ impl ControlCenter {
         }
         *self.layout_key.borrow_mut() = Some(key);
         let attach_frame = is_sidebar && bar_style == BarStyle::Frame;
-        // Mode macOS: Control Center kartu mengambang ringkas di bawah bar,
-        // bukan panel full-height (itu khusus mode Frame/full bar).
-        let macos = is_sidebar && bar_style == BarStyle::Transparent;
-        motion::set_class(&self.card, "cc-macos", macos);
-        motion::set_class(&self.scrim, "cc-macos", macos);
 
         motion::set_class(&self.scrim, "sidebar-mode", is_sidebar);
         motion::set_class(&self.scrim, "bar-attached", attach_frame);
@@ -2747,8 +2740,7 @@ impl ControlCenter {
             self.window.set_margin(Edge::Top, 0);
             self.window.set_margin(Edge::Bottom, 0);
 
-            self.window
-                .set_margin(Edge::Right, if macos { 0 } else { -2 });
+            self.window.set_margin(Edge::Right, -2);
             self.scrim.set_orientation(Orientation::Horizontal);
             // Tinggi penuh layar, menempel tepi kanan, slide kanan → kiri
             self.sidebar_shell.set_halign(Align::End);
@@ -2762,27 +2754,9 @@ impl ControlCenter {
             self.card.set_vexpand(true);
             self.card.set_valign(Align::Fill);
             self.card.set_height_request(-1);
-            // macOS: kartu mengambang di tengah vertikal area di bawah
-            // bar (margin atas 44, bawah 12) agar pas di tengah.
-            self.card.set_margin_top(if macos {
-                if bar_edge == BarEdge::Top {
-                    38
-                } else {
-                    12
-                }
-            } else {
-                0
-            });
-            self.card.set_margin_bottom(if macos {
-                if bar_edge == BarEdge::Bottom {
-                    38
-                } else {
-                    12
-                }
-            } else {
-                0
-            });
-            self.card.set_margin_end(if macos { 12 } else { 0 });
+            self.card.set_margin_top(0);
+            self.card.set_margin_bottom(0);
+            self.card.set_margin_end(0);
             let (screen_w, screen_h) = logical_screen_size(&self.window);
             // Lebar dari Settings (persen layar logis): proporsional di
             // semua display scale, tetap diklem agar tidak keluar batas.
@@ -2790,7 +2764,7 @@ impl ControlCenter {
             // sempit; tidak ada lagi pengaturan lebar di Settings.
             let cc_w = 350.min((screen_w - 16).max(280));
             let ear = if attach_frame { 18 } else { 0 };
-            let total_clip_w = cc_w + if macos { 12 } else { 0 };
+            let total_clip_w = cc_w;
             self.sidebar_full_w.set(total_clip_w);
             self.sidebar_clip.set_size_request(total_clip_w, -1);
             self.card.set_width_request(cc_w - ear);
@@ -2798,9 +2772,9 @@ impl ControlCenter {
             self.stack.set_overflow(gtk::Overflow::Hidden);
             self.tiles_fixed.set_overflow(gtk::Overflow::Hidden);
             set_tile_cols(cols_for_width((cc_w - ear - 24) as f64));
-            let compact = macos || cc_w < 470 || self.settings.borrow().cc_item_scale < 0.95;
+            let compact = cc_w < 470 || self.settings.borrow().cc_item_scale < 0.95;
             motion::set_class(&self.card, "cc-compact", compact);
-            self.apply_height_density(if macos { screen_h.min(1120) } else { screen_h }, compact);
+            self.apply_height_density(screen_h, compact);
             self.tile_last_width.set(0);
             self.tiles_fixed.set_halign(Align::Fill);
             self.tiles_fixed.set_hexpand(true);

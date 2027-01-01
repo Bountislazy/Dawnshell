@@ -117,7 +117,8 @@ fn main() {
     let draw_slot: Rc<RefCell<Option<ScreenDrawOverlay>>> = Rc::new(RefCell::new(None));
     let cheatsheet_slot: Rc<RefCell<Option<Cheatsheet>>> = Rc::new(RefCell::new(None));
     let gamemode_slot: Rc<RefCell<Option<game_mode::GameMode>>> = Rc::new(RefCell::new(None));
-    let shared_settings_global: Rc<RefCell<Option<Rc<RefCell<Settings>>>>> = Rc::new(RefCell::new(None));
+    let shared_settings_global: Rc<RefCell<Option<Rc<RefCell<Settings>>>>> =
+        Rc::new(RefCell::new(None));
     let lock_slot: Rc<RefCell<Option<Lockscreen>>> = Rc::new(RefCell::new(None));
     let widgets_slot: Rc<RefCell<Option<DesktopWidgets>>> = Rc::new(RefCell::new(None));
     let osd_slot: Rc<RefCell<Option<OsdHandle>>> = Rc::new(RefCell::new(None));
@@ -197,7 +198,6 @@ fn main() {
         let want_profile = args.iter().any(|s| s == "profile" || s == "--profile");
         let want_battery = args.iter().any(|s| s == "battery" || s == "--battery");
         let want_wifi = args.iter().any(|s| s == "wifi" || s == "--wifi");
-        let want_audio = args.iter().any(|s| s == "audio" || s == "--audio");
         let want_calendar = args.iter().any(|s| s == "calendar" || s == "--calendar");
         let want_island = args.iter().any(|s| s == "island" || s == "--island");
         let want_widgets = args.iter().any(|s| s == "widgets" || s == "--widgets");
@@ -209,8 +209,12 @@ fn main() {
         let want_clipboard = args.iter().any(|s| s == "clipboard" || s == "--clipboard");
         let want_radial = args.iter().any(|s| s == "radial" || s == "--radial");
         let want_ocr = args.iter().any(|s| s == "ocr" || s == "--ocr");
-        let want_draw = args.iter().any(|s| s == "draw" || s == "drawing" || s == "--draw");
-        let want_cheatsheet = args.iter().any(|s| s == "cheatsheet" || s == "--cheatsheet");
+        let want_draw = args
+            .iter()
+            .any(|s| s == "draw" || s == "drawing" || s == "--draw");
+        let want_cheatsheet = args
+            .iter()
+            .any(|s| s == "cheatsheet" || s == "--cheatsheet");
         let want_gamemode = args.iter().any(|s| s == "gamemode" || s == "--gamemode");
         let want_nightlight = args
             .iter()
@@ -228,6 +232,7 @@ fn main() {
             .and_then(|idx| args.get(idx + 1).cloned());
 
         if !started_cmd.replace(true) {
+            dawnshell::widgets::control_center::apply_default_brightness();
             let shared_settings = Rc::new(RefCell::new(initial_settings.clone()));
             *shared_settings_cmd.borrow_mut() = Some(shared_settings.clone());
             let bar_slot: Rc<RefCell<Option<BarHandle>>> = Rc::new(RefCell::new(None));
@@ -478,9 +483,7 @@ fn main() {
                         next.anim_speed,
                     );
                     if let Some(gm) = gm_a.borrow().as_ref() {
-                        gm.set_user_animations(
-                            next.anim_preset != settings::AnimationPreset::Mati,
-                        );
+                        gm.set_user_animations(next.anim_preset != settings::AnimationPreset::Mati);
                     }
                     capture::set_custom_dirs(
                         next.capture_screenshots_dir.as_deref(),
@@ -715,7 +718,6 @@ fn main() {
                                 ipc::clamp_floating_below_bar(&win_list, bar_handle.bar_height());
                             }
                             dock_handle.update_windows(&win_list);
-                            bar_handle.update_active_app(&win_list);
                             gm.update_windows(&win_list);
                             desktop_handle.set_covered(win_list.iter().any(|w| {
                                 w.visible
@@ -751,24 +753,31 @@ fn main() {
                 if cloud_settings.borrow().cloud_enabled
                     && cfg.enabled
                     && cfg.interval_mins > 0
-                    && last_cloud_run.get().elapsed() >= Duration::from_secs(cfg.interval_mins as u64 * 60)
+                    && last_cloud_run.get().elapsed()
+                        >= Duration::from_secs(cfg.interval_mins as u64 * 60)
                 {
                     last_cloud_run.set(std::time::Instant::now());
                     let rx = cloud::spawn_sync(cfg);
                     let osd_ref = osd_cloud.clone();
-                    glib::timeout_add_local(Duration::from_millis(200), move || match rx.try_recv() {
-                        Ok(cloud::SyncEvent::Finished { summary, .. }) => {
-                            if let Some(osd) = osd_ref.borrow().as_ref() {
-                                osd.show(OsdEvent::Notification {
-                                    title: "Google Drive Backup".to_string(),
-                                    body: summary,
-                                });
+                    glib::timeout_add_local(Duration::from_millis(200), move || {
+                        match rx.try_recv() {
+                            Ok(cloud::SyncEvent::Finished { summary, .. }) => {
+                                if let Some(osd) = osd_ref.borrow().as_ref() {
+                                    osd.show(OsdEvent::Notification {
+                                        title: "Google Drive Backup".to_string(),
+                                        body: summary,
+                                    });
+                                }
+                                glib::ControlFlow::Break
                             }
-                            glib::ControlFlow::Break
+                            Ok(cloud::SyncEvent::Started(_)) => glib::ControlFlow::Continue,
+                            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                                glib::ControlFlow::Continue
+                            }
+                            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                glib::ControlFlow::Break
+                            }
                         }
-                        Ok(cloud::SyncEvent::Started(_)) => glib::ControlFlow::Continue,
-                        Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-                        Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
                     });
                 }
                 glib::ControlFlow::Continue
@@ -966,7 +975,11 @@ fn main() {
                     osd.set_reduced_motion(reduced);
                     osd.show(OsdEvent::Notification {
                         title: "Preset Animasi".to_string(),
-                        body: format!("{} • Slowdown {:.2}x", snap.anim_preset.label(), snap.anim_slowdown),
+                        body: format!(
+                            "{} • Slowdown {:.2}x",
+                            snap.anim_preset.label(),
+                            snap.anim_slowdown
+                        ),
                     });
                 }
             }
@@ -1062,10 +1075,6 @@ fn main() {
             }
             if let Some(bar) = bar_cmd.borrow().as_ref() {
                 bar.toggle_wifi();
-            }
-        } else if want_audio {
-            if let Some(bar) = bar_cmd.borrow().as_ref() {
-                bar.toggle_audio();
             }
         } else if want_calendar {
             if let Some(bar) = bar_cmd.borrow().as_ref() {
@@ -1233,10 +1242,16 @@ fn describe_settings_diff(prev: &Settings, next: &Settings) -> Option<(&'static 
     let on_off = |b: bool| if b { "Aktif" } else { "Nonaktif" };
 
     if prev.theme != next.theme {
-        return Some(("Tema Diterapkan", format!("Palet warna: {}", next.theme.label())));
+        return Some((
+            "Tema Diterapkan",
+            format!("Palet warna: {}", next.theme.label()),
+        ));
     }
     if prev.icon_mode != next.icon_mode {
-        return Some(("Ikon Diterapkan", format!("Gaya ikon: {}", next.icon_mode.label())));
+        return Some((
+            "Ikon Diterapkan",
+            format!("Gaya ikon: {}", next.icon_mode.label()),
+        ));
     }
     if prev.wifi_card_bg != next.wifi_card_bg {
         let msg = if next.wifi_card_bg.is_some() {
@@ -1263,91 +1278,185 @@ fn describe_settings_diff(prev: &Settings, next: &Settings) -> Option<(&'static 
         ));
     }
     if prev.profile_name != next.profile_name {
-        return Some(("Profil Diterapkan", format!("Nama: {}", next.display_name())));
+        return Some((
+            "Profil Diterapkan",
+            format!("Nama: {}", next.display_name()),
+        ));
     }
     if prev.bar_style != next.bar_style {
-        return Some(("Status Bar Diterapkan", format!("Gaya: {}", next.bar_style.label())));
+        return Some((
+            "Status Bar Diterapkan",
+            format!("Gaya: {}", next.bar_style.label()),
+        ));
     }
     if prev.bar_position != next.bar_position {
-        return Some(("Status Bar Diterapkan", format!("Posisi: {}", next.bar_position.label())));
+        return Some((
+            "Status Bar Diterapkan",
+            format!("Posisi: {}", next.bar_position.label()),
+        ));
     }
     if prev.bar_compact != next.bar_compact {
-        return Some(("Status Bar Diterapkan", format!("Mode kompak: {}", on_off(next.bar_compact))));
+        return Some((
+            "Status Bar Diterapkan",
+            format!("Mode kompak: {}", on_off(next.bar_compact)),
+        ));
     }
     if prev.bar_auto_hide != next.bar_auto_hide {
-        return Some(("Status Bar Diterapkan", format!("Auto-hide: {}", on_off(next.bar_auto_hide))));
+        return Some((
+            "Status Bar Diterapkan",
+            format!("Auto-hide: {}", on_off(next.bar_auto_hide)),
+        ));
     }
     if prev.bar_reserve_space != next.bar_reserve_space {
-        return Some(("Status Bar Diterapkan", format!("Reserve space: {}", on_off(next.bar_reserve_space))));
+        return Some((
+            "Status Bar Diterapkan",
+            format!("Reserve space: {}", on_off(next.bar_reserve_space)),
+        ));
     }
     if prev.bar_show_layout != next.bar_show_layout {
-        return Some(("Status Bar Diterapkan", format!("Tombol layout: {}", on_off(next.bar_show_layout))));
+        return Some((
+            "Status Bar Diterapkan",
+            format!("Tombol layout: {}", on_off(next.bar_show_layout)),
+        ));
     }
     if prev.bar_show_capture != next.bar_show_capture {
-        return Some(("Status Bar Diterapkan", format!("Tombol capture: {}", on_off(next.bar_show_capture))));
+        return Some((
+            "Status Bar Diterapkan",
+            format!("Tombol capture: {}", on_off(next.bar_show_capture)),
+        ));
     }
     if prev.clock_24h != next.clock_24h {
-        return Some(("Jam Diterapkan", format!("Format: {}", if next.clock_24h { "24 Jam" } else { "12 Jam" })));
+        return Some((
+            "Jam Diterapkan",
+            format!(
+                "Format: {}",
+                if next.clock_24h { "24 Jam" } else { "12 Jam" }
+            ),
+        ));
     }
     if prev.clock_show_seconds != next.clock_show_seconds {
-        return Some(("Jam Diterapkan", format!("Detik: {}", on_off(next.clock_show_seconds))));
+        return Some((
+            "Jam Diterapkan",
+            format!("Detik: {}", on_off(next.clock_show_seconds)),
+        ));
     }
     if prev.clock_show_date != next.clock_show_date {
-        return Some(("Jam Diterapkan", format!("Tanggal: {}", on_off(next.clock_show_date))));
+        return Some((
+            "Jam Diterapkan",
+            format!("Tanggal: {}", on_off(next.clock_show_date)),
+        ));
     }
     if prev.dock_auto_hide != next.dock_auto_hide {
-        return Some(("Dock Diterapkan", format!("Auto-hide: {}", on_off(next.dock_auto_hide))));
+        return Some((
+            "Dock Diterapkan",
+            format!("Auto-hide: {}", on_off(next.dock_auto_hide)),
+        ));
     }
     if prev.dock_visible != next.dock_visible {
-        return Some(("Dock Diterapkan", format!("Visibilitas: {}", on_off(next.dock_visible))));
+        return Some((
+            "Dock Diterapkan",
+            format!("Visibilitas: {}", on_off(next.dock_visible)),
+        ));
     }
     if prev.dock_show_running != next.dock_show_running {
-        return Some(("Dock Diterapkan", format!("App berjalan: {}", on_off(next.dock_show_running))));
+        return Some((
+            "Dock Diterapkan",
+            format!("App berjalan: {}", on_off(next.dock_show_running)),
+        ));
     }
     if prev.dock_icon_size != next.dock_icon_size {
-        return Some(("Dock Diterapkan", format!("Ukuran ikon: {} px", next.dock_icon_size)));
+        return Some((
+            "Dock Diterapkan",
+            format!("Ukuran ikon: {} px", next.dock_icon_size),
+        ));
     }
     if prev.launcher_style != next.launcher_style {
         return Some((
             "Gaya Launcher Diterapkan",
-            format!("{} — {}", next.launcher_style.badge(), next.launcher_style.label()),
+            format!(
+                "{} — {}",
+                next.launcher_style.badge(),
+                next.launcher_style.label()
+            ),
         ));
     }
     if prev.launcher_cols != next.launcher_cols {
-        return Some(("Launcher Diterapkan", format!("Kolom grid: {}", next.launcher_cols)));
+        return Some((
+            "Launcher Diterapkan",
+            format!("Kolom grid: {}", next.launcher_cols),
+        ));
     }
     if prev.launcher_blur_backdrop != next.launcher_blur_backdrop {
-        return Some(("Launcher Diterapkan", format!("Blur latar: {}", on_off(next.launcher_blur_backdrop))));
+        return Some((
+            "Launcher Diterapkan",
+            format!("Blur latar: {}", on_off(next.launcher_blur_backdrop)),
+        ));
     }
     if prev.launcher_close_on_launch != next.launcher_close_on_launch {
-        return Some(("Launcher Diterapkan", format!("Tutup saat launch: {}", on_off(next.launcher_close_on_launch))));
+        return Some((
+            "Launcher Diterapkan",
+            format!(
+                "Tutup saat launch: {}",
+                on_off(next.launcher_close_on_launch)
+            ),
+        ));
     }
     if prev.kitty_sync_theme != next.kitty_sync_theme {
-        return Some(("Kitty Diterapkan", format!("Sinkron tema: {}", on_off(next.kitty_sync_theme))));
+        return Some((
+            "Kitty Diterapkan",
+            format!("Sinkron tema: {}", on_off(next.kitty_sync_theme)),
+        ));
     }
     if prev.kitty_font_family != next.kitty_font_family {
-        return Some(("Kitty Diterapkan", format!("Font: {}", next.kitty_font_family)));
+        return Some((
+            "Kitty Diterapkan",
+            format!("Font: {}", next.kitty_font_family),
+        ));
     }
     if (prev.kitty_font_size - next.kitty_font_size).abs() > 0.01 {
-        return Some(("Kitty Diterapkan", format!("Ukuran font: {:.1} pt", next.kitty_font_size)));
+        return Some((
+            "Kitty Diterapkan",
+            format!("Ukuran font: {:.1} pt", next.kitty_font_size),
+        ));
     }
     if (prev.kitty_opacity - next.kitty_opacity).abs() > 0.005 {
-        return Some(("Kitty Diterapkan", format!("Transparansi: {}%", (next.kitty_opacity * 100.0).round() as i32)));
+        return Some((
+            "Kitty Diterapkan",
+            format!(
+                "Transparansi: {}%",
+                (next.kitty_opacity * 100.0).round() as i32
+            ),
+        ));
     }
     if prev.kitty_padding != next.kitty_padding {
-        return Some(("Kitty Diterapkan", format!("Padding: {} px", next.kitty_padding)));
+        return Some((
+            "Kitty Diterapkan",
+            format!("Padding: {} px", next.kitty_padding),
+        ));
     }
     if prev.kitty_cursor_shape != next.kitty_cursor_shape {
-        return Some(("Kitty Diterapkan", format!("Kursor: {}", next.kitty_cursor_shape)));
+        return Some((
+            "Kitty Diterapkan",
+            format!("Kursor: {}", next.kitty_cursor_shape),
+        ));
     }
     if prev.fastfetch_enabled != next.fastfetch_enabled {
-        return Some(("Fastfetch Diterapkan", format!("Kelola config: {}", on_off(next.fastfetch_enabled))));
+        return Some((
+            "Fastfetch Diterapkan",
+            format!("Kelola config: {}", on_off(next.fastfetch_enabled)),
+        ));
     }
     if prev.fastfetch_style != next.fastfetch_style {
-        return Some(("Fastfetch Diterapkan", format!("Gaya: {}", next.fastfetch_style)));
+        return Some((
+            "Fastfetch Diterapkan",
+            format!("Gaya: {}", next.fastfetch_style),
+        ));
     }
     if prev.fastfetch_show_logo != next.fastfetch_show_logo {
-        return Some(("Fastfetch Diterapkan", format!("Logo ASCII: {}", on_off(next.fastfetch_show_logo))));
+        return Some((
+            "Fastfetch Diterapkan",
+            format!("Logo ASCII: {}", on_off(next.fastfetch_show_logo)),
+        ));
     }
     if prev.anim_preset != next.anim_preset {
         return Some((
@@ -1368,10 +1477,16 @@ fn describe_settings_diff(prev: &Settings, next: &Settings) -> Option<(&'static 
         ));
     }
     if prev.animations != next.animations {
-        return Some(("Animasi Diterapkan", format!("Animasi UI: {}", on_off(next.animations))));
+        return Some((
+            "Animasi Diterapkan",
+            format!("Animasi UI: {}", on_off(next.animations)),
+        ));
     }
     if (prev.anim_speed - next.anim_speed).abs() > 0.01 {
-        return Some(("Animasi Diterapkan", format!("Kecepatan: {:.2}x", next.anim_speed)));
+        return Some((
+            "Animasi Diterapkan",
+            format!("Kecepatan: {:.2}x", next.anim_speed),
+        ));
     }
     if prev.capture_auto_copy != next.capture_auto_copy
         || prev.capture_show_review != next.capture_show_review
@@ -1380,16 +1495,28 @@ fn describe_settings_diff(prev: &Settings, next: &Settings) -> Option<(&'static 
         || prev.capture_screenshots_dir != next.capture_screenshots_dir
         || prev.capture_recordings_dir != next.capture_recordings_dir
     {
-        return Some(("Capture Diterapkan", "Pengaturan screenshot & rekam diperbarui".to_string()));
+        return Some((
+            "Capture Diterapkan",
+            "Pengaturan screenshot & rekam diperbarui".to_string(),
+        ));
     }
     if prev.wallpaper != next.wallpaper {
-        return Some(("Wallpaper Diterapkan", "Wallpaper baru langsung aktif".to_string()));
+        return Some((
+            "Wallpaper Diterapkan",
+            "Wallpaper baru langsung aktif".to_string(),
+        ));
     }
     if prev.wallpaper_dir != next.wallpaper_dir {
-        return Some(("Folder Wallpaper", "Folder koleksi wallpaper diperbarui".to_string()));
+        return Some((
+            "Folder Wallpaper",
+            "Folder koleksi wallpaper diperbarui".to_string(),
+        ));
     }
     if prev.wallpaper_layout != next.wallpaper_layout {
-        return Some(("Layout Wallpaper", format!("Layout: {}", next.wallpaper_layout.label())));
+        return Some((
+            "Layout Wallpaper",
+            format!("Layout: {}", next.wallpaper_layout.label()),
+        ));
     }
     if prev.keep_awake_on_charging != next.keep_awake_on_charging {
         return Some((
@@ -1403,25 +1530,37 @@ fn describe_settings_diff(prev: &Settings, next: &Settings) -> Option<(&'static 
     if prev.screen_dim_battery_secs != next.screen_dim_battery_secs {
         return Some((
             "Redup Layar (Baterai)",
-            format!("Timeout: {}", idle::format_timeout_label(next.screen_dim_battery_secs)),
+            format!(
+                "Timeout: {}",
+                idle::format_timeout_label(next.screen_dim_battery_secs)
+            ),
         ));
     }
     if prev.screen_sleep_battery_secs != next.screen_sleep_battery_secs {
         return Some((
             "Sleep (Baterai)",
-            format!("Timeout: {}", idle::format_timeout_label(next.screen_sleep_battery_secs)),
+            format!(
+                "Timeout: {}",
+                idle::format_timeout_label(next.screen_sleep_battery_secs)
+            ),
         ));
     }
     if prev.screen_dim_charging_secs != next.screen_dim_charging_secs {
         return Some((
             "Redup Layar (Charging)",
-            format!("Timeout: {}", idle::format_timeout_label(next.screen_dim_charging_secs)),
+            format!(
+                "Timeout: {}",
+                idle::format_timeout_label(next.screen_dim_charging_secs)
+            ),
         ));
     }
     if prev.screen_sleep_charging_secs != next.screen_sleep_charging_secs {
         return Some((
             "Sleep (Charging)",
-            format!("Timeout: {}", idle::format_timeout_label(next.screen_sleep_charging_secs)),
+            format!(
+                "Timeout: {}",
+                idle::format_timeout_label(next.screen_sleep_charging_secs)
+            ),
         ));
     }
     if prev.screen_dim_percent != next.screen_dim_percent {
@@ -1479,7 +1618,10 @@ fn describe_settings_diff(prev: &Settings, next: &Settings) -> Option<(&'static 
         ));
     }
     if prev != next {
-        return Some(("Pengaturan Diterapkan", "Perubahan disimpan & langsung aktif".to_string()));
+        return Some((
+            "Pengaturan Diterapkan",
+            "Perubahan disimpan & langsung aktif".to_string(),
+        ));
     }
     None
 }
