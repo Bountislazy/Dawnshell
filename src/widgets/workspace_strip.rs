@@ -360,7 +360,10 @@ fn short_label(s: &str, max_chars: usize) -> String {
     if chars.len() <= max_chars {
         s.to_string()
     } else {
-        let head: String = chars.into_iter().take(max_chars.saturating_sub(1)).collect();
+        let head: String = chars
+            .into_iter()
+            .take(max_chars.saturating_sub(1))
+            .collect();
         format!("{head}…")
     }
 }
@@ -372,6 +375,9 @@ mod tests {
     #[test]
     fn truncates_workspace_window_label() {
         assert_eq!(short_label("kitty", 18), "kitty");
-        assert_eq!(short_label("org.mozilla.firefox.nightly", 12), "org.mozilla…");
+        assert_eq!(
+            short_label("org.mozilla.firefox.nightly", 12),
+            "org.mozilla…"
+        );
     }
 }

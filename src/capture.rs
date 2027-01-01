@@ -133,8 +133,7 @@ impl RecordingController {
         })?;
 
         let out_dir = recordings_dir();
-        fs::create_dir_all(&out_dir)
-            .map_err(|e| format!("Gagal membuat folder rekaman: {e}"))?;
+        fs::create_dir_all(&out_dir).map_err(|e| format!("Gagal membuat folder rekaman: {e}"))?;
         let out_path = unique_path(out_dir.join(format!("Recording_{}.mp4", timestamp_slug())));
 
         let (child, pa_modules) = match backend {
@@ -237,8 +236,7 @@ pub fn save_screenshot_from_source_opts(
     auto_copy: bool,
 ) -> Result<(PathBuf, bool), String> {
     let out_dir = screenshots_dir();
-    fs::create_dir_all(&out_dir)
-        .map_err(|e| format!("Gagal membuat folder screenshot: {e}"))?;
+    fs::create_dir_all(&out_dir).map_err(|e| format!("Gagal membuat folder screenshot: {e}"))?;
     let save_path = unique_path(out_dir.join(format!("Screenshot_{}.png", timestamp_slug())));
 
     extract_region_or_capture(freeze_src, &save_path, scope, region)?;
@@ -307,8 +305,7 @@ pub fn annotate_image_file(src_png: &Path) -> Result<PathBuf, String> {
         return Err("Tool `satty` belum terpasang di PATH".to_string());
     }
     let out_dir = screenshots_dir();
-    fs::create_dir_all(&out_dir)
-        .map_err(|e| format!("Gagal membuat folder screenshot: {e}"))?;
+    fs::create_dir_all(&out_dir).map_err(|e| format!("Gagal membuat folder screenshot: {e}"))?;
     let save_path = unique_path(out_dir.join(format!("Screenshot_{}.png", timestamp_slug())));
 
     let mut cmd = Command::new("satty");
@@ -445,8 +442,7 @@ pub fn copy_file_uri(path: &Path) -> Result<(), String> {
 /// Simpan teks hasil OCR / QR ke `~/Pictures/Screenshots/<prefix>_<timestamp>.txt`.
 pub fn save_text_file(text: &str, prefix: &str) -> Result<PathBuf, String> {
     let out_dir = screenshots_dir();
-    fs::create_dir_all(&out_dir)
-        .map_err(|e| format!("Gagal membuat folder tujuan: {e}"))?;
+    fs::create_dir_all(&out_dir).map_err(|e| format!("Gagal membuat folder tujuan: {e}"))?;
     let out_path = unique_path(out_dir.join(format!("{prefix}_{}.txt", timestamp_slug())));
     fs::write(&out_path, text).map_err(|e| format!("Gagal menyimpan file teks: {e}"))?;
     Ok(out_path)
@@ -499,7 +495,11 @@ fn capture_screen(dest: &Path, scope: CaptureScope, region: Option<Region>) -> R
     capture_via_portal(dest, scope, region)
 }
 
-fn capture_with_grim(dest: &Path, scope: CaptureScope, region: Option<Region>) -> Result<(), String> {
+fn capture_with_grim(
+    dest: &Path,
+    scope: CaptureScope,
+    region: Option<Region>,
+) -> Result<(), String> {
     let mut cmd = Command::new("grim");
     cmd.args(["-l", "0"]);
     if scope == CaptureScope::Area {
@@ -525,7 +525,11 @@ fn capture_with_grim(dest: &Path, scope: CaptureScope, region: Option<Region>) -
 }
 
 /// Fallback native Wayland/Umbriel menggunakan `org.freedesktop.portal.Screenshot` (tanpa grim/slurp).
-fn capture_via_portal(dest: &Path, scope: CaptureScope, region: Option<Region>) -> Result<(), String> {
+fn capture_via_portal(
+    dest: &Path,
+    scope: CaptureScope,
+    region: Option<Region>,
+) -> Result<(), String> {
     let ctx = glib::MainContext::new();
     let uri_res: Result<String, String> = ctx
         .with_thread_default(|| {
@@ -586,8 +590,11 @@ fn capture_via_portal(dest: &Path, scope: CaptureScope, region: Option<Region>) 
 
             let loop_to = loop_.clone();
             let out_to = outcome.clone();
-            let timer_src =
-                glib::timeout_source_new(Duration::from_secs(5), None, glib::Priority::DEFAULT, move || {
+            let timer_src = glib::timeout_source_new(
+                Duration::from_secs(5),
+                None,
+                glib::Priority::DEFAULT,
+                move || {
                     if let Ok(mut slot) = out_to.lock() {
                         if slot.is_none() {
                             *slot = Some(Err("Portal screenshot timeout".to_string()));
@@ -595,7 +602,8 @@ fn capture_via_portal(dest: &Path, scope: CaptureScope, region: Option<Region>) 
                     }
                     loop_to.quit();
                     glib::ControlFlow::Break
-                });
+                },
+            );
             timer_src.attach(Some(&ctx));
 
             loop_.run();
@@ -902,7 +910,10 @@ fn pactl_load(args: &[&str]) -> Option<String> {
 }
 
 fn default_internal_monitor() -> Option<String> {
-    let out = Command::new("pactl").arg("get-default-sink").output().ok()?;
+    let out = Command::new("pactl")
+        .arg("get-default-sink")
+        .output()
+        .ok()?;
     if !out.status.success() {
         return None;
     }
@@ -915,7 +926,10 @@ fn default_internal_monitor() -> Option<String> {
 }
 
 fn default_external_mic() -> Option<String> {
-    let out = Command::new("pactl").arg("get-default-source").output().ok()?;
+    let out = Command::new("pactl")
+        .arg("get-default-source")
+        .output()
+        .ok()?;
     if !out.status.success() {
         return None;
     }

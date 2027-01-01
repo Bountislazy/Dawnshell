@@ -4,9 +4,6 @@ use crate::motion;
 use crate::popup::{BarPosition, PopupCard, PopupManager};
 use crate::settings::{BarEdge, BarStyle, Settings};
 use crate::theme;
-use crate::widgets::audio::AudioWidget;
-use crate::widgets::cloud_popup::CloudPopup;
-use crate::widgets::audio_popup::AudioPopup;
 use crate::widgets::avatar::AvatarView;
 use crate::widgets::battery::BatteryWidget;
 use crate::widgets::battery_popup::BatteryPopup;
@@ -54,9 +51,6 @@ pub struct BarHandle {
     capture_btn: Button,
     music_btn: Button,
     music_popup: Rc<MusicPopup>,
-    cloud_btn: Button,
-    audio_btn: Button,
-    audio_popup: Rc<AudioPopup>,
     battery_btn: Button,
     battery_popup: Rc<BatteryPopup>,
     calendar_popup: Rc<CalendarPopup>,
@@ -68,10 +62,6 @@ pub struct BarHandle {
     popups: Rc<PopupManager>,
     bar_root: CenterBox,
     center_section: Box,
-    macos_popup_layout: Rc<Cell<bool>>,
-    app_menu: Box,
-    app_menu_name: Label,
-    right_section: Box,
     position: Rc<Cell<crate::settings::BarEdge>>,
     style: Rc<Cell<BarStyle>>,
     auto_hide: Rc<Cell<bool>>,
@@ -87,22 +77,6 @@ pub struct BarHandle {
 }
 
 impl BarHandle {
-    pub fn update_active_app(&self, windows: &[crate::ipc::WindowInfo]) {
-        let name = windows
-            .iter()
-            .find(|w| w.active)
-            .map(|w| {
-                let base = w.app_id.rsplit('.').next().unwrap_or(&w.app_id);
-                let mut c = base.chars();
-                match c.next() {
-                    Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
-                    None => "DawnShell".to_string(),
-                }
-            })
-            .unwrap_or_else(|| "DawnShell".to_string());
-        self.app_menu_name.set_label(&name);
-    }
-
     pub fn update_workspaces(&self, workspaces: &[Workspace]) {
         if let Some(active) = workspaces.iter().find(|w| w.focused) {
             self.layout_mode.set_layout(active.layout);
@@ -182,7 +156,6 @@ impl BarHandle {
         self.popups.connect_state_changed(cb);
     }
 
-
     pub fn toggle_music(&self) {
         self.radial_menu.close();
         let m = self.music_popup.clone();
@@ -207,15 +180,6 @@ impl BarHandle {
         self.popups
             .toggle_for("calendar", &self.clock.button, &self.bar_root, move || {
                 cal.refresh();
-            });
-    }
-
-    pub fn toggle_audio(&self) {
-        self.radial_menu.close();
-        let aud = self.audio_popup.clone();
-        self.popups
-            .toggle_for("audio", &self.audio_btn, &self.bar_root, move || {
-                aud.refresh();
             });
     }
 
@@ -248,7 +212,6 @@ impl BarHandle {
 
     /// Terapkan seluruh kustomisasi Bar & Jam secara real-time tanpa restart.
     pub fn apply_settings(&self, s: &Settings) {
-        self.cloud_btn.set_visible(s.cloud_enabled);
         self.style.set(s.bar_style);
         self.set_position(s.bar_position);
         apply_bar_edge(
@@ -261,19 +224,12 @@ impl BarHandle {
         );
 
         let is_frame = s.bar_style == BarStyle::Frame;
-        let is_transparent = s.bar_style == BarStyle::Transparent;
-        let is_detached = s.bar_style.is_detached();
 
-        motion::set_class(&self.bar_root, "bar-transparent", is_transparent);
         // Bar macOS: jam di kanan berkelompok dengan ikon status,
         // tengah kosong. Frame: jam kembali terkunci di tengah.
         {
             let clock_btn = &self.clock.button;
-            let target = if is_transparent {
-                &self.right_section
-            } else {
-                &self.center_section
-            };
+            let target = &self.center_section;
             let already = clock_btn
                 .parent()
                 .map(|p| p == target.clone().upcast::<gtk::Widget>())
@@ -288,41 +244,20 @@ impl BarHandle {
             }
         }
         motion::set_class(&self.outer, "bar-edge-top", s.bar_position == BarEdge::Top);
-        motion::set_class(&self.outer, "bar-edge-bottom", s.bar_position == BarEdge::Bottom);
+        motion::set_class(
+            &self.outer,
+            "bar-edge-bottom",
+            s.bar_position == BarEdge::Bottom,
+        );
 
         self.ears_area.set_visible(is_frame);
         if is_frame {
             self.ears_area.queue_draw();
         }
-        self.popups.set_detached(is_detached);
-        self.popups.set_macos(is_transparent);
-        // Popup macOS: judul tab bawah pindah ke atas (bottom-tab hanya
-        // untuk Frame attached). Hanya reorder saat mode berubah.
-        if self.macos_popup_layout.replace(is_transparent) != is_transparent {
-            for content in [
-                &self.net_popup.content,
-                &self.battery_popup.content,
-                &self.audio_popup.content,
-            ] {
-                if is_transparent {
-                    if let Some(last) = content.last_child() {
-                        content.reorder_child_after(&last, None::<&gtk::Widget>);
-                    }
-                } else if let (Some(first), Some(last)) =
-                    (content.first_child(), content.last_child())
-                {
-                    if first != last {
-                        content.reorder_child_after(&first, Some(&last));
-                    }
-                }
-            }
-        }
-        self.workspaces.set_dot_mode(is_transparent);
-        self.app_menu.set_visible(is_transparent);
-        self.workspaces.container.set_visible(!is_transparent);
+        self.workspaces.container.set_visible(true);
         self.avatar.set_path(s.profile_avatar.as_deref());
         *self.profile_settings.borrow_mut() = s.clone();
-        self.avatar.area.set_visible(!is_transparent);
+        self.avatar.area.set_visible(true);
         // Responsif terhadap display scale: lebar logis menyusut saat scale
         // dibesarkan, jadi bar otomatis compact agar ikon tidak keluar batas.
         let logical_w = {
@@ -344,10 +279,15 @@ impl BarHandle {
             s.bar_compact || logical_w < 1250,
         );
         motion::set_class(&self.bar_root, "bar-narrow", logical_w < 980);
-        self.layout_mode.button.set_visible(s.bar_show_layout && !is_transparent);
+        self.layout_mode.button.set_visible(s.bar_show_layout);
         self.capture_btn.set_visible(s.bar_show_capture);
-        self.clock
-            .apply_config(s.clock_show_date, s.clock_24h, s.clock_show_seconds, s.clock_bar_analog, s.clock_animations);
+        self.clock.apply_config(
+            s.clock_show_date,
+            s.clock_24h,
+            s.clock_show_seconds,
+            s.clock_bar_analog,
+            s.clock_animations,
+        );
 
         self.reserve_space.set(s.bar_reserve_space);
         self.set_auto_hide(s.bar_auto_hide);
@@ -413,10 +353,7 @@ impl BarHandle {
     }
 
     fn ear_height(&self) -> i32 {
-        match self.style.get() {
-            BarStyle::Frame => BAR_EAR_RADIUS,
-            BarStyle::Transparent => 0,
-        }
+        BAR_EAR_RADIUS
     }
 
     /// Tinggi terukur strip bar inti (tidak termasuk strip telinga rounded keluar).
@@ -429,12 +366,7 @@ impl BarHandle {
         if !self.reserve_space.get() || self.auto_hide.get() {
             return 0;
         }
-        match self.style.get() {
-            BarStyle::Frame => (bar_h - 4).max(22),
-            // Mode transparan tidak memiliki frame penuh: reserve tipis agar jendela dekat ke bar
-            BarStyle::Transparent => (bar_h - 10).max(20),
-            // Mode floating island & pill: jangan double-count margin layer-shell
-        }
+        (bar_h - 4).max(22)
     }
 
     fn sync_surface_metrics(&self) {
@@ -462,9 +394,7 @@ impl BarHandle {
         };
         // Pastikan kartu popup tidak pernah memotong ikon widget bar saat reserve_space < bar_h
         // atau pada mode Floating Island / Pill / Auto-Hide.
-        let extra_margin = match self.style.get() {
-            BarStyle::Frame | BarStyle::Transparent => (bar_h - eff_excl).max(0),
-        };
+        let extra_margin = (bar_h - eff_excl).max(0);
         self.popups.set_edge_clearance(extra_margin);
         self.radial_menu
             .set_bar_geometry(self.position.get(), self.style.get(), extra_margin);
@@ -556,7 +486,14 @@ where
     outer.append(&root);
     outer.append(&ears_area);
 
-    apply_bar_edge(&window, &outer, &root, &ears_area, initial_pos, initial.bar_style);
+    apply_bar_edge(
+        &window,
+        &outer,
+        &root,
+        &ears_area,
+        initial_pos,
+        initial.bar_style,
+    );
 
     let popup_pos = match initial_pos {
         crate::settings::BarEdge::Top => BarPosition::Top,
@@ -567,21 +504,11 @@ where
     let popups = PopupManager::new();
 
     let net_popup = Rc::new(NetworkPopup::new());
-    let audio_popup = Rc::new(AudioPopup::new());
     let battery_popup = Rc::new(BatteryPopup::new());
     let calendar_popup = Rc::new(CalendarPopup::new());
     let music_popup = Rc::new(MusicPopup::new());
     let profile_settings = Rc::new(std::cell::RefCell::new(initial.clone()));
     let profile_popup = Rc::new(ProfilePopup::new(profile_settings.clone()));
-    let cloud_popup = Rc::new(CloudPopup::new());
-
-    // Stack Audio
-    let audio_stack = gtk::Stack::new();
-    audio_stack.set_interpolate_size(true);
-    audio_stack.set_hhomogeneous(false);
-    audio_stack.set_vhomogeneous(false);
-    audio_stack.add_named(&audio_popup.content, Some("classic"));
-    audio_stack.set_visible_child_name("classic");
 
     // Stack Baterai
     let battery_stack = gtk::Stack::new();
@@ -614,10 +541,6 @@ where
         PopupCard::new(app, popup_pos, 337, "popup-wifi", &net_stack),
     );
     popups.register(
-        "audio",
-        PopupCard::new(app, popup_pos, 380, "popup-audio", &audio_stack),
-    );
-    popups.register(
         "music",
         PopupCard::new(app, popup_pos, 600, "popup-music", &music_popup.content),
     );
@@ -628,10 +551,6 @@ where
     popups.register(
         "profile",
         PopupCard::new(app, popup_pos, 396, "popup-profile", &profile_popup.content),
-    );
-    popups.register(
-        "cloud",
-        PopupCard::new(app, popup_pos, 290, "popup-cloud", &cloud_popup.content),
     );
     popups.register(
         "calendar",
@@ -679,40 +598,7 @@ where
         });
     }
     let layout_widget = LayoutModeWidget::new();
-    // Menu aplikasi ala macOS: nama aplikasi aktif + File/Edit/View/Window/Help
-    let app_menu = Box::builder()
-        .orientation(Orientation::Horizontal)
-        .spacing(14)
-        .valign(Align::Center)
-        .css_classes(["macos-app-menu"])
-        .build();
-    let app_menu_name = Label::builder()
-        .label("DawnShell")
-        .css_classes(["macos-app-name"])
-        .build();
-    app_menu.append(&app_menu_name);
-    for item in ["File", "Edit", "View", "Window", "Help"] {
-        let btn = Button::builder()
-            .label(item)
-            .css_classes(["macos-menu-item", "macos-menu-btn"])
-            .build();
-        if item == "File" {
-            // File membuka file manager default perangkat (mime inode/directory,
-            // di laptop Bagus: Neo), bukan aplikasi yang sedang aktif.
-            btn.connect_clicked(|_| {
-                let home = std::env::var("HOME").unwrap_or_else(|_| "/".to_string());
-                let _ = std::process::Command::new("xdg-open")
-                    .arg(home)
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .spawn();
-            });
-        }
-        app_menu.append(&btn);
-    }
     left_section.append(&radial_menu.trigger);
-    left_section.append(&app_menu);
     left_section.append(&ws_widget.container);
     left_section.append(&layout_widget.button);
     // Section Tengah: Jam & Tanggal (terkunci tepat di tengah layar)
@@ -736,7 +622,7 @@ where
     });
     center_section.append(&clock_widget.button);
 
-    // Section Kanan: Telemetry (Audio, Baterai, Wi-Fi) | Aksi (Capture, Control Center)
+    // Section Kanan: Telemetry (Baterai, Wi-Fi) | Aksi (Capture, Control Center)
     let right_section = Box::builder()
         .orientation(Orientation::Horizontal)
         .spacing(4)
@@ -745,16 +631,6 @@ where
         .hexpand(false)
         .css_classes(["bar-section", "bar-right"])
         .build();
-
-    let popups_audio = popups.clone();
-    let audio_click = audio_popup.clone();
-    let root_audio = root.clone();
-    let audio_widget = AudioWidget::new(move |btn| {
-        let audio_refresh = audio_click.clone();
-        popups_audio.toggle_for("audio", btn, &root_audio, move || {
-            audio_refresh.refresh();
-        });
-    });
 
     let music_icon = Image::builder()
         .icon_name("audio-x-generic-symbolic")
@@ -783,14 +659,18 @@ where
         let (tx, rx) = std::sync::mpsc::channel::<crate::widgets::music_popup::TrackInfo>();
         std::thread::spawn(move || loop {
             let info = crate::widgets::music_popup::fetch_mpris_track();
-            if tx.send(info).is_err() { break; }
+            if tx.send(info).is_err() {
+                break;
+            }
             std::thread::sleep(Duration::from_secs(2));
         });
         let lbl = music_lbl.clone();
         let btn = music_btn.clone();
         glib::timeout_add_local(Duration::from_secs(1), move || {
             let mut latest = None;
-            while let Ok(info) = rx.try_recv() { latest = Some(info); }
+            while let Ok(info) = rx.try_recv() {
+                latest = Some(info);
+            }
             if let Some(info) = latest {
                 let playing = info.playing && !info.title.is_empty();
                 lbl.set_visible(false); // Now Playing pindah ke Dynamic Island
@@ -800,7 +680,9 @@ where
                     } else {
                         format!("{} · {}", info.title, info.artist)
                     };
-                    if lbl.text().as_str() != text { lbl.set_label(&text); }
+                    if lbl.text().as_str() != text {
+                        lbl.set_label(&text);
+                    }
                 }
                 crate::motion::set_class(&btn, "now-playing-pill", playing);
             }
@@ -903,9 +785,12 @@ where
                 glib::idle_add_local_once(move || {
                     b.add_css_class("gear-spin");
                     let b2 = b.clone();
-                    glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || {
-                        b2.remove_css_class("gear-spin");
-                    });
+                    glib::timeout_add_local_once(
+                        std::time::Duration::from_millis(700),
+                        move || {
+                            b2.remove_css_class("gear-spin");
+                        },
+                    );
                 });
             }
             let cc_c = cc_open.clone();
@@ -942,7 +827,6 @@ where
     let ctrl_btn_state = control_btn.clone();
     let cc_state_ref = control_center.clone();
     let clock_btn_state = clock_widget.button.clone();
-    let audio_btn_state = audio_widget.button.clone();
     let music_btn_state = music_btn.clone();
     let music_state_ref = music_popup.clone();
     let bat_btn_state = battery_widget.button.clone();
@@ -1016,8 +900,6 @@ where
 
         let cal_open = active_page == Some("calendar");
         motion::set_class(&clock_btn_state, "popup-open", cal_open);
-        let audio_open = active_page == Some("audio");
-        motion::set_class(&audio_btn_state, "popup-open", audio_open);
         let music_open = active_page == Some("music");
         motion::set_class(&music_btn_state, "popup-open", music_open);
         if !music_open {
@@ -1067,30 +949,19 @@ where
         avatar.area.add_controller(click);
     }
 
-    let cloud_btn = Button::builder()
-        .child(&icons::image(&["cloud", "backup"], "folder-remote-symbolic", 16))
-        .tooltip_text("Backup Google Drive")
-        .css_classes(["settings-btn"])
-        .build();
-    {
-        let popups_cloud = popups.clone();
-        let cloud_ref = cloud_popup.clone();
-        let root_cloud = root.clone();
-        cloud_btn.connect_clicked(move |btn| {
-            let c = cloud_ref.clone();
-            popups_cloud.toggle_for("cloud", btn, &root_cloud, move || c.refresh());
-        });
-    }
     right_section.append(&rec_btn);
     right_section.append(&music_btn);
-    right_section.append(&audio_widget.button);
     right_section.append(&battery_widget.button);
     right_section.append(&net_widget.button);
-    right_section.append(&cloud_btn);
     right_section.append(&right_sep);
     right_section.append(&capture_btn);
     let gear_btn = Button::builder()
-        .child(&Image::builder().icon_name("emblem-system-symbolic").pixel_size(16).build())
+        .child(
+            &Image::builder()
+                .icon_name("emblem-system-symbolic")
+                .pixel_size(16)
+                .build(),
+        )
         .tooltip_text("Settings")
         .css_classes(["settings-btn"])
         .build();
@@ -1126,9 +997,6 @@ where
         capture_btn,
         music_btn,
         music_popup,
-        cloud_btn: cloud_btn.clone(),
-        audio_btn: audio_widget.button.clone(),
-        audio_popup,
         battery_btn: battery_widget.button.clone(),
         battery_popup,
         calendar_popup,
@@ -1140,10 +1008,6 @@ where
         popups,
         bar_root: root.clone(),
         center_section: center_section.clone(),
-        macos_popup_layout: Rc::new(Cell::new(false)),
-        app_menu,
-        app_menu_name,
-        right_section: right_section.clone(),
         position: position.clone(),
         style,
         auto_hide,
@@ -1198,9 +1062,7 @@ where
             let h = h_layout.clone();
             surface.connect_layout(move |surf, w, total_h| {
                 let ear_h = h.ear_height();
-                let bar_h = (total_h - ear_h)
-                    .max(h.bar_root.height())
-                    .max(26);
+                let bar_h = (total_h - ear_h).max(h.bar_root.height()).max(26);
                 h.window.set_exclusive_zone(h.exclusive_zone_for(bar_h));
                 apply_bar_input_region(
                     surf,
@@ -1246,7 +1108,10 @@ fn apply_bar_edge(
             window.set_anchor(Edge::Top, false);
             window.set_anchor(Edge::Bottom, true);
             window.set_margin(Edge::Top, 0);
-            window.set_margin(Edge::Bottom, if floating { FLOATING_EDGE_MARGIN } else { 0 });
+            window.set_margin(
+                Edge::Bottom,
+                if floating { FLOATING_EDGE_MARGIN } else { 0 },
+            );
             outer.reorder_child_after(bar_root, Some(ears_area));
         }
     }

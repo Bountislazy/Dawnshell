@@ -105,83 +105,6 @@
     transition: none;
 }
 
-/* Mode transparan tanpa background ala iOS */
-.bar-container.bar-transparent {
-    background-color: transparent;
-    box-shadow: none;
-    font-weight: 700;
-    text-shadow:
-        0 1px 2px rgba(0, 0, 0, 0.85),
-        0 0 6px rgba(0, 0, 0, 0.5);
-}
-
-.bar-container.bar-transparent image {
-    -gtk-icon-shadow:
-        0 1px 2px rgba(0, 0, 0, 0.85),
-        0 0 6px rgba(0, 0, 0, 0.5);
-}
-
-.bar-container.bar-transparent label {
-    font-weight: 700;
-}
-
-.bar-container.bar-transparent .clock-date,
-.bar-container.bar-transparent .clock-date label {
-    color: var(--text);
-    font-weight: 800;
-    font-size: 13px;
-}
-
-.bar-container.bar-transparent .clock-time,
-.bar-container.bar-transparent .clock-time label {
-    font-weight: 900;
-    font-size: 16px;
-}
-
-.bar-container.bar-transparent .clock-sep {
-    background-color: var(--text);
-    opacity: 0.7;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
-}
-
-.bar-container.bar-transparent .ws-btn {
-    color: var(--text);
-    font-weight: 700;
-}
-
-.bar-container.bar-transparent .ws-btn.focused,
-.bar-container.bar-transparent .ws-btn.urgent {
-    text-shadow: none;
-}
-
-.bar-container.bar-transparent .settings-btn,
-.bar-container.bar-transparent .capture-btn {
-    color: var(--text);
-}
-
-.bar-container.bar-transparent .bar-sep {
-    background-color: transparent;
-    opacity: 0;
-}
-
-.bar-container.bar-transparent .workspaces-track {
-    background-color: transparent;
-    border-color: transparent;
-}
-
-.bar-container.bar-transparent .layout-mode-btn,
-.bar-container.bar-transparent .layout-mode-btn.mode-drift,
-.bar-container.bar-transparent .layout-mode-btn.mode-tiling,
-.bar-container.bar-transparent .layout-mode-btn.mode-floating {
-    background-color: transparent;
-    border-color: transparent;
-    font-weight: 700;
-}
-
-.bar-container.bar-transparent .layout-mode-btn:hover {
-    background-color: var(--surface-hover);
-}
-
 .bar-sep {
     background-color: var(--border);
     min-width: 1px;
@@ -375,58 +298,6 @@
     margin: 0 1px;
 }
 
-/* ===== Mode macOS seragam: satu warna teks/ikon, tanpa chip berwarna =====
-   Menu bar macOS: latar tembus pandang, semua item putih seragam,
-   hover berupa sorotan lembut, font sans bersih. */
-.bar-container.bar-transparent {
-    font-family: "Red Hat Display", "Ubuntu", sans-serif;
-    background-image: linear-gradient(
-        to bottom,
-        rgba(28, 28, 32, 0.42),
-        rgba(28, 28, 32, 0.30)
-    );
-    border-bottom: 1px solid rgba(255, 255, 255, 0.10);
-}
-.bar-container.bar-transparent label,
-.bar-container.bar-transparent image,
-.bar-container.bar-transparent button,
-.bar-container.bar-transparent .status {
-    color: #ffffff;
-}
-.bar-container.bar-transparent button {
-    background-color: transparent;
-    background-image: none;
-    border: none;
-    box-shadow: none;
-}
-.bar-container.bar-transparent button:hover {
-    background-color: rgba(255, 255, 255, 0.20);
-    box-shadow: none;
-}
-.bar-container.bar-transparent button:active,
-.bar-container.bar-transparent button.popup-open {
-    background-color: rgba(255, 255, 255, 0.30);
-    animation: none;
-}
-.bar-container.bar-transparent .ws-btn {
-    color: rgba(255, 255, 255, 0.75);
-    background-color: transparent;
-}
-.bar-container.bar-transparent .ws-btn.focused {
-    color: #ffffff;
-    background-color: rgba(255, 255, 255, 0.28);
-}
-.bar-container.bar-transparent .ws-btn.urgent {
-    color: #ffffff;
-    background-color: rgba(255, 90, 90, 0.55);
-}
-.bar-container.bar-transparent .clock-date label,
-.bar-container.bar-transparent .clock-time label {
-    color: #ffffff;
-    font-size: 13px;
-    font-weight: 600;
-}
-
 /* Ikon gear berputar sekali saat diklik */
 @keyframes gear-spin-once {
     from { transform: rotate(0deg); }
@@ -479,27 +350,6 @@ label { font-feature-settings: "tnum" 1; }
     background-color: var(--accent-hover);
 }
 .scale-badge { color: var(--accent); font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--surface); }
-
-/* Bar macOS: strip translusen seperti menu bar, bukan full transparan */
-.bar-container.bar-transparent {
-    background-color: alpha(var(--bg), 0.38);
-    box-shadow: 0 1px 0 alpha(var(--text), 0.08);
-    padding: 2px 14px;
-}
-
-/* Bar macOS ramping + menu aplikasi */
-.bar-container.bar-transparent { padding: 1px 12px; font-size: 13px; }
-.macos-app-menu { margin-left: 6px; }
-.macos-app-name { font-weight: 800; color: #ffffff; }
-.macos-menu-item { color: rgba(255,255,255,0.88); }
-
-.macos-menu-btn { background: transparent; border: none; box-shadow: none; padding: 2px 4px; min-height: 0; }
-.macos-menu-btn:hover { background: alpha(var(--text), 0.12); border-radius: 6px; }
-
-/* Transparan bar text/icon */
-.bar-container.bar-transparent label,
-.bar-container.bar-transparent button { color: #ffffff; text-shadow: 0 1px 6px rgba(0,0,0,0.45); }
-.bar-container.bar-transparent image { color: #ffffff; }
 
 /* ============================================================================
    Dynamic Island Notch (terkonsolidasi — selaras tema aktif & Bento presisi)
@@ -688,8 +538,6 @@ label { font-feature-settings: "tnum" 1; }
     font-weight: 600;
 }
 .ws-btn label { color: #10131a; font-weight: 800; }
-.bar-container:not(.bar-transparent) .bar-widget image,
-.bar-container:not(.bar-transparent) .bar-widget label { color: var(--accent); }
 .bar-right image, .bar-right label { color: var(--accent); }
 .audio-btn image, .settings-btn image, .capture-btn image { color: var(--accent); -gtk-icon-style: symbolic; }
 .bar-right button image { color: #8fb3e8; }

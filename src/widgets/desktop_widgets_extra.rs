@@ -209,10 +209,26 @@ impl Default for WeatherData {
             temp_c: "--°C".to_string(),
             icon: "weather-few-clouds-symbolic".to_string(),
             hourly: vec![
-                HourlySlot { time: "+3j".into(), temp_c: "--°".into(), icon: "weather-few-clouds-symbolic".into() },
-                HourlySlot { time: "+6j".into(), temp_c: "--°".into(), icon: "weather-few-clouds-symbolic".into() },
-                HourlySlot { time: "+9j".into(), temp_c: "--°".into(), icon: "weather-clear-night-symbolic".into() },
-                HourlySlot { time: "+12j".into(), temp_c: "--°".into(), icon: "weather-clear-symbolic".into() },
+                HourlySlot {
+                    time: "+3j".into(),
+                    temp_c: "--°".into(),
+                    icon: "weather-few-clouds-symbolic".into(),
+                },
+                HourlySlot {
+                    time: "+6j".into(),
+                    temp_c: "--°".into(),
+                    icon: "weather-few-clouds-symbolic".into(),
+                },
+                HourlySlot {
+                    time: "+9j".into(),
+                    temp_c: "--°".into(),
+                    icon: "weather-clear-night-symbolic".into(),
+                },
+                HourlySlot {
+                    time: "+12j".into(),
+                    temp_c: "--°".into(),
+                    icon: "weather-clear-symbolic".into(),
+                },
             ],
         }
     }
@@ -266,7 +282,9 @@ fn load_cached_weather() -> Option<WeatherData> {
 }
 
 fn save_cached_weather(data: &WeatherData) {
-    let Some(p) = weather_cache_path() else { return };
+    let Some(p) = weather_cache_path() else {
+        return;
+    };
     if let Some(parent) = p.parent() {
         let _ = fs::create_dir_all(parent);
     }
@@ -296,7 +314,14 @@ fn weather_poll_loop(shared: Arc<SharedWeather>) {
 
 fn fetch_wttr_weather() -> Option<WeatherData> {
     let out = Command::new("curl")
-        .args(["-sL", "--max-time", "7", "-A", "DawnShell/0.1", "https://wttr.in/?format=j1"])
+        .args([
+            "-sL",
+            "--max-time",
+            "7",
+            "-A",
+            "DawnShell/0.1",
+            "https://wttr.in/?format=j1",
+        ])
         .output()
         .ok()?;
     if !out.status.success() {
@@ -314,10 +339,7 @@ fn fetch_wttr_weather() -> Option<WeatherData> {
         .unwrap_or("Lokasi Anda")
         .to_string();
 
-    let temp_num = cur
-        .get("temp_C")
-        .and_then(|s| s.as_str())
-        .unwrap_or("--");
+    let temp_num = cur.get("temp_C").and_then(|s| s.as_str()).unwrap_or("--");
     let humidity = cur
         .get("humidity")
         .and_then(|s| s.as_str())
@@ -335,9 +357,7 @@ fn fetch_wttr_weather() -> Option<WeatherData> {
         .get("weatherCode")
         .and_then(|s| s.as_str())
         .unwrap_or("113");
-    let now_hour = glib::DateTime::now_local()
-        .map(|d| d.hour())
-        .unwrap_or(12);
+    let now_hour = glib::DateTime::now_local().map(|d| d.hour()).unwrap_or(12);
     let is_night = !(6..18).contains(&now_hour);
     let icon = weather_code_icon(code, is_night).to_string();
 
@@ -355,10 +375,7 @@ fn fetch_wttr_weather() -> Option<WeatherData> {
                     if d_idx == 0 && hr < now_hour {
                         continue;
                     }
-                    let t_c = slot
-                        .get("tempC")
-                        .and_then(|s| s.as_str())
-                        .unwrap_or("--");
+                    let t_c = slot.get("tempC").and_then(|s| s.as_str()).unwrap_or("--");
                     let sc = slot
                         .get("weatherCode")
                         .and_then(|s| s.as_str())
@@ -498,7 +515,16 @@ fn detect_network_name() -> String {
         }
     }
     if let Ok(out) = Command::new("nmcli")
-        .args(["-t", "-f", "ACTIVE,SSID", "dev", "wifi", "list", "--rescan", "no"])
+        .args([
+            "-t",
+            "-f",
+            "ACTIVE,SSID",
+            "dev",
+            "wifi",
+            "list",
+            "--rescan",
+            "no",
+        ])
         .output()
     {
         if out.status.success() {
@@ -521,7 +547,11 @@ fn cache_dir() -> Option<PathBuf> {
         .ok()
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
-        .or_else(|| std::env::var("HOME").ok().map(|h| PathBuf::from(h).join(".cache")))
+        .or_else(|| {
+            std::env::var("HOME")
+                .ok()
+                .map(|h| PathBuf::from(h).join(".cache"))
+        })
         .map(|b| b.join("dawnshell"))
 }
 
@@ -669,11 +699,20 @@ fn parse_tasks(raw: Option<&str>) -> Vec<TaskItem> {
                 return None;
             }
             if let Some(rest) = t.strip_prefix("[x] ").or_else(|| t.strip_prefix("[X] ")) {
-                Some(TaskItem { done: true, text: rest.trim().to_string() })
+                Some(TaskItem {
+                    done: true,
+                    text: rest.trim().to_string(),
+                })
             } else if let Some(rest) = t.strip_prefix("[ ] ") {
-                Some(TaskItem { done: false, text: rest.trim().to_string() })
+                Some(TaskItem {
+                    done: false,
+                    text: rest.trim().to_string(),
+                })
             } else {
-                Some(TaskItem { done: false, text: t.to_string() })
+                Some(TaskItem {
+                    done: false,
+                    text: t.to_string(),
+                })
             }
         })
         .collect()
@@ -715,7 +754,12 @@ pub(crate) fn build_tasks_face(
         .css_classes(["dw-accent-mono"])
         .build();
     let add_toggle = Button::builder()
-        .child(&Image::builder().icon_name("list-add-symbolic").pixel_size(12).build())
+        .child(
+            &Image::builder()
+                .icon_name("list-add-symbolic")
+                .pixel_size(12)
+                .build(),
+        )
         .can_focus(false)
         .tooltip_text("Tambah tugas")
         .css_classes(["dw-mini-icon-btn"])
@@ -810,7 +854,9 @@ pub(crate) fn build_tasks_face(
                                 t.done = !t.done;
                             }
                             let ser = serialize_tasks(&guard);
-                            if let Some(it) = store_c.borrow_mut().items.iter_mut().find(|i| i.id == id) {
+                            if let Some(it) =
+                                store_c.borrow_mut().items.iter_mut().find(|i| i.id == id)
+                            {
                                 it.text = Some(ser);
                             }
                             dirty_c.set(true);
@@ -822,7 +868,12 @@ pub(crate) fn build_tasks_face(
                 }
 
                 let del_btn = Button::builder()
-                    .child(&Image::builder().icon_name("window-close-symbolic").pixel_size(11).build())
+                    .child(
+                        &Image::builder()
+                            .icon_name("window-close-symbolic")
+                            .pixel_size(11)
+                            .build(),
+                    )
                     .can_focus(false)
                     .tooltip_text("Hapus tugas")
                     .css_classes(["dw-task-del"])
@@ -839,7 +890,9 @@ pub(crate) fn build_tasks_face(
                                 guard.remove(idx);
                             }
                             let ser = serialize_tasks(&guard);
-                            if let Some(it) = store_c.borrow_mut().items.iter_mut().find(|i| i.id == id) {
+                            if let Some(it) =
+                                store_c.borrow_mut().items.iter_mut().find(|i| i.id == id)
+                            {
                                 it.text = Some(ser);
                             }
                             dirty_c.set(true);
@@ -886,7 +939,10 @@ pub(crate) fn build_tasks_face(
             }
             {
                 let mut guard = tasks_c.borrow_mut();
-                guard.push(TaskItem { done: false, text: val });
+                guard.push(TaskItem {
+                    done: false,
+                    text: val,
+                });
                 let ser = serialize_tasks(&guard);
                 if let Some(it) = store_c.borrow_mut().items.iter_mut().find(|i| i.id == id) {
                     it.text = Some(ser);
@@ -978,7 +1034,12 @@ pub(crate) fn build_focus_face(style: u8) -> (Box, Option<LiveBinding>) {
         .css_classes(["dw-circle-btn", "accent-ring"])
         .build();
     let reset_btn = Button::builder()
-        .child(&Image::builder().icon_name("view-refresh-symbolic").pixel_size(13).build())
+        .child(
+            &Image::builder()
+                .icon_name("view-refresh-symbolic")
+                .pixel_size(13)
+                .build(),
+        )
         .width_request(34)
         .height_request(34)
         .can_focus(false)
@@ -1052,7 +1113,10 @@ pub(crate) fn build_focus_face(style: u8) -> (Box, Option<LiveBinding>) {
                     remaining.set(break_secs);
                     mode_lbl.set_label("Short Break");
                     let _ = Command::new("notify-send")
-                        .args(["Focus Session", "Sesi fokus selesai — saatnya istirahat sejenak."])
+                        .args([
+                            "Focus Session",
+                            "Sesi fokus selesai — saatnya istirahat sejenak.",
+                        ])
                         .spawn();
                 } else {
                     on_break.set(false);
@@ -1781,14 +1845,7 @@ pub(crate) fn build_media_face(style: u8) -> (Box, Option<LiveBinding>) {
     (card, Some(binding))
 }
 
-fn draw_dual_wave(
-    cr: &cairo::Context,
-    w: f64,
-    h: f64,
-    phase: f64,
-    amp_scale: f64,
-    playing: bool,
-) {
+fn draw_dual_wave(cr: &cairo::Context, w: f64, h: f64, phase: f64, amp_scale: f64, playing: bool) {
     if w < 12.0 || h < 10.0 {
         return;
     }
@@ -1831,9 +1888,21 @@ fn draw_dual_wave(
     };
 
     // Gelombang sekunder (hijau/cyan lembut)
-    draw_curve(1.8, 1.4, 0.78, (cr_c, cg_c, cb_c, if playing { 0.65 } else { 0.32 }), 1.8);
+    draw_curve(
+        1.8,
+        1.4,
+        0.78,
+        (cr_c, cg_c, cb_c, if playing { 0.65 } else { 0.32 }),
+        1.8,
+    );
     // Gelombang primer (aksen tema)
-    draw_curve(1.3, 0.0, 1.0, (ar, ag, ab, if playing { 0.95 } else { 0.55 }), 2.4);
+    draw_curve(
+        1.3,
+        0.0,
+        1.0,
+        (ar, ag, ab, if playing { 0.95 } else { 0.55 }),
+        2.4,
+    );
 }
 
 // ============================================================================
@@ -1863,7 +1932,11 @@ pub(crate) fn lyrics_line_count_for_height(
 ) -> usize {
     let overhead = if is_card { 62.0 } else { 18.0 };
     let active_h = if is_card {
-        if has_romaji_sub { 58.0 } else { 44.0 }
+        if has_romaji_sub {
+            58.0
+        } else {
+            44.0
+        }
     } else if has_romaji_sub {
         64.0
     } else {
@@ -2006,24 +2079,18 @@ pub(crate) fn build_lyrics_face(
             }
 
             // Tinggi efektif menentukan jumlah baris lirik secara langsung!
-            let eff_h = explicit_h
-                .get()
-                .map(|h| h as f64)
-                .unwrap_or_else(|| {
-                    let live = root_ref.height() as f64;
-                    if live > 36.0 {
-                        live
-                    } else if is_card {
-                        196.0
-                    } else {
-                        126.0
-                    }
-                });
-            let visible_lines = lyrics_line_count_for_height(
-                eff_h,
-                is_card,
-                script == LyricsScript::Both,
-            );
+            let eff_h = explicit_h.get().map(|h| h as f64).unwrap_or_else(|| {
+                let live = root_ref.height() as f64;
+                if live > 36.0 {
+                    live
+                } else if is_card {
+                    196.0
+                } else {
+                    126.0
+                }
+            });
+            let visible_lines =
+                lyrics_line_count_for_height(eff_h, is_card, script == LyricsScript::Both);
             let active_slot = visible_lines / 2;
 
             let snap = shared_media()
@@ -2075,7 +2142,10 @@ pub(crate) fn build_lyrics_face(
                 0
             };
             let pos_ms = (snap.track.position_us + extra_us) / 1000;
-            let synced = snap.lyrics.first().is_some_and(|l| l.time_ms < i64::MAX / 4);
+            let synced = snap
+                .lyrics
+                .first()
+                .is_some_and(|l| l.time_ms < i64::MAX / 4);
             let cur_idx = if synced {
                 snap.lyrics
                     .iter()

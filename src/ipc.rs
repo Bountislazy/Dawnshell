@@ -91,7 +91,9 @@ fn socket_path() -> Option<String> {
         .filter(|s| !s.is_empty())?;
     let name = wd.rsplit('/').next().unwrap_or(&wd);
     let axis = format!("{rt}/bedrock-{name}.sock");
-    if std::path::Path::new(&axis).exists() { return Some(axis); }
+    if std::path::Path::new(&axis).exists() {
+        return Some(axis);
+    }
     Some(format!("{rt}/umbriel-{name}.sock"))
 }
 
@@ -125,8 +127,14 @@ pub fn spawn_ipc_listener() -> mpsc::Receiver<IpcEvent> {
             let mut last_wins: Vec<WindowInfo> = Vec::new();
             loop {
                 if let Some((ws, wins)) = niri_snapshot() {
-                    if ws != last_ws { last_ws = ws.clone(); let _ = tx.send(IpcEvent::Workspaces(ws)); }
-                    if wins != last_wins { last_wins = wins.clone(); let _ = tx.send(IpcEvent::Windows(wins)); }
+                    if ws != last_ws {
+                        last_ws = ws.clone();
+                        let _ = tx.send(IpcEvent::Workspaces(ws));
+                    }
+                    if wins != last_wins {
+                        last_wins = wins.clone();
+                        let _ = tx.send(IpcEvent::Windows(wins));
+                    }
                 }
                 thread::sleep(Duration::from_millis(700));
             }
@@ -208,7 +216,6 @@ pub fn spawn_ipc_listener() -> mpsc::Receiver<IpcEvent> {
     rx
 }
 
-
 fn is_hyprland() -> bool {
     std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some()
 }
@@ -262,8 +269,7 @@ fn hypr_set_layout(layout: WorkspaceLayout) {
             }
             WorkspaceLayout::Floating => {
                 if let Some(clients) = hyprctl_json("clients") {
-                    let active_ws = hyprctl_json("activeworkspace")
-                        .and_then(|w| w["id"].as_i64());
+                    let active_ws = hyprctl_json("activeworkspace").and_then(|w| w["id"].as_i64());
                     if let Some(arr) = clients.as_array() {
                         for c in arr {
                             let same_ws = c["workspace"]["id"].as_i64() == active_ws;
@@ -286,7 +292,8 @@ fn hypr_set_layout(layout: WorkspaceLayout) {
 pub fn switch_workspace(id: i32, output: Option<String>) {
     if std::env::var_os("NIRI_SOCKET").is_some() {
         let _ = std::process::Command::new("niri")
-            .args(["msg", "action", "focus-workspace", &id.to_string()]).spawn();
+            .args(["msg", "action", "focus-workspace", &id.to_string()])
+            .spawn();
         return;
     }
     if is_hyprland() {
@@ -309,8 +316,17 @@ pub fn switch_workspace(id: i32, output: Option<String>) {
 /// Pindah ke workspace berikutnya atau sebelumnya (mis. via scroll roda mouse di kapsul workspace)
 pub fn cycle_workspace(next: bool) {
     if std::env::var_os("NIRI_SOCKET").is_some() {
-        let _ = std::process::Command::new("niri").args(["msg", "action",
-            if next { "focus-workspace-down" } else { "focus-workspace-up" }]).spawn();
+        let _ = std::process::Command::new("niri")
+            .args([
+                "msg",
+                "action",
+                if next {
+                    "focus-workspace-down"
+                } else {
+                    "focus-workspace-up"
+                },
+            ])
+            .spawn();
         return;
     }
     if is_hyprland() {
@@ -342,9 +358,7 @@ pub fn set_workspace_layout(layout: WorkspaceLayout) {
 /// Fokuskan window (sekaligus mengembalikan dari kondisi minimized jika sedang di-minimize)
 pub fn focus_window(id: &str) {
     if is_hyprland() {
-        hypr_dispatch(&format!(
-            "hl.dsp.focus({{ window = \"address:{id}\" }})"
-        ));
+        hypr_dispatch(&format!("hl.dsp.focus({{ window = \"address:{id}\" }})"));
         return;
     }
     let req = json!({
@@ -531,7 +545,10 @@ fn parse_windows(win_data: &Value, ws_data: &Value) -> Vec<WindowInfo> {
         let y = w["y"].as_i64().unwrap_or(0) as i32;
         // Umbriel mengirim geometri sebagai `w`/`h`, bukan `width`/`height`.
         let width = w["width"].as_i64().or_else(|| w["w"].as_i64()).unwrap_or(0) as i32;
-        let height = w["height"].as_i64().or_else(|| w["h"].as_i64()).unwrap_or(0) as i32;
+        let height = w["height"]
+            .as_i64()
+            .or_else(|| w["h"].as_i64())
+            .unwrap_or(0) as i32;
         let visible = w["visible"].as_bool().unwrap_or(!minimized);
         let _ = any_active;
         let active = !minimized
@@ -648,7 +665,6 @@ mod tests {
     }
 }
 
-
 fn hyprctl_json(arg: &str) -> Option<Value> {
     let out = std::process::Command::new("hyprctl")
         .args(["-j", arg])
@@ -728,9 +744,7 @@ fn hyprland_snapshot() -> Option<(Vec<Workspace>, Vec<WindowInfo>)> {
                         visible: c["mapped"].as_bool().unwrap_or(true)
                             && !c["hidden"].as_bool().unwrap_or(false),
                         urgent: false,
-                        workspace: c["workspace"]["id"]
-                            .as_i64()
-                            .map(|id| id.to_string()),
+                        workspace: c["workspace"]["id"].as_i64().map(|id| id.to_string()),
                     }
                 })
                 .collect()
@@ -738,7 +752,6 @@ fn hyprland_snapshot() -> Option<(Vec<Workspace>, Vec<WindowInfo>)> {
         .unwrap_or_default();
     Some((ws, wins))
 }
-
 
 fn hypr_current_layout() -> WorkspaceLayout {
     // Semua window workspace aktif floating -> Float
@@ -749,9 +762,7 @@ fn hypr_current_layout() -> WorkspaceLayout {
                 .iter()
                 .filter(|c| c["workspace"]["id"].as_i64() == active_ws)
                 .collect();
-            if !here.is_empty()
-                && here.iter().all(|c| c["floating"].as_bool() == Some(true))
-            {
+            if !here.is_empty() && here.iter().all(|c| c["floating"].as_bool() == Some(true)) {
                 return WorkspaceLayout::Floating;
             }
         }
@@ -772,7 +783,10 @@ fn hypr_current_layout() -> WorkspaceLayout {
 /// Umbriel tidak disentuh; backend dipilih dari env sesi.
 fn niri_snapshot() -> Option<(Vec<Workspace>, Vec<WindowInfo>)> {
     let run = |args: &[&str]| -> Option<Value> {
-        let out = std::process::Command::new("niri").args(args).output().ok()?;
+        let out = std::process::Command::new("niri")
+            .args(args)
+            .output()
+            .ok()?;
         serde_json::from_slice(&out.stdout).ok()
     };
     let ws_v = run(&["msg", "--json", "workspaces"])?;
@@ -793,7 +807,10 @@ fn niri_snapshot() -> Option<(Vec<Workspace>, Vec<WindowInfo>)> {
             fullscreen: false,
             floating: w["is_floating"].as_bool().unwrap_or(false),
             title_bar: false,
-            x: 0, y: 0, width: 0, height: 0,
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 0,
             visible: true,
             urgent: w["is_urgent"].as_bool().unwrap_or(false),
             workspace: Some(ws_id.to_string()),

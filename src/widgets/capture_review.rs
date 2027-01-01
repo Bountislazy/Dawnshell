@@ -6,7 +6,7 @@ use gtk::prelude::*;
 use gtk::{
     gdk, gio, glib, Align, Application, ApplicationWindow, Box, Button, CenterBox, ContentFit,
     DrawingArea, EventControllerKey, FileDialog, GestureClick, GestureDrag, Image, Label,
-    MediaFile, Orientation, Picture, ScrolledWindow, Video, TextView, WrapMode,
+    MediaFile, Orientation, Picture, ScrolledWindow, TextView, Video, WrapMode,
 };
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::RefCell;
@@ -250,8 +250,11 @@ impl ReviewModal {
         }
 
         let copy_btn = make_action_btn("edit-copy-symbolic", "Salin Gambar", "review-btn-primary");
-        let save_as_btn =
-            make_action_btn("document-save-as-symbolic", "Simpan Sebagai...", "review-btn");
+        let save_as_btn = make_action_btn(
+            "document-save-as-symbolic",
+            "Simpan Sebagai...",
+            "review-btn",
+        );
         let folder_btn = make_action_btn("folder-open-symbolic", "Buka Folder", "review-btn");
         let annotate_btn = make_action_btn("document-edit-symbolic", "Anotasi", "review-btn");
         let ocr_btn = make_action_btn(
@@ -300,7 +303,8 @@ impl ReviewModal {
                             .unwrap_or_else(|| "Screenshot.png".to_string()),
                     )
                     .build();
-                dialog.set_initial_folder(Some(&gio::File::for_path(capture::screenshots_folder())));
+                dialog
+                    .set_initial_folder(Some(&gio::File::for_path(capture::screenshots_folder())));
                 let m2 = m.clone();
                 let src = p.clone();
                 // Parent layer-shell exclusive membuat FileDialog portal
@@ -316,7 +320,9 @@ impl ReviewModal {
                                     &format!("✓ Disimpan salinan: {}", dst.display()),
                                     true,
                                 ),
-                                Err(err) => m2.set_status(&format!("Gagal menyimpan: {err}"), false),
+                                Err(err) => {
+                                    m2.set_status(&format!("Gagal menyimpan: {err}"), false)
+                                }
                             }
                         }
                     }
@@ -449,7 +455,8 @@ impl ReviewModal {
         };
 
         self.reset_content();
-        self.title_icon.set_icon_name(Some("document-edit-symbolic"));
+        self.title_icon
+            .set_icon_name(Some("document-edit-symbolic"));
         self.title_lbl.set_label("Anotasi Cepat");
         self.set_meta("Seret di atas gambar untuk mencoret");
 
@@ -504,8 +511,12 @@ impl ReviewModal {
         let a_begin = area.clone();
         let cur_begin = active_stroke.clone();
         drag.connect_drag_begin(move |_, x, y| {
-            let (ox, oy, scale) =
-                fit_transform(a_begin.width() as f64, a_begin.height() as f64, img_w, img_h);
+            let (ox, oy, scale) = fit_transform(
+                a_begin.width() as f64,
+                a_begin.height() as f64,
+                img_w,
+                img_h,
+            );
             let ix = ((x - ox) / scale).clamp(0.0, img_w);
             let iy = ((y - oy) / scale).clamp(0.0, img_h);
             let mut cur = cur_begin.borrow_mut();
@@ -546,8 +557,11 @@ impl ReviewModal {
 
         let cancel_btn = make_action_btn("window-close-symbolic", "Batal", "review-btn");
         let undo_btn = make_action_btn("edit-undo-symbolic", "Urungkan", "review-btn");
-        let save_btn =
-            make_action_btn("document-save-symbolic", "Simpan Coretan", "review-btn-primary");
+        let save_btn = make_action_btn(
+            "document-save-symbolic",
+            "Simpan Coretan",
+            "review-btn-primary",
+        );
 
         {
             let m = self.clone();
@@ -718,8 +732,11 @@ impl ReviewModal {
         self.set_status(&format!("✓ Otomatis disimpan: {}", path.display()), true);
 
         let copy_btn = make_action_btn("edit-copy-symbolic", "Salin Video", "review-btn-primary");
-        let save_as_btn =
-            make_action_btn("document-save-as-symbolic", "Simpan Sebagai...", "review-btn");
+        let save_as_btn = make_action_btn(
+            "document-save-as-symbolic",
+            "Simpan Sebagai...",
+            "review-btn",
+        );
         let folder_btn = make_action_btn("folder-open-symbolic", "Buka Folder", "review-btn");
         let delete_btn = make_action_btn("user-trash-symbolic", "Hapus", "review-btn-danger");
         let retake_btn = make_action_btn("view-refresh-symbolic", "Rekam Ulang", "review-btn");
@@ -776,7 +793,9 @@ impl ReviewModal {
                                     &format!("✓ Disimpan salinan: {}", dst.display()),
                                     true,
                                 ),
-                                Err(err) => m2.set_status(&format!("Gagal menyimpan: {err}"), false),
+                                Err(err) => {
+                                    m2.set_status(&format!("Gagal menyimpan: {err}"), false)
+                                }
                             }
                         }
                     }
@@ -991,7 +1010,8 @@ impl ReviewModal {
     /// Tampilkan pesan error langsung di layar (agar tetap jelas meski tanpa daemon notifikasi).
     pub fn show_error(&self, title: &str, detail: &str) {
         self.reset_content();
-        self.title_icon.set_icon_name(Some("dialog-warning-symbolic"));
+        self.title_icon
+            .set_icon_name(Some("dialog-warning-symbolic"));
         self.title_lbl.set_label(title);
 
         let err_lbl = Label::builder()
@@ -1064,7 +1084,9 @@ impl ReviewModal {
 }
 
 fn fit_transform(view_w: f64, view_h: f64, img_w: f64, img_h: f64) -> (f64, f64, f64) {
-    let scale = (view_w / img_w.max(1.0)).min(view_h / img_h.max(1.0)).max(0.05);
+    let scale = (view_w / img_w.max(1.0))
+        .min(view_h / img_h.max(1.0))
+        .max(0.05);
     let ox = (view_w - img_w * scale) * 0.5;
     let oy = (view_h - img_h * scale) * 0.5;
     (ox, oy, scale)
@@ -1084,7 +1106,11 @@ fn argb32_surface_to_pixbuf(surf: &mut cairo::ImageSurface) -> Option<gtk::gdk_p
     for y in 0..uh {
         let src = &data[y * stride..y * stride + uw * 4];
         let dst = &mut rgba[y * uw * 4..(y + 1) * uw * 4];
-        for (px_s, px_d) in src.as_chunks::<4>().0.iter().zip(dst.as_chunks_mut::<4>().0.iter_mut())
+        for (px_s, px_d) in src
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(dst.as_chunks_mut::<4>().0.iter_mut())
         {
             let [b, g, r, a] = *px_s;
             if a == 0 {

@@ -498,7 +498,8 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             section: "Saat Mengisi Daya (Charging / AC)",
             icon: "weather-clear-night-symbolic",
             title: "Sleep / Tidur (Charging)",
-            desc: "Batas waktu tidak aktif sebelum sistem masuk mode sleep saat terhubung ke charger.",
+            desc:
+                "Batas waktu tidak aktif sebelum sistem masuk mode sleep saat terhubung ke charger.",
             keywords: "sleep tidur suspend charging ac cas timeout durasi",
         },
         &sleep_chg_chips,

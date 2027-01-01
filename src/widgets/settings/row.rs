@@ -98,10 +98,7 @@ impl SettingsCtx {
 
     pub fn unpin_app(&self, app_id: &str) {
         self.update(|s| {
-            let mut list = s
-                .pinned_apps
-                .clone()
-                .unwrap_or_else(detect_default_pinned);
+            let mut list = s.pinned_apps.clone().unwrap_or_else(detect_default_pinned);
             list.retain(|p| !p.app_id.eq_ignore_ascii_case(app_id));
             s.pinned_apps = Some(list);
         });
@@ -126,7 +123,9 @@ impl SettingsCtx {
     }
 
     pub fn on_sync<F: Fn(&Settings) + 'static>(&self, hook: F) {
-        self.sync_hooks.borrow_mut().push(std::boxed::Box::new(hook));
+        self.sync_hooks
+            .borrow_mut()
+            .push(std::boxed::Box::new(hook));
     }
 
     pub fn sync_all(&self) {
@@ -241,7 +240,10 @@ impl SettingsBlob {
             .hexpand(true)
             .css_classes(["sp-blob"])
             .build();
-        Self { container, count: 0 }
+        Self {
+            container,
+            count: 0,
+        }
     }
 
     pub fn add_row(&mut self, row: &Box) {

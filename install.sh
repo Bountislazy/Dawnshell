@@ -79,8 +79,6 @@ OPT_EASYEFFECTS="${OPT_EASYEFFECTS:-1}"        # EasyEffects + LSP plugins (10-b
 OPT_CAPTURE_PRO="${OPT_CAPTURE_PRO:-1}"        # wf-recorder, satty, tesseract OCR, zbar QR
 OPT_MATUGEN="${OPT_MATUGEN:-1}"                # Dynamic wallpaper color theme
 OPT_FASTFETCH="${OPT_FASTFETCH:-1}"            # Terminal fetch synced with Settings
-OPT_CLOUD="${OPT_CLOUD:-1}"                    # rclone (Google Drive / Nextcloud / Dropbox)
-OPT_WARP="${OPT_WARP:-0}"                      # Cloudflare WARP (opsional, default OFF)
 OPT_NOTIFY="${OPT_NOTIFY:-1}"                  # mako + libnotify + xdg-desktop-portal-gtk
 OPT_SESSION="${OPT_SESSION:-1}"                # Wayland session entry + system services
 
@@ -100,8 +98,6 @@ apply_preset_full() {
     OPT_CAPTURE_PRO=1
     OPT_MATUGEN=1
     OPT_FASTFETCH=1
-    OPT_CLOUD=1
-    OPT_WARP=0
     OPT_NOTIFY=1
     OPT_SESSION=1
 }
@@ -118,8 +114,6 @@ apply_preset_minimal() {
     OPT_CAPTURE_PRO=0
     OPT_MATUGEN=0
     OPT_FASTFETCH=0
-    OPT_CLOUD=0
-    OPT_WARP=0
     OPT_NOTIFY=1
     OPT_SESSION=1
 }
@@ -235,7 +229,7 @@ term_label() {
 
 cfg_label() {
     case "$CFG_CHOICE" in
-        full)    echo "Upgrade Penuh (keybind DawnShell + backup)" ;;
+        full)    echo "Upgrade Penuh (keybind DawnShell)" ;;
         keep)    echo "Update Dekorasi (pertahankan keybind lama)" ;;
         minimal) echo "Minimal Ringan (blur ringan, scale 1.0)" ;;
         *)       echo "Lewati (jangan ubah config Umbriel)" ;;
@@ -351,8 +345,6 @@ show_system_check() {
     check_cmd "ZBar (QR Scanner)" zbarimg
     check_cmd "Matugen (Tema Wallpaper)" matugen
     check_cmd "Fastfetch" fastfetch
-    check_cmd "rclone (Cloud Backup)" rclone
-    check_cmd "Cloudflare WARP" warp-cli
     echo ""
 }
 
@@ -385,8 +377,6 @@ run_interactive_menu() {
         printf "${C_CYN}║${C_RST}   ${C_BOLD}[9]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_CAPTURE_PRO")" "Capture Pro (wf-recorder, satty, OCR, QR)"
         printf "${C_CYN}║${C_RST}   ${C_BOLD}[a]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_MATUGEN")" "Matugen (Tema Warna Dinamis dari Wallpaper)"
         printf "${C_CYN}║${C_RST}   ${C_BOLD}[b]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_FASTFETCH")" "Fastfetch (sinkron profil terminal)"
-        printf "${C_CYN}║${C_RST}   ${C_BOLD}[c]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_CLOUD")" "Cloud Backup (rclone: GDrive/Nextcloud/Dropbox)"
-        printf "${C_CYN}║${C_RST}   ${C_BOLD}[d]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_WARP")" "Cloudflare WARP VPN (warp-cli, opsional)"
         printf "${C_CYN}║${C_RST}   ${C_BOLD}[e]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_NOTIFY")" "Notifikasi & Portal (mako, libnotify, portal-gtk)"
         printf "${C_CYN}║${C_RST}   ${C_BOLD}[g]${C_RST} %b %-54s ${C_CYN}║${C_RST}\n" "$(box_mark "$OPT_SESSION")" "Sesi Login Wayland + Aktifkan Service Sistem"
         printf "${C_CYN}╠══════════════════════════════════════════════════════════════════╣${C_RST}\n"
@@ -394,7 +384,7 @@ run_interactive_menu() {
         printf "${C_CYN}║${C_RST}  ${C_GRN}${C_BOLD}[S] Mulai Instalasi${C_RST}                           ${C_RED}${C_BOLD}[Q] Batal${C_RST}         ${C_CYN}║${C_RST}\n"
         printf "${C_CYN}╚══════════════════════════════════════════════════════════════════╝${C_RST}\n"
 
-        read -rp "Pilih menu [1-9, a-e, g, F, M, I, S, Q]: " choice < /dev/tty || choice="q"
+        read -rp "Pilih menu [1-9, a-b, e, g, F, M, I, S, Q]: " choice < /dev/tty || choice="q"
         case "$choice" in
             1)     cycle_term ;;
             2)     cycle_cfg ;;
@@ -407,8 +397,6 @@ run_interactive_menu() {
             9)     toggle_var OPT_CAPTURE_PRO ;;
             a|A)   toggle_var OPT_MATUGEN ;;
             b|B)   toggle_var OPT_FASTFETCH ;;
-            c|C)   toggle_var OPT_CLOUD ;;
-            d|D)   toggle_var OPT_WARP ;;
             e|E)   toggle_var OPT_NOTIFY ;;
             g|G)   toggle_var OPT_SESSION ;;
             f|F)   apply_preset_full ;;
@@ -424,7 +412,6 @@ run_interactive_menu() {
                 echo "  • Tema Ikon      : $(icon_label)"
                 echo "  • Greeter Login  : $(greeter_label)"
                 echo "  • Font + Symbols : $([ "$OPT_FONTS" = "1" ] && echo "Ya (Red Hat Display, Ubuntu, Spline Mono, Nerd Symbols, CJK)" || echo "Tidak")"
-                echo "  • Fitur Tambahan : RustyFiles=$OPT_RUSTYFILES EQ=$OPT_EASYEFFECTS CapturePro=$OPT_CAPTURE_PRO Matugen=$OPT_MATUGEN Fastfetch=$OPT_FASTFETCH Cloud=$OPT_CLOUD WARP=$OPT_WARP"
                 echo ""
                 read -rp "Lanjutkan instalasi sekarang? [Y/n]: " confirm < /dev/tty || confirm="y"
                 case "${confirm:-y}" in
@@ -577,21 +564,7 @@ if [ "$OPT_FASTFETCH" = "1" ]; then
     install_pkg_optional "fastfetch" "fastfetch" "Fastfetch"
 fi
 
-if [ "$OPT_CLOUD" = "1" ]; then
-    install_pkg_optional "rclone" "rclone" "rclone (Cloud Backup)"
-fi
 
-if [ "$OPT_WARP" = "1" ]; then
-    if ! command -v warp-cli >/dev/null 2>&1; then
-        if [ "$PKG_MGR" = "pacman" ]; then
-            aur_install cloudflare-warp-bin || warn "Gagal memasang cloudflare-warp-bin (butuh AUR helper paru/yay)."
-        else
-            warn "Cloudflare WARP perlu dipasang manual di distro non-Arch."
-        fi
-    else
-        ok "warp-cli sudah terpasang."
-    fi
-fi
 
 if [ "$OPT_RUSTYFILES" = "1" ]; then
     if command -v rustyfiles >/dev/null 2>&1; then
@@ -1208,7 +1181,7 @@ step "Verifikasi Akhir (semua komponen wajib terpasang)"
 MISSING=()
 for cmd in dawnshell dawnshell-ctl umbriel kitty grim slurp wl-copy wl-paste \
            nmcli bluetoothctl brightnessctl wpctl pactl notify-send mako \
-           ffmpeg ffprobe matugen rclone easyeffects wf-recorder satty \
+           ffmpeg ffprobe matugen easyeffects wf-recorder satty \
            tesseract zbarimg pavucontrol zenity playerctl rustyfiles \
            powerprofilesctl rfkill sqlite3 curl openssl fc-list xdg-open; do
     command -v "$cmd" >/dev/null 2>&1 || [ -x "$BIN_DIR/$cmd" ] || [ -x "$SYS_BIN_DIR/$cmd" ] \

@@ -1,5 +1,3 @@
-pub mod audio;
-pub mod audio_popup;
 pub mod avatar;
 pub mod battery;
 pub mod battery_popup;
@@ -20,9 +18,8 @@ pub mod lockscreen;
 pub mod music_popup;
 pub mod network;
 pub mod network_popup;
-pub mod cloud_popup;
-pub mod profile_popup;
 pub mod osd;
+pub mod profile_popup;
 pub mod radial_menu;
 pub mod recording_osd;
 pub mod screen_corners;

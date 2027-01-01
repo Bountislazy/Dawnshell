@@ -67,9 +67,6 @@
     text-shadow: none;
 }
 .clock-time, .clock-time label { text-shadow: none; }
-.bar-container.bar-transparent .clock-pulse { color: #ffffff; text-shadow: 0 1px 4px rgba(0,0,0,0.8); }
-.bar-container.bar-transparent .clock-btn:hover { background-color: rgba(255,255,255,0.18); }
-.bar-container.bar-transparent .clock-btn.popup-open { background-color: rgba(255,255,255,0.24); }
 
 /* Tanpa background gradien: teks kalender/jam saja */
 .clock-btn,

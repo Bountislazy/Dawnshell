@@ -46,7 +46,9 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         .unwrap_or_else(|| "~/.config/dawnshell/settings.json".to_string());
     let open_cfg_btn = make_action_button("folder-open-symbolic", "Buka Folder", "sp-btn");
     open_cfg_btn.connect_clicked(|_| {
-        if let Some(dir) = Settings::config_file_path().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
+        if let Some(dir) =
+            Settings::config_file_path().and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        {
             let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
         }
     });
@@ -72,7 +74,11 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     body.append(&section_heading("Pemulihan"));
     let mut reset_blob = SettingsBlob::new();
 
-    let reset_btn = make_action_button("view-refresh-symbolic", "Tahan untuk Reset", "sp-btn-danger");
+    let reset_btn = make_action_button(
+        "view-refresh-symbolic",
+        "Tahan untuk Reset",
+        "sp-btn-danger",
+    );
     let ctx_r = ctx.clone();
     let reset_hold = heat_hold::wrap_button(&reset_btn, 1000, 9.0, move || {
         ctx_r.reset_all_to_default();

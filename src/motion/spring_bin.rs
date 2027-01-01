@@ -1,6 +1,4 @@
-use crate::motion::attached_shape::{
-    compute_iris_metrics, IrisOrigin, IRIS_FEATHER_STOPS,
-};
+use crate::motion::attached_shape::{compute_iris_metrics, IrisOrigin, IRIS_FEATHER_STOPS};
 use gtk::gdk;
 use gtk::glib;
 use gtk::graphene::{Point, Rect};
@@ -70,8 +68,7 @@ mod imp {
             let iris_active = self.iris_active.get();
             let iris_reveal = self.iris_reveal.get();
 
-            let identity_tf =
-                tx.abs() < 0.01 && ty.abs() < 0.01 && (scale - 1.0).abs() < 0.0005;
+            let identity_tf = tx.abs() < 0.01 && ty.abs() < 0.01 && (scale - 1.0).abs() < 0.0005;
             let full_alpha = alpha >= 0.9995;
 
             if identity_tf && full_alpha && (!iris_active || iris_reveal >= 0.999) {
@@ -101,7 +98,11 @@ mod imp {
                 if m.hidden {
                     return;
                 }
-                if m.full { None } else { Some(m) }
+                if m.full {
+                    None
+                } else {
+                    Some(m)
+                }
             } else {
                 None
             };
@@ -136,7 +137,10 @@ mod imp {
 
                 let mut stops = Vec::with_capacity(IRIS_FEATHER_STOPS.len() + 1);
                 if inner_ratio > 0.001 {
-                    stops.push(gsk::ColorStop::new(0.0, gdk::RGBA::new(1.0, 1.0, 1.0, fade)));
+                    stops.push(gsk::ColorStop::new(
+                        0.0,
+                        gdk::RGBA::new(1.0, 1.0, 1.0, fade),
+                    ));
                 }
                 for (t_stop, s) in IRIS_FEATHER_STOPS {
                     let off = (inner_ratio + (t_stop as f32) * span).clamp(0.0, 1.0);

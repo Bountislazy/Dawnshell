@@ -894,7 +894,11 @@ impl AppLauncher {
 
         power_capsule.append(&session_lbl);
         power_capsule.append(&sep);
-        for action in [PowerAction::Logout, PowerAction::Restart, PowerAction::PowerOff] {
+        for action in [
+            PowerAction::Logout,
+            PowerAction::Restart,
+            PowerAction::PowerOff,
+        ] {
             power_capsule.append(&self.build_power_pill(action, 999.0));
         }
 
@@ -1199,7 +1203,11 @@ impl AppLauncher {
             .spacing(6)
             .css_classes(["ln-v2-power-stack"])
             .build();
-        for action in [PowerAction::Logout, PowerAction::Restart, PowerAction::PowerOff] {
+        for action in [
+            PowerAction::Logout,
+            PowerAction::Restart,
+            PowerAction::PowerOff,
+        ] {
             power_stack.append(&self.build_power_row(action));
         }
         sidebar.append(&power_stack);
@@ -1633,7 +1641,11 @@ impl AppLauncher {
             .spacing(8)
             .homogeneous(true)
             .build();
-        for action in [PowerAction::Logout, PowerAction::Restart, PowerAction::PowerOff] {
+        for action in [
+            PowerAction::Logout,
+            PowerAction::Restart,
+            PowerAction::PowerOff,
+        ] {
             sess_row.append(&self.build_power_tile_compact(action));
         }
         sess_box.append(&sess_row);
@@ -1986,7 +1998,11 @@ impl AppLauncher {
             .vexpand(true)
             .css_classes(["ln-v4-power-col"])
             .build();
-        for action in [PowerAction::Logout, PowerAction::Restart, PowerAction::PowerOff] {
+        for action in [
+            PowerAction::Logout,
+            PowerAction::Restart,
+            PowerAction::PowerOff,
+        ] {
             right_power.append(&self.build_power_bento_card(action));
         }
 
@@ -2394,7 +2410,12 @@ impl AppLauncher {
         let inner = Box::new(Orientation::Horizontal, 6);
         inner.set_halign(Align::Center);
         inner.set_valign(Align::Center);
-        inner.append(&Image::builder().icon_name(action.icon()).pixel_size(13).build());
+        inner.append(
+            &Image::builder()
+                .icon_name(action.icon())
+                .pixel_size(13)
+                .build(),
+        );
         inner.append(&Label::new(Some(action.label())));
 
         let btn = Button::builder()
@@ -2413,7 +2434,12 @@ impl AppLauncher {
     fn build_power_row(&self, action: PowerAction) -> Overlay {
         let inner = Box::new(Orientation::Horizontal, 9);
         inner.set_valign(Align::Center);
-        inner.append(&Image::builder().icon_name(action.icon()).pixel_size(14).build());
+        inner.append(
+            &Image::builder()
+                .icon_name(action.icon())
+                .pixel_size(14)
+                .build(),
+        );
         inner.append(
             &Label::builder()
                 .label(action.label())
@@ -2443,7 +2469,12 @@ impl AppLauncher {
             .halign(Align::Center)
             .valign(Align::Center)
             .build();
-        inner.append(&Image::builder().icon_name(action.icon()).pixel_size(15).build());
+        inner.append(
+            &Image::builder()
+                .icon_name(action.icon())
+                .pixel_size(15)
+                .build(),
+        );
         inner.append(
             &Label::builder()
                 .label(action.label())
@@ -2559,9 +2590,13 @@ impl AppLauncher {
             if already_pinned {
                 let d = dock_pin.clone();
                 let id = e_pin.app_id.clone();
-                items.push(MenuItem::action("window-pin", "Unpin dari Dock", move || {
-                    d.unpin_app(&id);
-                }));
+                items.push(MenuItem::action(
+                    "window-pin",
+                    "Unpin dari Dock",
+                    move || {
+                        d.unpin_app(&id);
+                    },
+                ));
             } else if !e_pin.app_id.is_empty() && !e_pin.bin.is_empty() {
                 let d = dock_pin.clone();
                 let pinned = PinnedApp {

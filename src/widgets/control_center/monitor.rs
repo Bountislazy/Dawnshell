@@ -90,8 +90,20 @@ fn draw_perf_graph(
         cr.new_sub_path();
         cr.arc(wf - rad, rad, rad, -std::f64::consts::FRAC_PI_2, 0.0);
         cr.arc(wf - rad, hf - rad, rad, 0.0, std::f64::consts::FRAC_PI_2);
-        cr.arc(rad, hf - rad, rad, std::f64::consts::FRAC_PI_2, std::f64::consts::PI);
-        cr.arc(rad, rad, rad, std::f64::consts::PI, 3.0 * std::f64::consts::FRAC_PI_2);
+        cr.arc(
+            rad,
+            hf - rad,
+            rad,
+            std::f64::consts::FRAC_PI_2,
+            std::f64::consts::PI,
+        );
+        cr.arc(
+            rad,
+            rad,
+            rad,
+            std::f64::consts::PI,
+            3.0 * std::f64::consts::FRAC_PI_2,
+        );
         cr.close_path();
     };
 
@@ -573,7 +585,8 @@ pub(super) fn update_monitor_ui(mon: &MonitorRefs) {
     mon.cpu_val.set_label(&format!("{cpu_pct:.0}%"));
     let cores = read_cpu_cores();
     if let Some(ghz) = read_cpu_ghz() {
-        mon.cpu_sub.set_label(&format!("{cores} cores · {ghz:.2} GHz"));
+        mon.cpu_sub
+            .set_label(&format!("{cores} cores · {ghz:.2} GHz"));
     } else {
         mon.cpu_sub.set_label(&format!("{cores} cores"));
     }
@@ -609,8 +622,11 @@ pub(super) fn update_monitor_ui(mon: &MonitorRefs) {
     push_history(&mon.net_tx_hist, tx_kbps);
     mon.net_graph.queue_draw();
     mon.net_val.set_label(&fmt_rate(rx_kbps));
-    mon.net_sub
-        .set_label(&format!("↓ {} · ↑ {}", fmt_rate(rx_kbps), fmt_rate(tx_kbps)));
+    mon.net_sub.set_label(&format!(
+        "↓ {} · ↑ {}",
+        fmt_rate(rx_kbps),
+        fmt_rate(tx_kbps)
+    ));
 
     // Battery
     if let Some((cap, charging)) = read_battery_info() {
@@ -692,7 +708,11 @@ fn read_cpu_ghz() -> Option<f64> {
     let mut count = 0usize;
     for line in text.lines() {
         if let Some(rest) = line.strip_prefix("cpu MHz") {
-            if let Some(val) = rest.split(':').nth(1).and_then(|v| v.trim().parse::<f64>().ok()) {
+            if let Some(val) = rest
+                .split(':')
+                .nth(1)
+                .and_then(|v| v.trim().parse::<f64>().ok())
+            {
                 sum += val;
                 count += 1;
             }
@@ -785,11 +805,7 @@ fn read_loadavg() -> Option<(String, String, String)> {
     if parts.len() < 4 {
         return None;
     }
-    let procs = parts[3]
-        .split('/')
-        .nth(1)
-        .unwrap_or(parts[3])
-        .to_string();
+    let procs = parts[3].split('/').nth(1).unwrap_or(parts[3]).to_string();
     Some((parts[0].to_string(), parts[1].to_string(), procs))
 }
 

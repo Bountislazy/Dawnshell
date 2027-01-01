@@ -9,10 +9,10 @@ use crate::motion;
 use crate::settings::{BarEdge, BarStyle, Settings, WallpaperLayout};
 use gtk::prelude::*;
 use gtk::{
-    gdk, gio, glib, Align, Application, ApplicationWindow, Box, Button, ContentFit,
-    Entry, EventControllerKey, EventControllerScroll, EventControllerScrollFlags, FileDialog,
-    FileFilter, FlowBox, GestureClick, Image, Label, Orientation, Overflow, Overlay, Picture,
-    ScrolledWindow, SelectionMode, Stack, StackTransitionType,
+    gdk, gio, glib, Align, Application, ApplicationWindow, Box, Button, ContentFit, Entry,
+    EventControllerKey, EventControllerScroll, EventControllerScrollFlags, FileDialog, FileFilter,
+    FlowBox, GestureClick, Image, Label, Orientation, Overflow, Overlay, Picture, ScrolledWindow,
+    SelectionMode, Stack, StackTransitionType,
 };
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
@@ -72,11 +72,7 @@ pub struct WallpaperPicker {
 }
 
 impl WallpaperPicker {
-    pub fn new(
-        app: &Application,
-        desktop: DesktopHandle,
-        settings: Rc<RefCell<Settings>>,
-    ) -> Self {
+    pub fn new(app: &Application, desktop: DesktopHandle, settings: Rc<RefCell<Settings>>) -> Self {
         let window = ApplicationWindow::builder()
             .application(app)
             .decorated(false)
@@ -471,8 +467,14 @@ impl WallpaperPicker {
                         }
                         let snap = p_end.slanted_target.get().round();
                         // Sedikit bias arah bila swipe cukup jauh
-                        let bias = if ox.abs() > 40.0 && (snap - p_end.slanted_target.get()).abs() < 0.15 {
-                            if ox < 0.0 { 1.0 } else { -1.0 }
+                        let bias = if ox.abs() > 40.0
+                            && (snap - p_end.slanted_target.get()).abs() < 0.15
+                        {
+                            if ox < 0.0 {
+                                1.0
+                            } else {
+                                -1.0
+                            }
                         } else {
                             0.0
                         };
@@ -636,7 +638,11 @@ impl WallpaperPicker {
             WallMode::Static
         };
         self.mode.set(init_mode);
-        motion::set_class(&self.static_tab_btn, "active", init_mode == WallMode::Static);
+        motion::set_class(
+            &self.static_tab_btn,
+            "active",
+            init_mode == WallMode::Static,
+        );
         motion::set_class(&self.live_tab_btn, "active", init_mode == WallMode::Live);
 
         self.apply_toolbar_mode();
@@ -1096,7 +1102,9 @@ impl WallpaperPicker {
     }
 
     fn pick_folder(&self) {
-        let dialog = FileDialog::builder().title("Pilih Folder Wallpaper").build();
+        let dialog = FileDialog::builder()
+            .title("Pilih Folder Wallpaper")
+            .build();
         dialog.set_initial_folder(Some(&gio::File::for_path(self.wallpaper_dir())));
 
         self.close();
@@ -1186,4 +1194,3 @@ fn make_toolbar_action(icon: &str, label: &str, tooltip: &str, css: &str) -> But
         .css_classes([css])
         .build()
 }
-

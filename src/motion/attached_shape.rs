@@ -188,7 +188,11 @@ impl IrisAnimator {
             self.t = (self.t + dt_secs / eff_dur).clamp(0.0, 1.0);
         }
         let p = ease_out_quad(self.t);
-        self.reveal = if self.opening { p } else { (1.0 - p).clamp(0.0, 1.0) };
+        self.reveal = if self.opening {
+            p
+        } else {
+            (1.0 - p).clamp(0.0, 1.0)
+        };
         if self.t >= 1.0 {
             self.reveal = if self.opening { 1.0 } else { 0.0 };
             self.active = false;
@@ -487,8 +491,14 @@ pub fn draw_morph_attached(
         return;
     }
 
-    let el = ear_left.clamp(0.0, EAR_RADIUS).min(bh * 0.48).min(bw * 0.30);
-    let er = ear_right.clamp(0.0, EAR_RADIUS).min(bh * 0.48).min(bw * 0.30);
+    let el = ear_left
+        .clamp(0.0, EAR_RADIUS)
+        .min(bh * 0.48)
+        .min(bw * 0.30);
+    let er = ear_right
+        .clamp(0.0, EAR_RADIUS)
+        .min(bh * 0.48)
+        .min(bw * 0.30);
     let bl_ear = edge_ear_left.clamp(0.0, EAR_RADIUS).min(bh * 0.45);
     let br_ear = edge_ear_right.clamp(0.0, EAR_RADIUS).min(bh * 0.45);
 
@@ -570,86 +580,6 @@ pub fn draw_morph_attached(
 
     cr.set_source_rgba(fill_rgb.0, fill_rgb.1, fill_rgb.2, 1.0);
     let _ = cr.fill();
-    let _ = cr.restore();
-}
-
-/// Gambar kartu popout mengambang (mode Detached: macOS / Island / Pill) dengan morph mulus.
-pub fn draw_morph_detached(
-    cr: &cairo::Context,
-    bx: f64,
-    by: f64,
-    bw: f64,
-    bh: f64,
-    radius: f64,
-    macos: bool,
-    light: bool,
-    opacity: f64,
-) {
-    if bw < 6.0 || bh < 6.0 || opacity <= 0.01 {
-        return;
-    }
-    let r = radius.min(bw * 0.5).min(bh * 0.5).max(2.0);
-    let trace = |cr: &cairo::Context| {
-        cr.new_path();
-        cr.arc(bx + bw - r, by + r, r, -FRAC_PI_2, 0.0);
-        cr.arc(bx + bw - r, by + bh - r, r, 0.0, FRAC_PI_2);
-        cr.arc(bx + r, by + bh - r, r, FRAC_PI_2, PI);
-        cr.arc(bx + r, by + r, r, PI, 3.0 * FRAC_PI_2);
-        cr.close_path();
-    };
-
-    let _ = cr.save();
-    cr.set_operator(cairo::Operator::Over);
-
-    // Bayangan lembut multi-lapis (mode macOS tanpa shadow)
-    for (dy, lw, a) in if macos {
-        [(0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)]
-    } else {
-        [(4.0, 12.0, 0.06), (2.0, 6.0, 0.09), (1.0, 2.5, 0.12)]
-    } {
-        let _ = cr.save();
-        cr.translate(0.0, dy);
-        trace(cr);
-        cr.set_source_rgba(0.0, 0.0, 0.0, a * opacity);
-        cr.set_line_width(lw);
-        let _ = cr.stroke();
-        let _ = cr.restore();
-    }
-
-    trace(cr);
-    if macos {
-        // Mode macOS: morph transparan, latar digambar kartu itu sendiri
-        cr.set_source_rgba(0.0, 0.0, 0.0, 0.0);
-    } else if light {
-        cr.set_source_rgba(244.0 / 255.0, 244.0 / 255.0, 246.0 / 255.0, 0.92 * opacity);
-    } else {
-        let (fill_rgb, _) = theme_rgb();
-        cr.set_source_rgba(fill_rgb.0, fill_rgb.1, fill_rgb.2, opacity);
-    }
-    let _ = cr.fill();
-
-    // Hairline sheen atas tipis (atau border halus kaca untuk mode macOS)
-    if macos {
-        // Tanpa outline luar di mode macOS
-    } else if light {
-        trace(cr);
-        cr.set_source_rgba(0.0, 0.0, 0.0, 0.08 * opacity);
-        cr.set_line_width(1.0);
-        let _ = cr.stroke();
-    } else if macos {
-        trace(cr);
-        cr.set_source_rgba(1.0, 1.0, 1.0, 0.16 * opacity);
-        cr.set_line_width(1.0);
-        let _ = cr.stroke();
-    } else {
-        cr.new_path();
-        cr.move_to(bx + r, by + 0.5);
-        cr.line_to(bx + bw - r, by + 0.5);
-        cr.set_source_rgba(1.0, 1.0, 1.0, 0.07 * opacity);
-        cr.set_line_width(1.0);
-        let _ = cr.stroke();
-    }
-
     let _ = cr.restore();
 }
 

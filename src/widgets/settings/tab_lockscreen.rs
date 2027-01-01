@@ -54,11 +54,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     body.append(&section_heading("Elemen Widget"));
     let mut elem_blob = SettingsBlob::new();
 
-    let sw_avatar = make_synced_switch(
-        ctx,
-        |s| s.lock_show_avatar,
-        |s, v| s.lock_show_avatar = v,
-    );
+    let sw_avatar = make_synced_switch(ctx, |s| s.lock_show_avatar, |s, v| s.lock_show_avatar = v);
     let (r_avatar, _) = build_row(
         ctx,
         &scroller,
@@ -92,11 +88,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     );
     elem_blob.add_row(&r_date);
 
-    let sw_sec = make_synced_switch(
-        ctx,
-        |s| s.lock_show_seconds,
-        |s, v| s.lock_show_seconds = v,
-    );
+    let sw_sec = make_synced_switch(ctx, |s| s.lock_show_seconds, |s, v| s.lock_show_seconds = v);
     let (r_sec, _) = build_row(
         ctx,
         &scroller,
@@ -113,11 +105,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     );
     elem_blob.add_row(&r_sec);
 
-    let sw_bat = make_synced_switch(
-        ctx,
-        |s| s.lock_show_battery,
-        |s, v| s.lock_show_battery = v,
-    );
+    let sw_bat = make_synced_switch(ctx, |s| s.lock_show_battery, |s, v| s.lock_show_battery = v);
     let (r_bat, _) = build_row(
         ctx,
         &scroller,
@@ -134,11 +122,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     );
     elem_blob.add_row(&r_bat);
 
-    let sw_pwr = make_synced_switch(
-        ctx,
-        |s| s.lock_show_power,
-        |s, v| s.lock_show_power = v,
-    );
+    let sw_pwr = make_synced_switch(ctx, |s| s.lock_show_power, |s, v| s.lock_show_power = v);
     let (r_pwr, _) = build_row(
         ctx,
         &scroller,

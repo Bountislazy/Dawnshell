@@ -530,7 +530,8 @@ impl CaptureOverlay {
             if kind == DragKind::Draw {
                 let cx = (ox + dx).clamp(0.0, w_max);
                 let cy = (oy + dy).clamp(0.0, h_max);
-                c_du.selection.set(Some(Region::from_points(ox, oy, cx, cy)));
+                c_du.selection
+                    .set(Some(Region::from_points(ox, oy, cx, cy)));
             } else if let Some(init) = c_du.drag_init_reg.get() {
                 c_du.scope.set(CaptureScope::Area);
                 let updated = apply_drag_transform(kind, init, dx, dy, w_max, h_max);
@@ -614,7 +615,8 @@ impl CaptureOverlay {
         run_bg(capture::capture_fullscreen_freeze, move |res| {
             if let Ok(path) = res {
                 this.freeze_pic.set_filename(Some(&path));
-                this.freeze_pic.set_visible(this.mode.get() == CaptureMode::Screenshot);
+                this.freeze_pic
+                    .set_visible(this.mode.get() == CaptureMode::Screenshot);
                 if let Some(old) = this.freeze_path.borrow_mut().replace(path) {
                     let _ = fs::remove_file(old);
                 }
@@ -812,7 +814,10 @@ impl CaptureOverlay {
             },
             move |res| match res {
                 Ok((path, copied)) => {
-                    capture::notify("Screenshot Disimpan", &format!("Tersimpan di {}", path.display()));
+                    capture::notify(
+                        "Screenshot Disimpan",
+                        &format!("Tersimpan di {}", path.display()),
+                    );
                     review.show_screenshot(path, copied)
                 }
                 Err(err) => review.show_error("Anotasi Gagal", &err),
@@ -877,7 +882,11 @@ impl CaptureOverlay {
     }
 
     /// Sesuaikan koordinat region logis GTK ke resolusi piksel asli PNG freeze (penting untuk HiDPI / fractional scale).
-    fn scale_region_for_freeze(&self, reg: Option<Region>, freeze: Option<&std::path::Path>) -> Option<Region> {
+    fn scale_region_for_freeze(
+        &self,
+        reg: Option<Region>,
+        freeze: Option<&std::path::Path>,
+    ) -> Option<Region> {
         let r = reg?;
         let cw = self.canvas.width() as f64;
         let ch = self.canvas.height() as f64;
@@ -1054,21 +1063,11 @@ fn apply_drag_transform(
         }
         DragKind::ResizeTR => {
             let ty = (iy + dy).clamp(0.0, iy + ih - min_sz);
-            (
-                ix,
-                ty,
-                (iw + dx).clamp(min_sz, w_max - ix),
-                ih + (iy - ty),
-            )
+            (ix, ty, (iw + dx).clamp(min_sz, w_max - ix), ih + (iy - ty))
         }
         DragKind::ResizeBL => {
             let tx = (ix + dx).clamp(0.0, ix + iw - min_sz);
-            (
-                tx,
-                iy,
-                iw + (ix - tx),
-                (ih + dy).clamp(min_sz, h_max - iy),
-            )
+            (tx, iy, iw + (ix - tx), (ih + dy).clamp(min_sz, h_max - iy))
         }
         DragKind::ResizeBR => (
             ix,
@@ -1128,9 +1127,27 @@ fn draw_serpantinum_overlay(
             let (br, bg, bb) = pal.bg_rgb();
             cr.new_path();
             cr.arc(bx + bw - r, by + r, r, -std::f64::consts::FRAC_PI_2, 0.0);
-            cr.arc(bx + bw - r, by + bh - r, r, 0.0, std::f64::consts::FRAC_PI_2);
-            cr.arc(bx + r, by + bh - r, r, std::f64::consts::FRAC_PI_2, std::f64::consts::PI);
-            cr.arc(bx + r, by + r, r, std::f64::consts::PI, 1.5 * std::f64::consts::PI);
+            cr.arc(
+                bx + bw - r,
+                by + bh - r,
+                r,
+                0.0,
+                std::f64::consts::FRAC_PI_2,
+            );
+            cr.arc(
+                bx + r,
+                by + bh - r,
+                r,
+                std::f64::consts::FRAC_PI_2,
+                std::f64::consts::PI,
+            );
+            cr.arc(
+                bx + r,
+                by + r,
+                r,
+                std::f64::consts::PI,
+                1.5 * std::f64::consts::PI,
+            );
             cr.close_path();
             cr.set_source_rgba(br, bg, bb, 0.94);
             let _ = cr.fill_preserve();
@@ -1176,19 +1193,18 @@ fn draw_serpantinum_overlay(
 
     // 4 titik sudut agar mudah terlihat bahwa kotak bisa di-resize
     let handle_r = 4.5;
-    for (cx, cy) in [
-        (rx, ry),
-        (rx + rw, ry),
-        (rx, ry + rh),
-        (rx + rw, ry + rh),
-    ] {
+    for (cx, cy) in [(rx, ry), (rx + rw, ry), (rx, ry + rh), (rx + rw, ry + rh)] {
         cr.arc(cx, cy, handle_r, 0.0, std::f64::consts::TAU);
         let _ = cr.fill();
     }
 
     // Pill label dimensi live (W × H)
     let dim_text = format!("{} × {}", reg.w, reg.h);
-    cr.select_font_face("sans-serif", cairo::FontSlant::Normal, cairo::FontWeight::Bold);
+    cr.select_font_face(
+        "sans-serif",
+        cairo::FontSlant::Normal,
+        cairo::FontWeight::Bold,
+    );
     cr.set_font_size(11.5);
     if let Ok(ext) = cr.text_extents(&dim_text) {
         let pad_x = 9.0;

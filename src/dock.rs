@@ -2,15 +2,13 @@ use crate::context_menu::{self, MenuItem};
 use crate::icons;
 use crate::ipc::{close_window, focus_window, kill_window, minimize_window, WindowInfo};
 use crate::motion;
-use crate::motion::attached_shape::{
-    content_margins_with, AttachEdge, AttachedShape, DockSide,
-};
+use crate::motion::attached_shape::{content_margins_with, AttachEdge, AttachedShape, DockSide};
 use crate::settings::{DockStyle, PinnedApp, Settings};
 use gtk::cairo;
 use gtk::prelude::*;
 use gtk::{
-    gdk, glib, Align, Application, ApplicationWindow, Box, Button, EventControllerMotion,
-    DropTarget, IconTheme, Image, Label, Orientation, Overflow, Overlay, PositionType,
+    gdk, glib, Align, Application, ApplicationWindow, Box, Button, DropTarget,
+    EventControllerMotion, IconTheme, Image, Label, Orientation, Overflow, Overlay, PositionType,
     PropagationPhase, Separator,
 };
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
@@ -302,7 +300,12 @@ impl DockHandle {
     /// bentuk/kilap dari kelas CSS. Klasik memakai bentuk menempel
     /// Cairo; gaya lain mengambang dengan latar CSS.
     fn apply_dock_scale(&self, scale: f32) {
-        for class in ["dock-scale-60", "dock-scale-70", "dock-scale-80", "dock-scale-90"] {
+        for class in [
+            "dock-scale-60",
+            "dock-scale-70",
+            "dock-scale-80",
+            "dock-scale-90",
+        ] {
             self.wrapper.remove_css_class(class);
         }
         let pct = (scale.clamp(0.6, 1.0) * 100.0).round() as i32;
@@ -444,7 +447,10 @@ impl DockHandle {
             "render windows={:?}",
             windows
                 .iter()
-                .map(|w| format!("{}|{}|active={}|min={}", w.app_id, w.title, w.active, w.minimized))
+                .map(|w| format!(
+                    "{}|{}|active={}|min={}",
+                    w.app_id, w.title, w.active, w.minimized
+                ))
                 .collect::<Vec<_>>()
         ));
         while let Some(child) = self.items.first_child() {
@@ -493,13 +499,8 @@ impl DockHandle {
                 })
                 .or_else(|| Some("application-x-executable".to_string()));
 
-            let btn = self.build_dock_button(
-                app.clone(),
-                true,
-                icon_name.as_deref(),
-                icon_px,
-                &matches,
-            );
+            let btn =
+                self.build_dock_button(app.clone(), true, icon_name.as_deref(), icon_px, &matches);
             self.items.append(&btn);
         }
 
@@ -633,7 +634,11 @@ impl DockHandle {
         } else if windows.len() > 1 {
             let min_count = windows.iter().filter(|w| w.minimized).count();
             if min_count > 0 {
-                format!("{} ({} jendela, {min_count} minimized)", app.name, windows.len())
+                format!(
+                    "{} ({} jendela, {min_count} minimized)",
+                    app.name,
+                    windows.len()
+                )
             } else {
                 format!("{} ({} jendela aktif)", app.name, windows.len())
             }
@@ -807,9 +812,13 @@ impl DockHandle {
             if is_pinned {
                 let h = dock_ctx.clone();
                 let id = app_ctx.app_id.clone();
-                items.push(MenuItem::action("window-pin", "Unpin dari Dock", move || {
-                    h.unpin_app(&id);
-                }));
+                items.push(MenuItem::action(
+                    "window-pin",
+                    "Unpin dari Dock",
+                    move || {
+                        h.unpin_app(&id);
+                    },
+                ));
             } else if !app_ctx.app_id.is_empty() {
                 let h = dock_ctx.clone();
                 let pin_item = app_ctx.clone();
@@ -857,9 +866,13 @@ impl DockHandle {
                     .or_else(|| wins_ctx.first())
                     .map(|w| w.id.clone());
                 if let Some(wid) = close_target {
-                    items.push(MenuItem::action("window-close-symbolic", "Close", move || {
-                        close_window(&wid);
-                    }));
+                    items.push(MenuItem::action(
+                        "window-close-symbolic",
+                        "Close",
+                        move || {
+                            close_window(&wid);
+                        },
+                    ));
                 }
 
                 // End Task (kill paksa semua jendela/PID terkait)
@@ -973,9 +986,7 @@ where
     items.set_margin_top(top);
     items.set_margin_bottom(bottom);
 
-    let wrapper = Overlay::builder()
-        .css_classes(["dock-container"])
-        .build();
+    let wrapper = Overlay::builder().css_classes(["dock-container"]).build();
     wrapper.set_child(Some(&shape.area));
     wrapper.add_overlay(&items);
     wrapper.set_measure_overlay(&items, true);
@@ -1089,7 +1100,10 @@ where
         let h = handle.clone();
         move || {
             h.leave_gen.set(h.leave_gen.get().wrapping_add(1));
-            if h.visible_pref.get() && h.auto_hide.get() && h.has_maximized.get() && !h.peeking.get()
+            if h.visible_pref.get()
+                && h.auto_hide.get()
+                && h.has_maximized.get()
+                && !h.peeking.get()
             {
                 h.peeking.set(true);
                 h.sync_visibility();

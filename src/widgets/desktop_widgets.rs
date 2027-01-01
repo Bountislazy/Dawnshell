@@ -6,7 +6,7 @@ use gtk::cairo;
 use gtk::prelude::*;
 use gtk::{
     gdk, gio, glib, Align, Application, ApplicationWindow, Box, Button, EventControllerKey, Fixed,
-    GestureDrag, Grid, Image, Label, Orientation, Overlay, Overflow, PolicyType, ProgressBar,
+    GestureDrag, Grid, Image, Label, Orientation, Overflow, Overlay, PolicyType, ProgressBar,
     Revealer, RevealerTransitionType, ScrolledWindow, TextView,
 };
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -34,11 +34,10 @@ pub enum WidgetKind {
     Notes,
     User,
     Uptime,
-    Cloud,
 }
 
 impl WidgetKind {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 14] = [
         Self::Clock,
         Self::Usage,
         Self::Tasks,
@@ -53,7 +52,6 @@ impl WidgetKind {
         Self::Notes,
         Self::User,
         Self::Uptime,
-        Self::Cloud,
     ];
 
     pub fn label(self) -> &'static str {
@@ -72,7 +70,6 @@ impl WidgetKind {
             Self::Notes => "Catatan",
             Self::User => "Profil",
             Self::Uptime => "Uptime",
-            Self::Cloud => "Cloud",
         }
     }
 
@@ -92,7 +89,6 @@ impl WidgetKind {
             Self::Notes => "accessories-text-editor-symbolic",
             Self::User => "avatar-default-symbolic",
             Self::Uptime => "document-open-recent-symbolic",
-            Self::Cloud => "folder-remote-symbolic",
         }
     }
 
@@ -125,7 +121,10 @@ pub struct WidgetInstance {
 
 #[derive(Debug, Clone, Copy)]
 enum DragMode {
-    Move { sx: f64, sy: f64 },
+    Move {
+        sx: f64,
+        sy: f64,
+    },
     Resize {
         sx: f64,
         sy: f64,
@@ -263,7 +262,13 @@ pub fn dashboard_preset_widgets(screen_w: f64, screen_h: f64) -> Vec<WidgetInsta
         make(2, WidgetKind::Usage, left_x, 282.0, 0),
         make(3, WidgetKind::Tasks, left_x, 428.0, 0),
         make(4, WidgetKind::Media, left_x, (h - 270.0).max(588.0), 0),
-        make(5, WidgetKind::Weather, mid_x, (h * 0.44).clamp(320.0, 440.0), 0),
+        make(
+            5,
+            WidgetKind::Weather,
+            mid_x,
+            (h * 0.44).clamp(320.0, 440.0),
+            0,
+        ),
         make(6, WidgetKind::Focus, right_x, 56.0, 0),
         make(7, WidgetKind::Calendar, right_x, 184.0, 0),
         make(8, WidgetKind::Network, right_x, 396.0, 0),
@@ -317,7 +322,11 @@ fn scale_step_index(scale: f64) -> usize {
     SCALE_STEPS
         .iter()
         .enumerate()
-        .min_by(|(_, a), (_, b)| ((*a - scale).abs()).partial_cmp(&(*b - scale).abs()).unwrap())
+        .min_by(|(_, a), (_, b)| {
+            ((*a - scale).abs())
+                .partial_cmp(&(*b - scale).abs())
+                .unwrap()
+        })
         .map(|(i, _)| i)
         .unwrap_or(2)
 }
@@ -487,7 +496,12 @@ impl DesktopWidgets {
         let style_btn = make_tool_btn("object-flip-horizontal-symbolic", "Gaya", None);
         let script_lbl = Label::new(Some(settings.borrow().lyrics_script.short_label()));
         let script_inner = Box::new(Orientation::Horizontal, 6);
-        script_inner.append(&Image::builder().icon_name("preferences-desktop-locale-symbolic").pixel_size(14).build());
+        script_inner.append(
+            &Image::builder()
+                .icon_name("preferences-desktop-locale-symbolic")
+                .pixel_size(14)
+                .build(),
+        );
         script_inner.append(&script_lbl);
         let script_btn = Button::builder()
             .child(&script_inner)
@@ -731,8 +745,7 @@ impl DesktopWidgets {
                             // Widget tidak boleh menabrak menu bar / bar atas
                             let ny = (((sy + oy) / 8.0).round() * 8.0).clamp(48.0, max_y.max(48.0));
 
-                            if let Some(entry) =
-                                d.widgets_map.borrow().iter().find(|e| e.id == wid)
+                            if let Some(entry) = d.widgets_map.borrow().iter().find(|e| e.id == wid)
                             {
                                 d.fixed.move_(&entry.wrapper, nx, ny);
                             }
@@ -801,14 +814,15 @@ impl DesktopWidgets {
                             let old_cy = sy + sh * 0.5;
                             let new_cx = old_cx + world_shift_x;
                             let new_cy = old_cy + world_shift_y;
-                            let nx = (new_cx - nw * 0.5).clamp(0.0, (max_screen_w - min_w).max(0.0));
-                            let ny = (new_cy - nh * 0.5).clamp(0.0, (max_screen_h - min_h).max(0.0));
+                            let nx =
+                                (new_cx - nw * 0.5).clamp(0.0, (max_screen_w - min_w).max(0.0));
+                            let ny =
+                                (new_cy - nh * 0.5).clamp(0.0, (max_screen_h - min_h).max(0.0));
 
                             let iw = nw.round() as i32;
                             let ih = nh.round() as i32;
                             let mut height_changed = false;
-                            if let Some(entry) =
-                                d.widgets_map.borrow().iter().find(|e| e.id == wid)
+                            if let Some(entry) = d.widgets_map.borrow().iter().find(|e| e.id == wid)
                             {
                                 // Aktifkan ScrolledWindow(External) dengan ukuran eksplisit `iw x ih`
                                 // agar widget bebas diperkecil maupun diperbesar tanpa batas natural GTK4!
@@ -1441,7 +1455,6 @@ impl DesktopWidgets {
                 None,
             ),
             WidgetKind::Uptime => build_uptime_face(inst.style),
-            WidgetKind::Cloud => build_cloud_face(),
             WidgetKind::Visualizer => (
                 crate::widgets::visualizer::build_visualizer_face(
                     inst.style,
@@ -1582,7 +1595,13 @@ pub(crate) fn build_analog_canvas(size: i32) -> (gtk::DrawingArea, AnalogState) 
             let rad = r * (0.35 + ((seed / 7.0) % 0.6));
             let tw = 0.25 + 0.55 * ((ss * 0.9 + i as f64 * 1.7).sin() * 0.5 + 0.5);
             cr.set_source_rgba(tr, tg, tb, tw * 0.7);
-            cr.arc(cx + rad * ang.cos(), cy + rad * ang.sin(), if i % 7 == 0 { 1.6 } else { 0.9 }, 0.0, std::f64::consts::TAU);
+            cr.arc(
+                cx + rad * ang.cos(),
+                cy + rad * ang.sin(),
+                if i % 7 == 0 { 1.6 } else { 0.9 },
+                0.0,
+                std::f64::consts::TAU,
+            );
             let _ = cr.fill();
         }
         // cincin luar + arc menit
@@ -1594,29 +1613,52 @@ pub(crate) fn build_analog_canvas(size: i32) -> (gtk::DrawingArea, AnalogState) 
         cr.set_line_cap(cairo::LineCap::Round);
         cr.set_source_rgba(ar, ag, ab, 0.95);
         let mfrac = (mm + ss / 60.0) / 60.0;
-        cr.arc(cx, cy, r - 2.0, -std::f64::consts::FRAC_PI_2, -std::f64::consts::FRAC_PI_2 + mfrac * std::f64::consts::TAU);
+        cr.arc(
+            cx,
+            cy,
+            r - 2.0,
+            -std::f64::consts::FRAC_PI_2,
+            -std::f64::consts::FRAC_PI_2 + mfrac * std::f64::consts::TAU,
+        );
         let _ = cr.stroke();
         // tick jam
         for i in 0..12 {
             let a = i as f64 / 12.0 * std::f64::consts::TAU - std::f64::consts::FRAC_PI_2;
-            let (r1, r2) = if i % 3 == 0 { (r - 16.0, r - 8.0) } else { (r - 13.0, r - 8.0) };
+            let (r1, r2) = if i % 3 == 0 {
+                (r - 16.0, r - 8.0)
+            } else {
+                (r - 13.0, r - 8.0)
+            };
             cr.set_line_width(if i % 3 == 0 { 3.0 } else { 1.6 });
             cr.set_source_rgba(tr, tg, tb, if i % 3 == 0 { 0.9 } else { 0.45 });
             cr.move_to(cx + r1 * a.cos(), cy + r1 * a.sin());
             cr.line_to(cx + r2 * a.cos(), cy + r2 * a.sin());
             let _ = cr.stroke();
         }
-        let hand = |cr: &cairo::Context, frac: f64, len: f64, width: f64, rgba: (f64, f64, f64, f64)| {
-            let a = frac * std::f64::consts::TAU - std::f64::consts::FRAC_PI_2;
-            cr.set_line_width(width);
-            cr.set_line_cap(cairo::LineCap::Round);
-            cr.set_source_rgba(rgba.0, rgba.1, rgba.2, rgba.3);
-            cr.move_to(cx - len * 0.14 * a.cos(), cy - len * 0.14 * a.sin());
-            cr.line_to(cx + len * a.cos(), cy + len * a.sin());
-            let _ = cr.stroke();
-        };
-        hand(cr, ((hh % 12.0) + mm / 60.0) / 12.0, r * 0.52, 6.0, (tr, tg, tb, 0.96));
-        hand(cr, (mm + ss / 60.0) / 60.0, r * 0.76, 4.0, (tr, tg, tb, 0.88));
+        let hand =
+            |cr: &cairo::Context, frac: f64, len: f64, width: f64, rgba: (f64, f64, f64, f64)| {
+                let a = frac * std::f64::consts::TAU - std::f64::consts::FRAC_PI_2;
+                cr.set_line_width(width);
+                cr.set_line_cap(cairo::LineCap::Round);
+                cr.set_source_rgba(rgba.0, rgba.1, rgba.2, rgba.3);
+                cr.move_to(cx - len * 0.14 * a.cos(), cy - len * 0.14 * a.sin());
+                cr.line_to(cx + len * a.cos(), cy + len * a.sin());
+                let _ = cr.stroke();
+            };
+        hand(
+            cr,
+            ((hh % 12.0) + mm / 60.0) / 12.0,
+            r * 0.52,
+            6.0,
+            (tr, tg, tb, 0.96),
+        );
+        hand(
+            cr,
+            (mm + ss / 60.0) / 60.0,
+            r * 0.76,
+            4.0,
+            (tr, tg, tb, 0.88),
+        );
         hand(cr, ss / 60.0, r * 0.84, 1.8, (ar, ag, ab, 1.0));
         // inti matahari
         let core = cairo::RadialGradient::new(cx, cy, 0.0, cx, cy, 9.0);
@@ -1782,7 +1824,12 @@ fn build_battery_face(style: u8) -> (Box, Option<LiveBinding>) {
             .label("--%")
             .css_classes(["dw-value"])
             .build();
-        pill.append(&Image::builder().icon_name("battery-good-symbolic").pixel_size(18).build());
+        pill.append(
+            &Image::builder()
+                .icon_name("battery-good-symbolic")
+                .pixel_size(18)
+                .build(),
+        );
         pill.append(&val);
         let binding = LiveBinding {
             update: std::boxed::Box::new(move |m| {
@@ -1910,7 +1957,10 @@ fn build_calendar_face(style: u8) -> (Box, Option<LiveBinding>) {
 }
 
 fn build_user_face(s: &Settings, style: u8) -> Box {
-    let av = AvatarView::new(if style == 1 { 56 } else { 42 }, s.profile_avatar.as_deref());
+    let av = AvatarView::new(
+        if style == 1 { 56 } else { 42 },
+        s.profile_avatar.as_deref(),
+    );
     let name = s
         .profile_name
         .clone()
@@ -2004,62 +2054,6 @@ fn build_notes_face(
     card
 }
 
-fn build_cloud_face() -> (Box, Option<LiveBinding>) {
-    let card = Box::builder()
-        .orientation(Orientation::Vertical)
-        .spacing(4)
-        .width_request(196)
-        .css_classes(["dw-card"])
-        .build();
-    let head = Box::new(Orientation::Horizontal, 6);
-    head.append(
-        &Image::builder()
-            .icon_name("folder-remote-symbolic")
-            .pixel_size(14)
-            .build(),
-    );
-    head.append(
-        &Label::builder()
-            .label("GOOGLE DRIVE")
-            .halign(Align::Start)
-            .css_classes(["dw-title"])
-            .build(),
-    );
-    let val = Label::builder()
-        .label("--")
-        .halign(Align::Start)
-        .css_classes(["dw-sub"])
-        .build();
-    let sub = Label::builder()
-        .label("")
-        .halign(Align::Start)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .max_width_chars(24)
-        .css_classes(["dw-title"])
-        .build();
-    card.append(&head);
-    card.append(&val);
-    card.append(&sub);
-
-    let tick_count = Rc::new(Cell::new(0u32));
-    let binding = LiveBinding {
-        update: std::boxed::Box::new(move |_| {
-            let n = tick_count.get();
-            tick_count.set(n.wrapping_add(1));
-            // Perbarui status cloud hanya tiap ~15 tick (~30 dtk) agar 0 beban CPU
-            if n.is_multiple_of(15) {
-                let (connected, count, summary) = crate::cloud::status_summary();
-                val.set_label(if connected { "Terhubung" } else { "Belum Login" });
-                sub.set_label(&if count > 0 {
-                    format!("{count} folder • {summary}")
-                } else {
-                    summary
-                });
-            }
-        }),
-    };
-    (card, Some(binding))
-}
 
 fn build_uptime_face(style: u8) -> (Box, Option<LiveBinding>) {
     if style == 1 {
@@ -2068,11 +2062,13 @@ fn build_uptime_face(style: u8) -> (Box, Option<LiveBinding>) {
             .spacing(8)
             .css_classes(["dw-card"])
             .build();
-        let val = Label::builder()
-            .label("--")
-            .css_classes(["dw-sub"])
-            .build();
-        pill.append(&Image::builder().icon_name("preferences-system-time-symbolic").pixel_size(14).build());
+        let val = Label::builder().label("--").css_classes(["dw-sub"]).build();
+        pill.append(
+            &Image::builder()
+                .icon_name("preferences-system-time-symbolic")
+                .pixel_size(14)
+                .build(),
+        );
         pill.append(&val);
         let binding = LiveBinding {
             update: std::boxed::Box::new(move |m| {
@@ -2116,7 +2112,18 @@ fn read_live_metrics(cpu_prev: &mut CpuPrev, is_24h: bool) -> LiveMetrics {
         .as_ref()
         .map(|d| (d.hour() as f64, d.minute() as f64, d.second() as f64))
         .unwrap_or_default();
-    let (time_hm, time_h, time_m, date_full, day_num, month_name, weekday_name, month_year, week_num, day_of_year) = match dt {
+    let (
+        time_hm,
+        time_h,
+        time_m,
+        date_full,
+        day_num,
+        month_name,
+        weekday_name,
+        month_year,
+        week_num,
+        day_of_year,
+    ) = match dt {
         Some(d) => (
             d.format(if is_24h { "%H:%M" } else { "%I:%M %p" })
                 .map(|s| s.to_string())
@@ -2133,15 +2140,9 @@ fn read_live_metrics(cpu_prev: &mut CpuPrev, is_24h: bool) -> LiveMetrics {
             d.format("%e")
                 .map(|s| s.to_string().trim().to_string())
                 .unwrap_or_default(),
-            d.format("%B")
-                .map(|s| s.to_string())
-                .unwrap_or_default(),
-            d.format("%A")
-                .map(|s| s.to_string())
-                .unwrap_or_default(),
-            d.format("%B %Y")
-                .map(|s| s.to_string())
-                .unwrap_or_default(),
+            d.format("%B").map(|s| s.to_string()).unwrap_or_default(),
+            d.format("%A").map(|s| s.to_string()).unwrap_or_default(),
+            d.format("%B %Y").map(|s| s.to_string()).unwrap_or_default(),
             d.week_of_year(),
             d.day_of_year(),
         ),
@@ -2221,26 +2222,35 @@ fn read_ram_usage() -> (i32, f64) {
     let mut avail = 0u64;
     for line in txt.lines() {
         if let Some(rest) = line.strip_prefix("MemTotal:") {
-            total = rest.split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0);
+            total = rest
+                .split_whitespace()
+                .next()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0);
         } else if let Some(rest) = line.strip_prefix("MemAvailable:") {
-            avail = rest.split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0);
+            avail = rest
+                .split_whitespace()
+                .next()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0);
         }
     }
     if total == 0 {
         return (0, 0.0);
     }
     let used = total.saturating_sub(avail);
-    let pct = ((used as f64 / total as f64) * 100.0).round().clamp(0.0, 100.0) as i32;
+    let pct = ((used as f64 / total as f64) * 100.0)
+        .round()
+        .clamp(0.0, 100.0) as i32;
     let used_gb = used as f64 / 1_048_576.0;
     (pct, used_gb)
 }
 
 fn read_disk_pct() -> i32 {
     let file = gio::File::for_path("/");
-    let Ok(info) = file.query_filesystem_info(
-        "filesystem::size,filesystem::used",
-        gio::Cancellable::NONE,
-    ) else {
+    let Ok(info) =
+        file.query_filesystem_info("filesystem::size,filesystem::used", gio::Cancellable::NONE)
+    else {
         return 0;
     };
     let size = info.attribute_uint64("filesystem::size");
@@ -2248,7 +2258,9 @@ fn read_disk_pct() -> i32 {
     if size == 0 {
         return 0;
     }
-    ((used as f64 / size as f64) * 100.0).round().clamp(0.0, 100.0) as i32
+    ((used as f64 / size as f64) * 100.0)
+        .round()
+        .clamp(0.0, 100.0) as i32
 }
 
 fn read_cpu_temp() -> Option<i32> {
@@ -2266,7 +2278,11 @@ fn read_cpu_temp() -> Option<i32> {
                 .map(|m| (m / 1000.0).round() as i32)
                 .filter(|&c| (5..=125).contains(&c));
             if let Some(c) = temp {
-                if name.contains("coretemp") || name.contains("k10temp") || name.contains("zenpower") || name.contains("cpu") {
+                if name.contains("coretemp")
+                    || name.contains("k10temp")
+                    || name.contains("zenpower")
+                    || name.contains("cpu")
+                {
                     return Some(c);
                 }
                 if fallback.is_none() {
@@ -2295,7 +2311,11 @@ fn read_net_rate(prev: &mut CpuPrev) -> (f64, f64, bool) {
                 continue;
             };
             let iface = iface_raw.trim();
-            if iface == "lo" || iface.starts_with("docker") || iface.starts_with("veth") || iface.starts_with("virbr") {
+            if iface == "lo"
+                || iface.starts_with("docker")
+                || iface.starts_with("veth")
+                || iface.starts_with("virbr")
+            {
                 continue;
             }
             if fs::read_to_string(format!("/sys/class/net/{iface}/operstate"))
@@ -2335,7 +2355,11 @@ fn read_bat_quick() -> Option<(i32, bool)> {
     for e in rd.flatten() {
         if e.file_name().to_string_lossy().starts_with("BAT") {
             let p = e.path();
-            let pct: i32 = fs::read_to_string(p.join("capacity")).ok()?.trim().parse().ok()?;
+            let pct: i32 = fs::read_to_string(p.join("capacity"))
+                .ok()?
+                .trim()
+                .parse()
+                .ok()?;
             let charging = fs::read_to_string(p.join("status"))
                 .map(|s| s.trim() == "Charging")
                 .unwrap_or(false);

@@ -18,12 +18,7 @@ impl DigitSlot {
         let mut buf = [0u8; 4];
         let text = initial.encode_utf8(&mut buf);
 
-        let make = |s: &str| {
-            Label::builder()
-                .label(s)
-                .css_classes([css_class])
-                .build()
-        };
+        let make = |s: &str| Label::builder().label(s).css_classes([css_class]).build();
 
         let a = make(text);
         let b = make(text);

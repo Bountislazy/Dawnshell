@@ -93,25 +93,18 @@ pub enum BarStyle {
     /// Full Bar: frame solid dengan border & sudut rounded keluar;
     /// kartu popup bar menempel (pengecualian attach).
     #[default]
-    #[serde(alias = "island", alias = "pill")]
+    #[serde(alias = "island", alias = "pill", alias = "transparent")]
     Frame,
-    /// macOS: tanpa background bar, popup mengambang.
-    Transparent,
 }
 
 impl BarStyle {
     #[allow(dead_code)]
-    pub const ALL: [Self; 2] = [Self::Frame, Self::Transparent];
+    pub const ALL: [Self; 1] = [Self::Frame];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Frame => "Full Bar",
-            Self::Transparent => "macOS",
         }
-    }
-
-    pub fn is_detached(self) -> bool {
-        !matches!(self, Self::Frame)
     }
 }
 
@@ -176,10 +169,18 @@ impl LauncherStyle {
 
     pub fn desc(self) -> &'static str {
         match self {
-            Self::Spotlight => "Grid ikon mengambang di atas blur, search pill atas & kapsul power bawah",
-            Self::Sidebar => "Kategori & power bertumpuk di kiri, aplikasi Pinned & pustaka grid di kanan",
-            Self::Palette => "Daftar vertikal + shortcut keyboard di kiri, kartu pratinjau & sesi di kanan",
-            Self::Bento => "Grid asimetris 2 kartu utama besar & kolom kanan penuh untuk kontrol daya",
+            Self::Spotlight => {
+                "Grid ikon mengambang di atas blur, search pill atas & kapsul power bawah"
+            }
+            Self::Sidebar => {
+                "Kategori & power bertumpuk di kiri, aplikasi Pinned & pustaka grid di kanan"
+            }
+            Self::Palette => {
+                "Daftar vertikal + shortcut keyboard di kiri, kartu pratinjau & sesi di kanan"
+            }
+            Self::Bento => {
+                "Grid asimetris 2 kartu utama besar & kolom kanan penuh untuk kontrol daya"
+            }
         }
     }
 
@@ -487,19 +488,9 @@ pub struct Settings {
     // Gaya layout Control Center (Tengah vs Sidebar penuh kanan)
     #[serde(default)]
     pub cc_style: ControlCenterStyle,
-    // Settings menempel di bawah (attach, menggantikan dock saat terbuka)
-    // dengan kartu + animasi seperti widget jam; false = kartu tengah.
-    #[serde(default)]
-    pub settings_attach_bottom: bool,
     // Urutan custom tile cepat di Control Center (edit mode)
     #[serde(default)]
     pub cc_tile_order: Option<Vec<String>>,
-
-    // Widget WARP & Cloud: off = tombol hilang + fungsi nonaktif total
-    #[serde(default = "default_true")]
-    pub warp_enabled: bool,
-    #[serde(default = "default_true")]
-    pub cloud_enabled: bool,
 
     // Bar & Jam
     pub bar_position: BarEdge,
@@ -697,10 +688,7 @@ impl Default for Settings {
             wifi_card_bg: None,
             media_art_style: MediaArtStyle::Full,
             cc_style: ControlCenterStyle::Center,
-            settings_attach_bottom: false,
             cc_tile_order: None,
-            warp_enabled: true,
-            cloud_enabled: true,
             bar_position: BarEdge::Top,
             bar_style: BarStyle::Frame,
             bar_show_layout: true,
@@ -885,12 +873,9 @@ mod tests {
             wifi_card_bg: Some("/home/bagus/Pictures/wifi.png".to_string()),
             media_art_style: MediaArtStyle::RoundedSpin,
             cc_style: ControlCenterStyle::Sidebar,
-            settings_attach_bottom: true,
             cc_tile_order: Some(vec!["night".to_string(), "theme".to_string()]),
-            warp_enabled: true,
-            cloud_enabled: true,
             bar_position: BarEdge::Bottom,
-            bar_style: BarStyle::Transparent,
+            bar_style: BarStyle::Frame,
             bar_show_layout: false,
             bar_show_capture: true,
             bar_compact: true,

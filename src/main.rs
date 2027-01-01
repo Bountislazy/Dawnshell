@@ -17,7 +17,7 @@ use dawnshell::widgets::sidebar_overview::SidebarOverview;
 use dawnshell::widgets::wallpaper_picker::WallpaperPicker;
 use dawnshell::widgets::workspace_strip::WorkspaceStrip;
 use dawnshell::{
-    capture, cloud, configure_allocator, configure_renderer, desktop, dock, game_mode, idle, ipc,
+    capture, configure_allocator, configure_renderer, desktop, dock, game_mode, idle, ipc,
     island, kitty, matugen, motion, screen_filter, settings, theme, trim_heap,
 };
 use gtk::prelude::*;
@@ -201,7 +201,6 @@ fn main() {
         let want_calendar = args.iter().any(|s| s == "calendar" || s == "--calendar");
         let want_island = args.iter().any(|s| s == "island" || s == "--island");
         let want_widgets = args.iter().any(|s| s == "widgets" || s == "--widgets");
-        let want_cloud = args.iter().any(|s| s == "cloud" || s == "--cloud");
         let want_overview = args.iter().any(|s| s == "overview" || s == "--overview");
         let want_ws_strip = args
             .iter()
@@ -744,44 +743,6 @@ fn main() {
                 trim_heap();
             });
 
-            // Scheduler ringan untuk auto-backup Google Drive (hanya bekerja bila `interval_mins > 0`)
-            let osd_cloud = osd_cmd.clone();
-            let cloud_settings = shared_settings.clone();
-            let last_cloud_run = Rc::new(Cell::new(std::time::Instant::now()));
-            glib::timeout_add_local(Duration::from_secs(60), move || {
-                let cfg = cloud::load_config();
-                if cloud_settings.borrow().cloud_enabled
-                    && cfg.enabled
-                    && cfg.interval_mins > 0
-                    && last_cloud_run.get().elapsed()
-                        >= Duration::from_secs(cfg.interval_mins as u64 * 60)
-                {
-                    last_cloud_run.set(std::time::Instant::now());
-                    let rx = cloud::spawn_sync(cfg);
-                    let osd_ref = osd_cloud.clone();
-                    glib::timeout_add_local(Duration::from_millis(200), move || {
-                        match rx.try_recv() {
-                            Ok(cloud::SyncEvent::Finished { summary, .. }) => {
-                                if let Some(osd) = osd_ref.borrow().as_ref() {
-                                    osd.show(OsdEvent::Notification {
-                                        title: "Google Drive Backup".to_string(),
-                                        body: summary,
-                                    });
-                                }
-                                glib::ControlFlow::Break
-                            }
-                            Ok(cloud::SyncEvent::Started(_)) => glib::ControlFlow::Continue,
-                            Err(std::sync::mpsc::TryRecvError::Empty) => {
-                                glib::ControlFlow::Continue
-                            }
-                            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                                glib::ControlFlow::Break
-                            }
-                        }
-                    });
-                }
-                glib::ControlFlow::Continue
-            });
         }
 
         let ensure = |slot: &LazyInitSlot| {
@@ -1208,24 +1169,6 @@ fn main() {
                     dw.toggle_edit_mode();
                 }
             }
-        } else if want_cloud {
-            let cfg = cloud::load_config();
-            let rx = cloud::spawn_sync(cfg);
-            let osd_ref = osd_cmd.clone();
-            glib::timeout_add_local(Duration::from_millis(120), move || match rx.try_recv() {
-                Ok(cloud::SyncEvent::Finished { summary, .. }) => {
-                    if let Some(osd) = osd_ref.borrow().as_ref() {
-                        osd.show(OsdEvent::Notification {
-                            title: "Google Drive Backup".to_string(),
-                            body: summary,
-                        });
-                    }
-                    glib::ControlFlow::Break
-                }
-                Ok(cloud::SyncEvent::Started(_)) => glib::ControlFlow::Continue,
-                Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
-            });
         } else if let Some(osd_ev) = osd::handle_cli_args(&args) {
             if let Some(osd) = osd_cmd.borrow().as_ref() {
                 osd.show(osd_ev);

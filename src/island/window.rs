@@ -240,7 +240,10 @@ pub fn build(app: &Application) -> ApplicationWindow {
         let child_img = if is_primary {
             play_icon.clone()
         } else {
-            gtk::Image::builder().icon_name(*icon).pixel_size(14).build()
+            gtk::Image::builder()
+                .icon_name(*icon)
+                .pixel_size(14)
+                .build()
         };
         let b = Button::builder()
             .child(&child_img)
@@ -911,7 +914,9 @@ pub fn build(app: &Application) -> ApplicationWindow {
     window.set_margin(Edge::Top, 0);
     window.set_exclusive_zone(-1);
     window.set_keyboard_mode(gtk4_layer_shell::KeyboardMode::None);
-    if notch_on { window.present(); }
+    if notch_on {
+        window.present();
+    }
     window
 }
 
@@ -1074,9 +1079,10 @@ fn read_battery_sysfs() -> (i32, bool) {
     let base = std::fs::read_dir("/sys/class/power_supply")
         .ok()
         .and_then(|rd| {
-            rd.flatten()
-                .map(|e| e.path())
-                .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("BAT")))
+            rd.flatten().map(|e| e.path()).find(|p| {
+                p.file_name()
+                    .is_some_and(|n| n.to_string_lossy().starts_with("BAT"))
+            })
         })
         .unwrap_or_else(|| PathBuf::from("/sys/class/power_supply/BAT0"));
 

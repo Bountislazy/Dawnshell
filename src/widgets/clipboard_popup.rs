@@ -492,6 +492,9 @@ mod tests {
 
     #[test]
     fn base64_decode_works() {
-        assert_eq!(decode_base64_utf8("SGVsbG8sIERhd25TaGVsbCE=").as_deref(), Some("Hello, DawnShell!"));
+        assert_eq!(
+            decode_base64_utf8("SGVsbG8sIERhd25TaGVsbCE=").as_deref(),
+            Some("Hello, DawnShell!")
+        );
     }
 }

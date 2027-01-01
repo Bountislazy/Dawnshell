@@ -70,7 +70,6 @@ pub struct WorkspacesWidget {
     order: Rc<RefCell<Vec<WsKey>>>,
     anim: Rc<RefCell<HighlightAnim>>,
     initialized: Rc<Cell<bool>>,
-    dot_mode: Rc<Cell<bool>>,
 }
 
 impl WorkspacesWidget {
@@ -114,22 +113,12 @@ impl WorkspacesWidget {
 
         let entries: Rc<RefCell<HashMap<WsKey, WsEntry>>> = Rc::new(RefCell::new(HashMap::new()));
         let anim = Rc::new(RefCell::new(HighlightAnim::default()));
-        let dot_mode = Rc::new(Cell::new(false));
 
         let entries_draw = entries.clone();
         let hl_ref = highlight_area.clone();
         let anim_draw = anim.clone();
-        let dot_draw = dot_mode.clone();
         highlight_area.set_draw_func(move |_, cr, w, h| {
-            draw_sliding_highlight(
-                cr,
-                w as f64,
-                h as f64,
-                &hl_ref,
-                &entries_draw,
-                &anim_draw,
-                dot_draw.get(),
-            );
+            draw_sliding_highlight(cr, w as f64, h as f64, &hl_ref, &entries_draw, &anim_draw);
         });
 
         let weak_hl = highlight_area.downgrade();
@@ -147,39 +136,12 @@ impl WorkspacesWidget {
             order: Rc::new(RefCell::new(Vec::new())),
             anim,
             initialized: Rc::new(Cell::new(false)),
-            dot_mode,
         }
-    }
-
-    /// Ganti mode tampilan workspace: angka normal vs titik (dot) ala iOS.
-    pub fn set_dot_mode(&self, dot: bool) {
-        if self.dot_mode.replace(dot) == dot {
-            return;
-        }
-        motion::set_class(&self.container, "ws-dot-mode", dot);
-        for entry in self.entries.borrow().values() {
-            let target = if dot { "" } else { entry.label.as_str() };
-            if entry.button.label().as_deref() != Some(target) {
-                entry.button.set_label(target);
-            }
-            entry.button.queue_resize();
-        }
-        // Reset posisi animasi highlight agar tidak memakai koordinat/ukuran dari mode sebelumnya
-        {
-            let mut st = self.anim.borrow_mut();
-            st.has_pos = false;
-            st.running = false;
-            st.wait_frames = 0;
-        }
-        self.row_box.queue_resize();
-        self.container.queue_resize();
-        self.highlight_area.queue_draw();
     }
 
     /// Reconcile tombol workspace secara keyed & in-place + jalankan `SlidingHighlight`.
     pub fn update(&self, workspaces: &[Workspace]) {
         let first_load = !self.initialized.replace(true);
-        let dot_mode = self.dot_mode.get();
         let mut entries = self.entries.borrow_mut();
         let mut new_order = Vec::with_capacity(workspaces.len());
         let mut next_active: Option<(usize, WsKey, bool)> = None;
@@ -188,7 +150,7 @@ impl WorkspacesWidget {
         for (idx, ws) in workspaces.iter().enumerate() {
             let key: WsKey = (ws.output.clone(), ws.id);
             let label = ws_label(ws);
-            let display_label = if dot_mode { "" } else { label.as_str() };
+            let display_label = label.as_str();
             if ws.focused {
                 next_active = Some((idx, key.clone(), ws.urgent));
             }
@@ -239,10 +201,8 @@ impl WorkspacesWidget {
                 let key_rm = key.clone();
                 rev.connect_child_revealed_notify(move |r| {
                     if !r.is_child_revealed() && !r.reveals_child() {
-                        let should_remove = entries_rm
-                            .borrow()
-                            .get(&key_rm)
-                            .is_some_and(|e| e.closing);
+                        let should_remove =
+                            entries_rm.borrow().get(&key_rm).is_some_and(|e| e.closing);
                         if should_remove {
                             if r.parent().is_some() {
                                 row_rm.remove(r);
@@ -455,7 +415,6 @@ fn draw_sliding_highlight(
     ref_widget: &DrawingArea,
     entries: &Rc<RefCell<HashMap<WsKey, WsEntry>>>,
     anim: &Rc<RefCell<HighlightAnim>>,
-    dot_mode: bool,
 ) {
     if width <= 1.0 || height <= 1.0 {
         return;
@@ -498,8 +457,6 @@ fn draw_sliding_highlight(
 
     let x = st.actual_start;
     let w = (st.actual_end - st.actual_start).max(2.0);
-    let active_cx = (st.actual_start + st.actual_end) * 0.5;
-    let is_moving = st.running;
     let urgent = st.urgent;
     drop(st);
 
@@ -507,49 +464,9 @@ fn draw_sliding_highlight(
     let hex = if urgent { pal.red } else { pal.accent };
     let (r, g, b) = parse_hex(hex);
 
-    if dot_mode {
-        // Mode dot: titik pasif bundar, titik aktif meregang elastis saat meluncur lalu membulat
-        let cy = height * 0.5;
-        let inactive_r = 3.2;
-        let active_r = 5.4;
-
-        for entry in entries_ref.values() {
-            if entry.closing {
-                continue;
-            }
-            if let Some(bounds) = entry.button.compute_bounds(ref_widget) {
-                let cx = bounds.x() as f64 + bounds.width() as f64 * 0.5;
-                cr.set_source_rgba(0.0, 0.0, 0.0, 0.45);
-                cr.arc(cx, cy + 0.8, inactive_r, 0.0, std::f64::consts::TAU);
-                let _ = cr.fill();
-
-                let alpha = if entry.occupied { 0.85 } else { 0.48 };
-                cr.set_source_rgba(1.0, 1.0, 1.0, alpha);
-                cr.arc(cx, cy, inactive_r, 0.0, std::f64::consts::TAU);
-                let _ = cr.fill();
-            }
-        }
-        drop(entries_ref);
-
-        let pill_h = active_r * 2.0;
-        let pill_w = if is_moving {
-            w.max(pill_h)
-        } else {
-            pill_h
-        };
-        let pill_x = active_cx - pill_w * 0.5;
-        let pill_y = cy - active_r;
-
-        cr.set_source_rgba(0.0, 0.0, 0.0, 0.48);
-        fill_pill(cr, pill_x, pill_y + 1.0, pill_w, pill_h);
-
-        cr.set_source_rgb(r, g, b);
-        fill_pill(cr, pill_x, pill_y, pill_w, pill_h);
-    } else {
-        drop(entries_ref);
-        cr.set_source_rgb(r, g, b);
-        fill_pill(cr, x, pill_y_box, w, pill_h_box);
-    }
+    drop(entries_ref);
+    cr.set_source_rgb(r, g, b);
+    fill_pill(cr, x, pill_y_box, w, pill_h_box);
 }
 
 fn fill_pill(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64) {
@@ -579,4 +496,3 @@ fn apply_classes(btn: &Button, ws: &Workspace) {
     motion::set_class(btn, "occupied", !ws.focused && ws.occupied);
     motion::set_class(btn, "urgent", ws.urgent);
 }
-

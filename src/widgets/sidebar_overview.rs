@@ -267,11 +267,12 @@ impl SidebarOverview {
                     glib::Propagation::Stop
                 }
                 gdk::Key::Tab | gdk::Key::Down => {
-                    let delta = if mods.contains(gdk::ModifierType::SHIFT_MASK) && key == gdk::Key::Tab {
-                        -1
-                    } else {
-                        1
-                    };
+                    let delta =
+                        if mods.contains(gdk::ModifierType::SHIFT_MASK) && key == gdk::Key::Tab {
+                            -1
+                        } else {
+                            1
+                        };
                     ov_k.step_selection(delta);
                     glib::Propagation::Stop
                 }
@@ -289,7 +290,10 @@ impl SidebarOverview {
         {
             let ov_r = ov.clone();
             key_ctrl.connect_key_released(move |_, key, _, _| {
-                if matches!(key, gdk::Key::Alt_L | gdk::Key::Alt_R | gdk::Key::Meta_L | gdk::Key::Meta_R) {
+                if matches!(
+                    key,
+                    gdk::Key::Alt_L | gdk::Key::Alt_R | gdk::Key::Meta_L | gdk::Key::Meta_R
+                ) {
                     ov_r.commit_selection();
                 }
             });
@@ -458,19 +462,15 @@ impl SidebarOverview {
     }
 
     pub fn open(&self) {
-        // Mode macOS: panel kaca mengambang ringkas, bukan full-height.
-        let macos = crate::settings::Settings::load().bar_style
-            == crate::settings::BarStyle::Transparent;
-        motion::set_class(&self.panel, "sov-macos", macos);
-        self.sidebar_bg.set_visible(!macos);
-        self.panel.set_width_request(if macos { 360 } else { 336 });
-        self.panel.set_height_request(if macos { 640 } else { -1 });
-        self.panel.set_margin_start(if macos { 12 } else { 0 });
-        self.panel.set_margin_top(if macos { 44 } else { 0 });
-        self.panel.set_margin_bottom(if macos { 12 } else { 0 });
-        self.panel.set_margin_end(if macos { 0 } else { EAR_R as i32 });
-        self.panel.set_valign(if macos { Align::Start } else { Align::Fill });
-        self.panel.set_vexpand(!macos);
+        self.sidebar_bg.set_visible(true);
+        self.panel.set_width_request(336);
+        self.panel.set_height_request(-1);
+        self.panel.set_margin_start(0);
+        self.panel.set_margin_top(0);
+        self.panel.set_margin_bottom(0);
+        self.panel.set_margin_end(EAR_R as i32);
+        self.panel.set_valign(Align::Fill);
+        self.panel.set_vexpand(true);
         let gen = self.anim_gen.get().wrapping_add(1);
         self.anim_gen.set(gen);
 
@@ -650,7 +650,11 @@ impl SidebarOverview {
 
                 let visible_wins: Vec<_> = draw_wins.iter().filter(|w| !w.5).collect();
                 if draw_wins.is_empty() {
-                    cr.select_font_face("Sans", cairo::FontSlant::Normal, cairo::FontWeight::Normal);
+                    cr.select_font_face(
+                        "Sans",
+                        cairo::FontSlant::Normal,
+                        cairo::FontWeight::Normal,
+                    );
                     cr.set_font_size(11.0);
                     if let Ok(ext) = cr.text_extents("Workspace Kosong") {
                         cr.set_source_rgba(mut_c.0, mut_c.1, mut_c.2, 0.65);
@@ -687,7 +691,11 @@ impl SidebarOverview {
                     let max_chars = ((rw - 10.0) / 5.6).floor().max(0.0) as usize;
                     if max_chars >= 3 && rh >= 22.0 {
                         let clipped: String = title.chars().take(max_chars).collect();
-                        cr.select_font_face("Sans", cairo::FontSlant::Normal, cairo::FontWeight::Bold);
+                        cr.select_font_face(
+                            "Sans",
+                            cairo::FontSlant::Normal,
+                            cairo::FontWeight::Bold,
+                        );
                         cr.set_font_size(8.5);
                         cr.set_source_rgba(tx.0, tx.1, tx.2, 0.90);
                         cr.move_to(rx + 5.0, ry + 13.0);

@@ -563,7 +563,8 @@ impl Lockscreen {
                 let ds = d.to_string().trim().to_string();
                 self.date_label.set_label(&ds);
                 if let Ok(short_t) = dt.format("%H:%M") {
-                    self.card_clock_lbl.set_label(&format!("{short_t}  •  {ds}"));
+                    self.card_clock_lbl
+                        .set_label(&format!("{short_t}  •  {ds}"));
                 }
             }
         }

@@ -1,5 +1,5 @@
 use super::row::{
-    build_row, make_chip_selector, make_synced_switch, make_tab_page, section_heading, tab_header,
+    build_row, make_chip_selector, make_tab_page, section_heading, tab_header,
     RowSpec, SettingsBlob, SettingsCtx,
 };
 use crate::motion;
@@ -178,7 +178,12 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         .css_classes(["sp-entry"])
         .build();
     let wifi_browse = Button::builder()
-        .child(&Image::builder().icon_name("folder-open-symbolic").pixel_size(14).build())
+        .child(
+            &Image::builder()
+                .icon_name("folder-open-symbolic")
+                .pixel_size(14)
+                .build(),
+        )
         .can_focus(false)
         .tooltip_text("Pilih gambar / GIF dari file")
         .css_classes(["sp-icon-action-btn"])
@@ -189,7 +194,12 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         .css_classes(["sp-btn-primary"])
         .build();
     let wifi_clear = Button::builder()
-        .child(&Image::builder().icon_name("edit-clear-symbolic").pixel_size(14).build())
+        .child(
+            &Image::builder()
+                .icon_name("edit-clear-symbolic")
+                .pixel_size(14)
+                .build(),
+        )
         .can_focus(false)
         .tooltip_text("Hapus gambar latar Wi-Fi")
         .css_classes(["sp-icon-action-btn"])
@@ -313,26 +323,6 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     );
     ui_blob.add_row(&row_font);
 
-    let attach_switch = make_synced_switch(
-        ctx,
-        |s| s.settings_attach_bottom,
-        |s, v| s.settings_attach_bottom = v,
-    );
-    let (row_attach, _) = build_row(
-        ctx,
-        &scroller,
-        RowSpec {
-            tab_id: ID,
-            tab_title: TITLE,
-            section: "Jendela & Tipografi",
-            icon: "sidebar-show-symbolic",
-            title: "Settings Attach Bawah",
-            desc: "Settings menempel di tepi bawah layar.",
-            keywords: "settings attach bawah dock menempel animasi",
-        },
-        &attach_switch,
-    );
-    ui_blob.add_row(&row_attach);
     body.append(&ui_blob.container);
 
     scroller

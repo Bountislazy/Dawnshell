@@ -451,8 +451,7 @@ pub fn reduced_motion() -> bool {
     if env_reduced_motion() || !ANIMATIONS_ENABLED.load(Ordering::Relaxed) {
         return true;
     }
-    gtk::is_initialized()
-        && gtk::Settings::default().is_some_and(|s| !s.is_gtk_enable_animations())
+    gtk::is_initialized() && gtk::Settings::default().is_some_and(|s| !s.is_gtk_enable_animations())
 }
 
 /// Kembalikan 0 ms jika reduced motion aktif, selain itu durasi diskalakan oleh `anim_speed()`,
@@ -552,14 +551,8 @@ impl Tween {
 /// Jalankan animasi nilai yang tersinkron ke Wayland frame clock (VSync 60/120/240Hz)
 /// lewat GTK4 `add_tick_callback`, otomatis berhenti saat selesai (0% CPU saat diam).
 #[allow(dead_code)]
-pub fn animate_value<W, F>(
-    widget: &W,
-    from: f32,
-    to: f32,
-    ms: u32,
-    curve: [f32; 4],
-    mut on_step: F,
-) where
+pub fn animate_value<W, F>(widget: &W, from: f32, to: f32, ms: u32, curve: [f32; 4], mut on_step: F)
+where
     W: IsA<Widget>,
     F: FnMut(&W, f32) + 'static,
 {
@@ -745,13 +738,19 @@ mod tests {
         let mut frames = 0;
         while sp.step_raw(dt) {
             let v = sp.value();
-            assert!(v >= -1e-9 && v <= 1.0 + 1e-6, "SPRING_MAIN tidak boleh overshoot: {v}");
+            assert!(
+                v >= -1e-9 && v <= 1.0 + 1e-6,
+                "SPRING_MAIN tidak boleh overshoot: {v}"
+            );
             max_val = max_val.max(v);
             frames += 1;
             assert!(frames < 120, "SPRING_MAIN harus berhenti < 2 detik");
         }
         assert!((sp.value() - 1.0).abs() <= f64::EPSILON);
-        assert!(frames >= 15 && frames <= 40, "SPRING_MAIN settle di ~250-650ms (frames={frames})");
+        assert!(
+            frames >= 15 && frames <= 40,
+            "SPRING_MAIN settle di ~250-650ms (frames={frames})"
+        );
     }
 
     #[test]
@@ -766,7 +765,10 @@ mod tests {
             frames += 1;
             assert!(frames < 120, "SPRING_OSD harus berhenti < 2 detik");
         }
-        assert!(peak > 1.05 && peak < 1.15, "SPRING_OSD harus punya overshoot ~9.5% (peak={peak})");
+        assert!(
+            peak > 1.05 && peak < 1.15,
+            "SPRING_OSD harus punya overshoot ~9.5% (peak={peak})"
+        );
         assert!((sp.value() - 1.0).abs() <= f64::EPSILON);
     }
 
@@ -816,7 +818,10 @@ mod tests {
         while slow.step(1.0 / 60.0) {
             f_slow += 1;
         }
-        assert!(f_slow > f_fast, "slowdown 1.7 ({f_slow}) harus lebih lambat dari 1.0 ({f_fast})");
+        assert!(
+            f_slow > f_fast,
+            "slowdown 1.7 ({f_slow}) harus lebih lambat dari 1.0 ({f_fast})"
+        );
 
         // Reduced motion langsung snap ke target di 1 panggilan
         set_animations_enabled(false);

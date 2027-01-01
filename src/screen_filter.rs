@@ -178,8 +178,12 @@ pub fn resolve_active_profile(cfg: ScreenFilterConfig, local_hour: u8) -> Option
     if cfg.reading_mode_enabled {
         return Some(GammaProfile::from_reading_preset(cfg.reading_mode_preset));
     }
-    let scheduled_on =
-        cfg.night_light_schedule && is_hour_in_schedule(local_hour, cfg.night_light_start_hour, cfg.night_light_end_hour);
+    let scheduled_on = cfg.night_light_schedule
+        && is_hour_in_schedule(
+            local_hour,
+            cfg.night_light_start_hour,
+            cfg.night_light_end_hour,
+        );
     if cfg.night_light_enabled || scheduled_on {
         return Some(GammaProfile::from_kelvin(cfg.night_light_temp));
     }
@@ -851,7 +855,10 @@ fn worker_loop(mut wake_rx: UnixStream) {
             let target_opt = resolve_active_profile(cfg, current_local_hour());
             let target_profile = target_opt.unwrap_or(GammaProfile::NEUTRAL);
 
-            if force_reapply || !current_profile.is_close(target_profile) || (active_control != target_opt.is_some()) {
+            if force_reapply
+                || !current_profile.is_close(target_profile)
+                || (active_control != target_opt.is_some())
+            {
                 force_reapply = false;
                 let from = current_profile;
                 // Transisi warna halus (~260ms, 13 langkah) agar nyaman di mata

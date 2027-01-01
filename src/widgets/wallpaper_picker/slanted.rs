@@ -99,7 +99,8 @@ impl WallpaperPicker {
     pub(super) fn update_slanted_caption(&self) {
         let files = self.slanted_files.borrow();
         if files.is_empty() {
-            self.slanted_caption.set_label("Belum ada wallpaper di folder ini");
+            self.slanted_caption
+                .set_label("Belum ada wallpaper di folder ini");
             return;
         }
         let len = files.len();
@@ -286,7 +287,8 @@ impl WallpaperPicker {
                                     if fl.is_empty() {
                                         None
                                     } else {
-                                        let i = (cur as isize + d).rem_euclid(fl.len() as isize) as usize;
+                                        let i = (cur as isize + d).rem_euclid(fl.len() as isize)
+                                            as usize;
                                         fl.get(i)
                                     }
                                 })
@@ -498,9 +500,15 @@ fn snapshot_slanted_carousel(
 
         // Border miring tipis & elegan ala Serpantinum
         let (border_rgba, bw) = if is_active {
-            (parse_rgba(pal.accent, 0.65 + focus * 0.30, (0.53, 0.75, 0.82)), 1.6 + focus * 1.1)
+            (
+                parse_rgba(pal.accent, 0.65 + focus * 0.30, (0.53, 0.75, 0.82)),
+                1.6 + focus * 1.1,
+            )
         } else if focus > 0.05 {
-            (gdk::RGBA::new(1.0, 1.0, 1.0, 0.22 + focus * 0.62), 1.0 + focus * 1.1)
+            (
+                gdk::RGBA::new(1.0, 1.0, 1.0, 0.22 + focus * 0.62),
+                1.0 + focus * 1.1,
+            )
         } else {
             (gdk::RGBA::new(1.0, 1.0, 1.0, 0.16), 0.9)
         };
@@ -513,4 +521,3 @@ fn snapshot_slanted_carousel(
         snapshot.restore();
     }
 }
-

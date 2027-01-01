@@ -393,9 +393,9 @@ fn resolve_art_to_local_path(url: &str) -> Option<String> {
         return None;
     }
     if url.starts_with("http://") || url.starts_with("https://") {
-        let hash = url
-            .bytes()
-            .fold(14695981039346656037u64, |acc, b| acc.wrapping_mul(1099511628211) ^ b as u64);
+        let hash = url.bytes().fold(14695981039346656037u64, |acc, b| {
+            acc.wrapping_mul(1099511628211) ^ b as u64
+        });
         let cache_path = format!("/tmp/dawnshell-art-{hash:x}");
         if Path::new(&cache_path).exists() {
             return Some(cache_path);
@@ -442,7 +442,6 @@ pub(super) fn call_mpris_method(bus: &str, method: &str) {
     );
 }
 
-
 pub(super) fn toggle_dnd_daemon(on: bool) {
     let _ = Command::new("makoctl")
         .args(["mode", if on { "-a" } else { "-r" }, "do-not-disturb"])
@@ -477,7 +476,6 @@ pub(super) fn lock_session() {
         }
     }
 }
-
 
 pub(super) fn spawn_detached(bin: &str, args: &[&str]) {
     let _ = Command::new(bin)

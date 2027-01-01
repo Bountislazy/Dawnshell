@@ -49,7 +49,9 @@ impl GameMode {
     }
 
     pub fn update_windows(&self, windows: &[WindowInfo]) {
-        let has_fs = windows.iter().any(|w| w.fullscreen && w.visible && !w.minimized);
+        let has_fs = windows
+            .iter()
+            .any(|w| w.fullscreen && w.visible && !w.minimized);
         if self.auto_fullscreen.replace(has_fs) != has_fs {
             self.apply();
         }

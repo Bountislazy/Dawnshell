@@ -71,12 +71,9 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         .spacing(8)
         .margin_top(4)
         .build();
-    let pick_btn =
-        make_action_button("document-open-symbolic", "Pilih Foto…", "sp-btn-primary");
-    let files_btn =
-        make_action_button("system-file-manager-symbolic", "Buka RustyFiles", "sp-btn");
-    let clip_btn =
-        make_action_button("edit-paste-symbolic", "Dari Clipboard", "sp-btn");
+    let pick_btn = make_action_button("document-open-symbolic", "Pilih Foto…", "sp-btn-primary");
+    let files_btn = make_action_button("system-file-manager-symbolic", "Buka RustyFiles", "sp-btn");
+    let clip_btn = make_action_button("edit-paste-symbolic", "Dari Clipboard", "sp-btn");
     let clear_btn = make_action_button("user-trash-symbolic", "Hapus", "sp-btn-danger");
     clear_btn.set_visible(init_avatar.is_some());
     btn_row.append(&pick_btn);
@@ -477,13 +474,9 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         let oy_slot = off_y;
         save_crop_btn.connect_clicked(move |_| {
             if let Some(ref pb) = *pb_slot.borrow() {
-                if let Some(out_path) = save_cropped_avatar(
-                    pb,
-                    view_size,
-                    z_slot.get(),
-                    ox_slot.get(),
-                    oy_slot.get(),
-                ) {
+                if let Some(out_path) =
+                    save_cropped_avatar(pb, view_size, z_slot.get(), ox_slot.get(), oy_slot.get())
+                {
                     let p_str = out_path.to_string_lossy().to_string();
                     ctx_c.update(|s| s.profile_avatar = Some(p_str.clone()));
                     av.set_path(Some(&p_str));

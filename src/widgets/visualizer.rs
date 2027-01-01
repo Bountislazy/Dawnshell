@@ -221,7 +221,11 @@ fn capture_loop(audio: Arc<SharedAudio>) {
             let mut max_band = 0.0_f32;
             for b in 0..BANDS {
                 let left = if b > 0 { shaped[b - 1] } else { shaped[b] };
-                let right = if b + 1 < BANDS { shaped[b + 1] } else { shaped[b] };
+                let right = if b + 1 < BANDS {
+                    shaped[b + 1]
+                } else {
+                    shaped[b]
+                };
                 let target = (left * 0.14 + shaped[b] * 0.72 + right * 0.14).clamp(0.0, 1.0);
                 let rate = if target > smoothed[b] { 0.70 } else { 0.14 };
                 smoothed[b] += (target - smoothed[b]) * rate;
@@ -239,7 +243,7 @@ fn capture_loop(audio: Arc<SharedAudio>) {
             }
             if let Ok(mut e) = audio.energy.lock() {
                 let target_e = if active {
-                    ((rms / (auto_gain / 28.0).max(0.06))).clamp(0.0, 1.0)
+                    (rms / (auto_gain / 28.0).max(0.06)).clamp(0.0, 1.0)
                 } else {
                     0.0
                 };
@@ -502,7 +506,14 @@ fn draw_aurora_bars(
         let c = blend3(teal, acc, mauve, t);
 
         // Glow ambient lembut di belakang bar
-        rounded_rect(cr, x - 2.0, cy - half_h - 2.0, bw + 4.0, (half_h + 2.0) * 2.0, bw);
+        rounded_rect(
+            cr,
+            x - 2.0,
+            cy - half_h - 2.0,
+            bw + 4.0,
+            (half_h + 2.0) * 2.0,
+            bw,
+        );
         cr.set_source_rgba(c.0, c.1, c.2, 0.16 * (0.4 + val));
         let _ = cr.fill();
 
@@ -705,12 +716,7 @@ fn draw_prism_matrix(
 }
 
 #[inline]
-fn blend3(
-    a: (f64, f64, f64),
-    b: (f64, f64, f64),
-    c: (f64, f64, f64),
-    t: f64,
-) -> (f64, f64, f64) {
+fn blend3(a: (f64, f64, f64), b: (f64, f64, f64), c: (f64, f64, f64), t: f64) -> (f64, f64, f64) {
     let t = t.clamp(0.0, 1.0);
     if t < 0.5 {
         let u = t * 2.0;

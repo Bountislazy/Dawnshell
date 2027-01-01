@@ -54,7 +54,12 @@ mod tests {
 
     #[test]
     fn missing_file_returns_none() {
-        assert_eq!(sample_luminance(Path::new("/tmp/definitely-missing-wall.png")), None);
-        assert!(!is_light_wallpaper(Path::new("/tmp/definitely-missing-wall.png")));
+        assert_eq!(
+            sample_luminance(Path::new("/tmp/definitely-missing-wall.png")),
+            None
+        );
+        assert!(!is_light_wallpaper(Path::new(
+            "/tmp/definitely-missing-wall.png"
+        )));
     }
 }

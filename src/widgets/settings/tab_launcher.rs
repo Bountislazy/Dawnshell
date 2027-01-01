@@ -19,7 +19,9 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         "Pilih 4 gaya App Launcher (Spotlight, Split Sidebar, Command Palette, Bento Grid), backdrop blur, dan perilaku peluncuran.",
     ));
 
-    body.append(&section_heading("Gaya App Launcher (Ctrl+1..4 saat terbuka)"));
+    body.append(&section_heading(
+        "Gaya App Launcher (Ctrl+1..4 saat terbuka)",
+    ));
     let mut style_blob = SettingsBlob::new();
     let style_grid = Grid::builder()
         .column_homogeneous(true)

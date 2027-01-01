@@ -46,16 +46,6 @@ fn notify_shell(args: &[&str]) {
     });
 }
 
-fn notify_shell_sync(args: &[&str]) {
-    let bin = resolve_shell_bin();
-    let _ = Command::new(bin)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-}
-
 fn main() {
     configure_allocator();
     configure_renderer();
@@ -83,11 +73,6 @@ fn main() {
         }
         theme::init_settings_app(init_theme, init_icon_mode);
         theme::set_font_scale(init_font_scale);
-    });
-
-    // Pastikan dock selalu dipulihkan bila proses keluar (termasuk tutup dari compositor).
-    app.connect_shutdown(|_| {
-        notify_shell_sync(&["dock-suppress", "off"]);
     });
 
     let win_slot: Rc<RefCell<Option<SettingsWindow>>> = Rc::new(RefCell::new(None));
@@ -155,9 +140,6 @@ fn main() {
                 || notify_shell(&["clear-wallpaper"]),
                 || notify_shell(&["launcher"]),
                 || notify_shell(&["capture"]),
-                |suppressed| {
-                    notify_shell(&["dock-suppress", if suppressed { "on" } else { "off" }]);
-                },
                 move || {
                     app_quit.quit();
                 },

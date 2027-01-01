@@ -193,16 +193,6 @@ progressbar.battery-level-bar.low > trough > progress {
     font-size: 10.5px;
     font-weight: 700;
 }
-
-/* Mode macOS: label popup dipaksa putih, tapi kartu baterai memakai
-   surface matugen yang bisa terang — kembalikan warna teks tema. */
-.popup-container.detached.macos .battery-hero-pct,
-.popup-container.detached.macos .battery-stat-val { color: var(--text); }
-.popup-container.detached.macos .battery-hero-status,
-.popup-container.detached.macos .battery-profile-btn { color: var(--subtext); }
-.popup-container.detached.macos .battery-hero-eta,
-.popup-container.detached.macos .battery-stat-lbl { color: var(--muted); }
-.popup-container.detached.macos .battery-profile-btn.active { color: var(--on-accent); }
 /** Ikon widget seragam penuh: timpa warna status */
 .bar-right image, .bar-left image, .bar-center image,
 .battery-btn image, .audio-btn image, .wifi-btn image {

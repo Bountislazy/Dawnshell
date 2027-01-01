@@ -91,9 +91,7 @@ pub fn effective_timeouts(
                 normalize_pair(cfg.dim_charging_secs, cfg.sleep_charging_secs, false)
             }
         }
-        PowerMode::OnBattery => {
-            normalize_pair(cfg.dim_battery_secs, cfg.sleep_battery_secs, false)
-        }
+        PowerMode::OnBattery => normalize_pair(cfg.dim_battery_secs, cfg.sleep_battery_secs, false),
     }
 }
 
@@ -691,12 +689,22 @@ fn read_backlight_raw() -> Option<(u32, u32)> {
         .arg("g")
         .output()
         .ok()
-        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<u32>().ok())?;
+        .and_then(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .trim()
+                .parse::<u32>()
+                .ok()
+        })?;
     let max = Command::new("brightnessctl")
         .arg("m")
         .output()
         .ok()
-        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<u32>().ok())?;
+        .and_then(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .trim()
+                .parse::<u32>()
+                .ok()
+        })?;
     Some((cur, max))
 }
 

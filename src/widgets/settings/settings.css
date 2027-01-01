@@ -39,27 +39,33 @@
 /* =====================================================================
  * Jendela Settings Terpisah — Flat Tonal Matang (selaras Control Center)
  * ===================================================================== */
+/* Modal terpusat: kartu membulat dengan bayangan halus di atas scrim. */
 .sp-settings-card {
     background-color: var(--bg);
     color: var(--text);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 22px;
     font-family: "Ubuntu", sans-serif;
     box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.07),
-        0 18px 46px rgba(0, 0, 0, 0.34);
-    transform: scale(0.97);
-    transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        0 24px 64px rgba(0, 0, 0, 0.42),
+        0 4px 16px rgba(0, 0, 0, 0.28);
+    transform: scale(0.965) translateY(6px);
+    opacity: 0.92;
+    transition:
+        transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+        opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .cc-scrim.open .sp-settings-card {
-    transform: scale(1.0);
+    transform: scale(1.0) translateY(0);
+    opacity: 1.0;
 }
 
 .sp-sidebar {
     background-color: var(--surface);
     border-right: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 20px 0 0 20px;
+    border-radius: 22px 0 0 22px;
     padding: 16px 12px 14px 12px;
 }
 
@@ -579,46 +585,4 @@ entry.sp-search-input {
 
 .sp-search-empty {
     padding: 24px 0;
-}
-
-/* Settings attach bawah: menyatu mulus ke tepi bawah layar tanpa fade dobel */
-.cc-scrim.sp-attach-bottom {
-    padding: 0;
-    background-color: transparent;
-    opacity: 1;
-    transition: none;
-}
-
-.sp-settings-card.sp-attach-bottom {
-    background-color: transparent;
-    border: none;
-    border-radius: 14px 14px 0 0;
-    box-shadow: none;
-    transform: none;
-    transition: none;
-}
-
-.sp-settings-card.sp-attach-bottom .sp-sidebar {
-    border-radius: 14px 0 0 0;
-}
-
-/* Slide Settings attach responsif & halus (M3 Expressive Spatial) */
-@keyframes sp-slide-in {
-    from { transform: translateY(700px); }
-    to { transform: translateY(0); }
-}
-
-.sp-slide-start { transform: translateY(700px); }
-
-.sp-slide-in {
-    animation: sp-slide-in 340ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes sp-slide-out {
-    from { transform: translateY(0); }
-    to { transform: translateY(700px); }
-}
-
-.sp-slide-out {
-    animation: sp-slide-out 240ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }

@@ -179,9 +179,7 @@ pub fn apply_app_icon_name(image: &Image, icon_name: &str, pixel_size: i32) {
         // artwork sebagian ikon (mis. kitty) hanya ~45% kanvasnya,
         // tanpa trim tampil kecil di dock.
         if let Some(path) = find_icon_file(icon_name) {
-            if let Ok(pixbuf) =
-                gtk::gdk_pixbuf::Pixbuf::from_file_at_size(&path, 64, 64)
-            {
+            if let Ok(pixbuf) = gtk::gdk_pixbuf::Pixbuf::from_file_at_size(&path, 64, 64) {
                 if let Some(trimmed) = trim_transparent(&pixbuf) {
                     let texture = gtk::gdk::Texture::for_pixbuf(&trimmed);
                     image.set_paintable(Some(&texture));
@@ -226,12 +224,7 @@ pub fn apply_app_icon_name(image: &Image, icon_name: &str, pixel_size: i32) {
 
 /// Ambil ikon langsung dari .desktop aplikasi (gio::DesktopAppInfo),
 /// sumber resmi yang sama dengan launcher. True bila berhasil.
-pub fn apply_desktop_app_icon(
-    image: &Image,
-    app_id: &str,
-    bin: &str,
-    pixel_size: i32,
-) -> bool {
+pub fn apply_desktop_app_icon(image: &Image, app_id: &str, bin: &str, pixel_size: i32) -> bool {
     let mut candidates: Vec<String> = Vec::new();
     for id in [app_id, bin] {
         if id.is_empty() {
@@ -295,10 +288,7 @@ mod tests {
 
     #[test]
     fn custom_icon_lookup_prefers_symbolic_svg_and_key_priority() {
-        let dir = std::env::temp_dir().join(format!(
-            "dawnshell-icons-test-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("dawnshell-icons-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 

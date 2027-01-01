@@ -1,8 +1,8 @@
 use crate::motion;
 use crate::motion::digit::DigitText;
 use crate::motion::reveal::SwapLabel;
-use gtk::prelude::*;
 use crate::widgets::desktop_widgets::build_analog_canvas;
+use gtk::prelude::*;
 use gtk::{glib, Align, Box, Button, Label, Orientation};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -108,7 +108,14 @@ impl ClockWidget {
         }
     }
 
-    pub fn apply_config(&self, show_date: bool, use_24h: bool, show_seconds: bool, show_analog: bool, animations: bool) {
+    pub fn apply_config(
+        &self,
+        show_date: bool,
+        use_24h: bool,
+        show_seconds: bool,
+        show_analog: bool,
+        animations: bool,
+    ) {
         self.show_date.set(show_date);
         self.use_24h.set(use_24h);
         self.show_seconds.set(show_seconds);

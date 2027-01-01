@@ -3,9 +3,7 @@ use crate::theme;
 use gtk::cairo;
 use gtk::glib;
 use gtk::prelude::*;
-use gtk::{
-    Button, DrawingArea, EventControllerMotion, GestureClick, Overlay, PropagationPhase,
-};
+use gtk::{Button, DrawingArea, EventControllerMotion, GestureClick, Overlay, PropagationPhase};
 use std::cell::RefCell;
 use std::f64::consts::{FRAC_PI_2, PI};
 use std::rc::Rc;
@@ -195,7 +193,12 @@ fn draw_heat_fill(cr: &cairo::Context, w: f64, h: f64, hold: f64, radius: f64) {
     let _ = cr.fill();
 
     // Garis kilap tipis pada ujung progress
-    cr.set_source_rgba(1.0, 1.0, 1.0, 0.22 * (1.0 - (eased - 0.85).max(0.0) * 4.0).clamp(0.0, 1.0));
+    cr.set_source_rgba(
+        1.0,
+        1.0,
+        1.0,
+        0.22 * (1.0 - (eased - 0.85).max(0.0) * 4.0).clamp(0.0, 1.0),
+    );
     cr.rectangle((fill_w - 2.0).max(0.0), 0.0, 2.0, h);
     let _ = cr.fill();
 }

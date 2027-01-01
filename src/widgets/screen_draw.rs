@@ -244,20 +244,35 @@ impl ScreenDrawOverlay {
             .css_classes(["draw-group"])
             .build();
         let undo_btn = Button::builder()
-            .child(&Image::builder().icon_name("edit-undo-symbolic").pixel_size(14).build())
+            .child(
+                &Image::builder()
+                    .icon_name("edit-undo-symbolic")
+                    .pixel_size(14)
+                    .build(),
+            )
             .can_focus(false)
             .tooltip_text("Undo (Ctrl+Z)")
             .css_classes(["draw-icon-btn"])
             .build();
         let clear_btn = Button::builder()
-            .child(&Image::builder().icon_name("user-trash-symbolic").pixel_size(14).build())
+            .child(
+                &Image::builder()
+                    .icon_name("user-trash-symbolic")
+                    .pixel_size(14)
+                    .build(),
+            )
             .can_focus(false)
             .tooltip_text("Hapus Semua (C)")
             .css_classes(["draw-icon-btn"])
             .build();
 
         let save_inner = Box::new(Orientation::Horizontal, 5);
-        save_inner.append(&Image::builder().icon_name("document-save-symbolic").pixel_size(14).build());
+        save_inner.append(
+            &Image::builder()
+                .icon_name("document-save-symbolic")
+                .pixel_size(14)
+                .build(),
+        );
         save_inner.append(&Label::new(Some("Simpan")));
         let save_btn = Button::builder()
             .child(&save_inner)
@@ -267,7 +282,12 @@ impl ScreenDrawOverlay {
             .build();
 
         let close_btn = Button::builder()
-            .child(&Image::builder().icon_name("window-close-symbolic").pixel_size(14).build())
+            .child(
+                &Image::builder()
+                    .icon_name("window-close-symbolic")
+                    .pixel_size(14)
+                    .build(),
+            )
             .can_focus(false)
             .tooltip_text("Selesai (Esc)")
             .css_classes(["draw-close-btn"])
@@ -279,10 +299,7 @@ impl ScreenDrawOverlay {
         act_group.append(&close_btn);
         toolbar.append(&act_group);
 
-        let overlay = Overlay::builder()
-            .hexpand(true)
-            .vexpand(true)
-            .build();
+        let overlay = Overlay::builder().hexpand(true).vexpand(true).build();
         overlay.set_child(Some(&canvas));
         overlay.add_overlay(&toolbar);
         window.set_child(Some(&overlay));
@@ -532,9 +549,15 @@ fn render_stroke(cr: &cairo::Context, st: &Stroke) {
                 let spread = 0.46;
                 cr.new_path();
                 cr.move_to(x2, y2);
-                cr.line_to(x2 - head * (ang - spread).cos(), y2 - head * (ang - spread).sin());
+                cr.line_to(
+                    x2 - head * (ang - spread).cos(),
+                    y2 - head * (ang - spread).sin(),
+                );
                 cr.move_to(x2, y2);
-                cr.line_to(x2 - head * (ang + spread).cos(), y2 - head * (ang + spread).sin());
+                cr.line_to(
+                    x2 - head * (ang + spread).cos(),
+                    y2 - head * (ang + spread).sin(),
+                );
                 let _ = cr.stroke();
             }
         }
@@ -549,10 +572,34 @@ fn render_stroke(cr: &cairo::Context, st: &Stroke) {
                 if rw > 1.0 && rh > 1.0 {
                     let rad = 8.0_f64.min(rw * 0.25).min(rh * 0.25);
                     cr.new_path();
-                    cr.arc(rx + rw - rad, ry + rad, rad, -std::f64::consts::FRAC_PI_2, 0.0);
-                    cr.arc(rx + rw - rad, ry + rh - rad, rad, 0.0, std::f64::consts::FRAC_PI_2);
-                    cr.arc(rx + rad, ry + rh - rad, rad, std::f64::consts::FRAC_PI_2, std::f64::consts::PI);
-                    cr.arc(rx + rad, ry + rad, rad, std::f64::consts::PI, 1.5 * std::f64::consts::PI);
+                    cr.arc(
+                        rx + rw - rad,
+                        ry + rad,
+                        rad,
+                        -std::f64::consts::FRAC_PI_2,
+                        0.0,
+                    );
+                    cr.arc(
+                        rx + rw - rad,
+                        ry + rh - rad,
+                        rad,
+                        0.0,
+                        std::f64::consts::FRAC_PI_2,
+                    );
+                    cr.arc(
+                        rx + rad,
+                        ry + rh - rad,
+                        rad,
+                        std::f64::consts::FRAC_PI_2,
+                        std::f64::consts::PI,
+                    );
+                    cr.arc(
+                        rx + rad,
+                        ry + rad,
+                        rad,
+                        std::f64::consts::PI,
+                        1.5 * std::f64::consts::PI,
+                    );
                     cr.close_path();
                     let _ = cr.stroke();
                 }

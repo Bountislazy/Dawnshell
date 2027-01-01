@@ -1,7 +1,6 @@
 use super::row::{
-    build_row, make_action_button, make_chip_selector, make_icon_action_button, make_tab_page,
-    make_synced_switch, pick_folder, section_heading, tab_header, RowSpec, SettingsBlob,
-    SettingsCtx,
+    build_row, make_action_button, make_chip_selector, make_icon_action_button, make_synced_switch,
+    make_tab_page, pick_folder, section_heading, tab_header, RowSpec, SettingsBlob, SettingsCtx,
 };
 use crate::desktop;
 use crate::desktop::{default_wallpaper_dir, wallpaper_ext_for};
@@ -102,7 +101,8 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
             section: "Wallpaper Aktif & Layout",
             icon: "view-dual-symbolic",
             title: "Layout Pemilih Wallpaper (Mod+W)",
-            desc: "Pilih tampilan Grid klasik atau Carousel Miring (slanted strips) ala Serpantinum.",
+            desc:
+                "Pilih tampilan Grid klasik atau Carousel Miring (slanted strips) ala Serpantinum.",
             keywords: "wallpaper layout grid slanted carousel miring serpantinum",
         },
         &layout_chips,
@@ -156,7 +156,8 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     let mut dir_blob = SettingsBlob::new();
 
     let dir_btns = Box::new(Orientation::Horizontal, 6);
-    let dir_reset = make_icon_action_button("view-refresh-symbolic", "Kembalikan ke folder default");
+    let dir_reset =
+        make_icon_action_button("view-refresh-symbolic", "Kembalikan ke folder default");
     let dir_pick = make_action_button("folder-open-symbolic", "Ubah Folder", "sp-btn");
     dir_btns.append(&dir_reset);
     dir_btns.append(&dir_pick);
@@ -233,7 +234,13 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     search_row.append(&search_btn);
 
     let key_entry = Entry::builder()
-        .text(ctx.state.borrow().wallhaven_api_key.clone().unwrap_or_default())
+        .text(
+            ctx.state
+                .borrow()
+                .wallhaven_api_key
+                .clone()
+                .unwrap_or_default(),
+        )
         .placeholder_text("API Key Wallhaven (opsional)")
         .visibility(false)
         .hexpand(true)
@@ -731,4 +738,3 @@ fn describe_wall_dir(dir: Option<&str>) -> String {
         _ => "Default otomatis (~/Pictures/Wallpapers atau ~/Pictures)".to_string(),
     }
 }
-

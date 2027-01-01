@@ -6,8 +6,8 @@ use gtk::cairo;
 use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
 use gtk::{
-    gio, glib, Adjustment, Align, Box, Button, FlowBox, SelectionMode, DrawingArea, GestureClick, Image, Label,
-    Orientation, Scale, ScrolledWindow, Stack, StackTransitionType,
+    gio, glib, Adjustment, Align, Box, Button, DrawingArea, FlowBox, GestureClick, Image, Label,
+    Orientation, Scale, ScrolledWindow, SelectionMode, Stack, StackTransitionType,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::hash_map::DefaultHasher;
@@ -686,8 +686,9 @@ impl MusicPopup {
                 let anim = m.eq_anim.borrow();
                 let adjs = m.eq_adjs.borrow();
                 for i in 0..10 {
-                    let local =
-                        ((elapsed_ms - motion::EQ_STAGGER_MS * i as f64) / motion::EQ_MORPH_MS).clamp(0.0, 1.0);
+                    let local = ((elapsed_ms - motion::EQ_STAGGER_MS * i as f64)
+                        / motion::EQ_MORPH_MS)
+                        .clamp(0.0, 1.0);
                     let v = anim.from[i] + (anim.to[i] - anim.from[i]) * motion::eq_spring(local);
                     adjs[i].set_value(v.clamp(-12.0, 12.0));
                 }
@@ -965,17 +966,10 @@ impl MusicPopup {
     }
 }
 
-
 /// Sweep listrik kiri->kanan menempel di ujung atas tiap band:
 /// arc bercahaya mengikuti kurva gain saat band morph, leading edge
 /// terang + trailing glow + micro-sparks deterministik.
-fn draw_eq_sweep(
-    cr: &cairo::Context,
-    w: f64,
-    h: f64,
-    anim: &EqAnim,
-    adjs: &[Adjustment; 10],
-) {
+fn draw_eq_sweep(cr: &cairo::Context, w: f64, h: f64, anim: &EqAnim, adjs: &[Adjustment; 10]) {
     if !anim.active || w < 40.0 || h < 40.0 {
         return;
     }
@@ -1062,7 +1056,9 @@ fn draw_eq_sweep(
         // Micro-sparks deterministik di sekitar leading edge
         let seed = (elapsed_ms / 16.0) as u64;
         for k in 0..7u64 {
-            let mut s = seed.wrapping_mul(6364136223846793005).wrapping_add(k * 97 + 13);
+            let mut s = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(k * 97 + 13);
             s ^= s >> 33;
             let ang = (s % 628) as f64 / 100.0;
             let dist = 6.0 + ((s >> 8) % 16) as f64;
@@ -1375,7 +1371,14 @@ pub(crate) fn fetch_lrclib_synced(artist: &str, title: &str) -> Vec<LyricLine> {
     };
     let get_json = |url: &str| -> Option<serde_json::Value> {
         let out = Command::new("curl")
-            .args(["-sL", "--max-time", "6", "-A", "DawnShell/0.1 (lyrics)", url])
+            .args([
+                "-sL",
+                "--max-time",
+                "6",
+                "-A",
+                "DawnShell/0.1 (lyrics)",
+                url,
+            ])
             .output()
             .ok()?;
         if !out.status.success() {
@@ -1690,7 +1693,9 @@ fn find_aeri_video_id(dir: &std::path::Path, artist: &str, title: &str) -> Optio
                     ar.get("name")
                         .and_then(|s| s.as_str())
                         .map(normalize_match)
-                        .is_some_and(|na| na == want_a || na.contains(&want_a) || want_a.contains(&na))
+                        .is_some_and(|na| {
+                            na == want_a || na.contains(&want_a) || want_a.contains(&na)
+                        })
                 })
             })
     };
@@ -1720,7 +1725,10 @@ fn find_aeri_video_id(dir: &std::path::Path, artist: &str, title: &str) -> Optio
             .and_then(|s| s.as_str())
             .map(normalize_match)
             .unwrap_or_default();
-        if !qt.is_empty() && !want_t.is_empty() && (qt == want_t || qt.contains(&want_t) || want_t.contains(&qt)) {
+        if !qt.is_empty()
+            && !want_t.is_empty()
+            && (qt == want_t || qt.contains(&want_t) || want_t.contains(&qt))
+        {
             if let Some(id) = item.get("id").and_then(|s| s.as_str()) {
                 return Some(id.to_string());
             }
@@ -1767,12 +1775,8 @@ fn normalize_match(s: &str) -> String {
 /// Fallback ringan konversi Hiragana/Katakana ke Romaji Hepburn (dipakai hanya saat sumber
 /// lirik non-Aeri tidak menyediakan field `romanization` dan baris hanya berisi kana).
 fn kana_fallback_romaji(s: &str) -> Option<String> {
-    let has_kana = s
-        .chars()
-        .any(|c| ('\u{3040}'..='\u{30FF}').contains(&c));
-    let has_kanji = s
-        .chars()
-        .any(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c));
+    let has_kana = s.chars().any(|c| ('\u{3040}'..='\u{30FF}').contains(&c));
+    let has_kanji = s.chars().any(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c));
     if !has_kana || has_kanji {
         return None;
     }
@@ -1826,38 +1830,116 @@ fn kana_fallback_romaji(s: &str) -> Option<String> {
 
 fn hira_digraph(a: char, b: char) -> Option<&'static str> {
     Some(match (a, b) {
-        ('き', 'ゃ') => "kya", ('き', 'ゅ') => "kyu", ('き', 'ょ') => "kyo",
-        ('し', 'ゃ') => "sha", ('し', 'ゅ') => "shu", ('し', 'ょ') => "sho",
-        ('ち', 'ゃ') => "cha", ('ち', 'ゅ') => "chu", ('ち', 'ょ') => "cho",
-        ('に', 'ゃ') => "nya", ('に', 'ゅ') => "nyu", ('に', 'ょ') => "nyo",
-        ('ひ', 'ゃ') => "hya", ('ひ', 'ゅ') => "hyu", ('ひ', 'ょ') => "hyo",
-        ('み', 'ゃ') => "mya", ('み', 'ゅ') => "myu", ('み', 'ょ') => "myo",
-        ('り', 'ゃ') => "rya", ('り', 'ゅ') => "ryu", ('り', 'ょ') => "ryo",
-        ('ぎ', 'ゃ') => "gya", ('ぎ', 'ゅ') => "gyu", ('ぎ', 'ょ') => "gyo",
-        ('じ', 'ゃ') => "ja",  ('じ', 'ゅ') => "ju",  ('じ', 'ょ') => "jo",
-        ('び', 'ゃ') => "bya", ('び', 'ゅ') => "byu", ('び', 'ょ') => "byo",
-        ('ぴ', 'ゃ') => "pya", ('ぴ', 'ゅ') => "pyu", ('ぴ', 'ょ') => "pyo",
+        ('き', 'ゃ') => "kya",
+        ('き', 'ゅ') => "kyu",
+        ('き', 'ょ') => "kyo",
+        ('し', 'ゃ') => "sha",
+        ('し', 'ゅ') => "shu",
+        ('し', 'ょ') => "sho",
+        ('ち', 'ゃ') => "cha",
+        ('ち', 'ゅ') => "chu",
+        ('ち', 'ょ') => "cho",
+        ('に', 'ゃ') => "nya",
+        ('に', 'ゅ') => "nyu",
+        ('に', 'ょ') => "nyo",
+        ('ひ', 'ゃ') => "hya",
+        ('ひ', 'ゅ') => "hyu",
+        ('ひ', 'ょ') => "hyo",
+        ('み', 'ゃ') => "mya",
+        ('み', 'ゅ') => "myu",
+        ('み', 'ょ') => "myo",
+        ('り', 'ゃ') => "rya",
+        ('り', 'ゅ') => "ryu",
+        ('り', 'ょ') => "ryo",
+        ('ぎ', 'ゃ') => "gya",
+        ('ぎ', 'ゅ') => "gyu",
+        ('ぎ', 'ょ') => "gyo",
+        ('じ', 'ゃ') => "ja",
+        ('じ', 'ゅ') => "ju",
+        ('じ', 'ょ') => "jo",
+        ('び', 'ゃ') => "bya",
+        ('び', 'ゅ') => "byu",
+        ('び', 'ょ') => "byo",
+        ('ぴ', 'ゃ') => "pya",
+        ('ぴ', 'ゅ') => "pyu",
+        ('ぴ', 'ょ') => "pyo",
         _ => return None,
     })
 }
 
 fn hira_one(c: char) -> Option<&'static str> {
     Some(match c {
-        'あ' | 'ぁ' => "a", 'い' | 'ぃ' => "i", 'う' | 'ぅ' => "u", 'え' | 'ぇ' => "e", 'お' | 'ぉ' => "o",
-        'か' => "ka", 'き' => "ki", 'く' => "ku", 'け' => "ke", 'こ' => "ko",
-        'さ' => "sa", 'し' => "shi", 'す' => "su", 'せ' => "se", 'そ' => "so",
-        'た' => "ta", 'ち' => "chi", 'つ' => "tsu", 'て' => "te", 'と' => "to",
-        'な' => "na", 'に' => "ni", 'ぬ' => "nu", 'ね' => "ne", 'の' => "no",
-        'は' => "ha", 'ひ' => "hi", 'ふ' => "fu", 'へ' => "he", 'ほ' => "ho",
-        'ま' => "ma", 'み' => "mi", 'む' => "mu", 'め' => "me", 'も' => "mo",
-        'や' | 'ゃ' => "ya", 'ゆ' | 'ゅ' => "yu", 'よ' | 'ょ' => "yo",
-        'ら' => "ra", 'り' => "ri", 'る' => "ru", 'れ' => "re", 'ろ' => "ro",
-        'わ' => "wa", 'を' => "o", 'ん' => "n",
-        'が' => "ga", 'ぎ' => "gi", 'ぐ' => "gu", 'げ' => "ge", 'ご' => "go",
-        'ざ' => "za", 'じ' => "ji", 'ず' => "zu", 'ぜ' => "ze", 'ぞ' => "zo",
-        'だ' => "da", 'ぢ' => "ji", 'づ' => "zu", 'で' => "de", 'ど' => "do",
-        'ば' => "ba", 'び' => "bi", 'ぶ' => "bu", 'べ' => "be", 'ぼ' => "bo",
-        'ぱ' => "pa", 'ぴ' => "pi", 'ぷ' => "pu", 'ぺ' => "pe", 'ぽ' => "po",
+        'あ' | 'ぁ' => "a",
+        'い' | 'ぃ' => "i",
+        'う' | 'ぅ' => "u",
+        'え' | 'ぇ' => "e",
+        'お' | 'ぉ' => "o",
+        'か' => "ka",
+        'き' => "ki",
+        'く' => "ku",
+        'け' => "ke",
+        'こ' => "ko",
+        'さ' => "sa",
+        'し' => "shi",
+        'す' => "su",
+        'せ' => "se",
+        'そ' => "so",
+        'た' => "ta",
+        'ち' => "chi",
+        'つ' => "tsu",
+        'て' => "te",
+        'と' => "to",
+        'な' => "na",
+        'に' => "ni",
+        'ぬ' => "nu",
+        'ね' => "ne",
+        'の' => "no",
+        'は' => "ha",
+        'ひ' => "hi",
+        'ふ' => "fu",
+        'へ' => "he",
+        'ほ' => "ho",
+        'ま' => "ma",
+        'み' => "mi",
+        'む' => "mu",
+        'め' => "me",
+        'も' => "mo",
+        'や' | 'ゃ' => "ya",
+        'ゆ' | 'ゅ' => "yu",
+        'よ' | 'ょ' => "yo",
+        'ら' => "ra",
+        'り' => "ri",
+        'る' => "ru",
+        'れ' => "re",
+        'ろ' => "ro",
+        'わ' => "wa",
+        'を' => "o",
+        'ん' => "n",
+        'が' => "ga",
+        'ぎ' => "gi",
+        'ぐ' => "gu",
+        'げ' => "ge",
+        'ご' => "go",
+        'ざ' => "za",
+        'じ' => "ji",
+        'ず' => "zu",
+        'ぜ' => "ze",
+        'ぞ' => "zo",
+        'だ' => "da",
+        'ぢ' => "ji",
+        'づ' => "zu",
+        'で' => "de",
+        'ど' => "do",
+        'ば' => "ba",
+        'び' => "bi",
+        'ぶ' => "bu",
+        'べ' => "be",
+        'ぼ' => "bo",
+        'ぱ' => "pa",
+        'ぴ' => "pi",
+        'ぷ' => "pu",
+        'ぺ' => "pe",
+        'ぽ' => "po",
         _ => return None,
     })
 }

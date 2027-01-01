@@ -377,11 +377,8 @@ impl OsdHandle {
         self.bar_position.set(s.bar_position);
         self.set_reduced_motion(motion::reduced_motion());
 
-        let is_ios = s.bar_style.is_detached();
-        motion::set_class(&self.card, "osd-transparent", is_ios);
-        motion::set_class(&self.card, "osd-frame", !is_ios);
-        motion::set_class(&self.v_card, "osd-transparent", is_ios);
-        motion::set_class(&self.v_card, "osd-frame", !is_ios);
+        motion::set_class(&self.card, "osd-frame", true);
+        motion::set_class(&self.v_card, "osd-frame", true);
 
         let ev = self.current_event.borrow().clone();
         let is_vertical = matches!(
@@ -903,9 +900,14 @@ fn hex_to_rgb(hex: &str) -> (f64, f64, f64) {
 fn render_svg_texture(svg: &str, size_px: i32) -> Option<gdk::Texture> {
     let cursor = Cursor::new(svg.as_bytes());
     let stream = gio::MemoryInputStream::from_bytes(&glib::Bytes::from(cursor.into_inner()));
-    let pb =
-        gdk_pixbuf::Pixbuf::from_stream_at_scale(&stream, size_px, size_px, true, gio::Cancellable::NONE)
-            .ok()?;
+    let pb = gdk_pixbuf::Pixbuf::from_stream_at_scale(
+        &stream,
+        size_px,
+        size_px,
+        true,
+        gio::Cancellable::NONE,
+    )
+    .ok()?;
     Some(gdk::Texture::for_pixbuf(&pb))
 }
 
@@ -1085,7 +1087,10 @@ fn read_volume_event() -> OsdEvent {
             .and_then(|v| v.parse::<f32>().ok())
             .map(|v| (v * 100.0).round().clamp(0.0, 100.0) as u8)
             .unwrap_or(0);
-        OsdEvent::Volume { percent: pct, muted }
+        OsdEvent::Volume {
+            percent: pct,
+            muted,
+        }
     } else {
         OsdEvent::Volume {
             percent: 0,

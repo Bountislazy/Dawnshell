@@ -47,7 +47,10 @@ fn static_specs() -> &'static StaticSpecs {
             .ok()
             .and_then(|text| {
                 text.lines()
-                    .find_map(|l| l.strip_prefix("PRETTY_NAME=").or_else(|| l.strip_prefix("NAME=")))
+                    .find_map(|l| {
+                        l.strip_prefix("PRETTY_NAME=")
+                            .or_else(|| l.strip_prefix("NAME="))
+                    })
                     .map(|v| v.trim_matches('"').to_string())
             })
             .unwrap_or_else(|| "Linux".to_string());
@@ -139,7 +142,10 @@ impl ProfilePopup {
             .css_classes(["profile-name"])
             .build();
         let sub_lbl = Label::builder()
-            .label(&format!("{}@{} · {}", specs.user, specs.hostname, specs.os_short))
+            .label(&format!(
+                "{}@{} · {}",
+                specs.user, specs.hostname, specs.os_short
+            ))
             .halign(Align::Start)
             .ellipsize(pango::EllipsizeMode::End)
             .css_classes(["profile-sub"])
@@ -350,7 +356,12 @@ fn read_display_label() -> String {
             let p = entry.path();
             if read_trim(&p.join("status").to_string_lossy()).as_deref() == Some("connected") {
                 if let Ok(modes) = std::fs::read_to_string(p.join("modes")) {
-                    if let Some(first) = modes.lines().next().map(str::trim).filter(|s| s.contains('x')) {
+                    if let Some(first) = modes
+                        .lines()
+                        .next()
+                        .map(str::trim)
+                        .filter(|s| s.contains('x'))
+                    {
                         return Some(first.replace('x', "×"));
                     }
                 }

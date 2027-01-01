@@ -3,9 +3,7 @@ use crate::icons;
 use crate::motion;
 use crate::widgets::state_layer;
 use gtk::prelude::*;
-use gtk::{
-    gdk, glib, Align, Box, Button, Image, Label, Orientation, PositionType, ProgressBar,
-};
+use gtk::{gdk, glib, Align, Box, Button, Image, Label, Orientation, PositionType, ProgressBar};
 use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -377,7 +375,12 @@ impl BatteryPopup {
                 req_ref.set(id);
                 apply_profile_visual(&ui_ref, Some(p));
                 let _ = tx.send(PowerCmd::SetProfile(id, p));
-                schedule_receive(rx.clone(), ui_ref.clone(), poll_ref.clone(), req_ref.clone());
+                schedule_receive(
+                    rx.clone(),
+                    ui_ref.clone(),
+                    poll_ref.clone(),
+                    req_ref.clone(),
+                );
             });
         }
 
@@ -395,13 +398,17 @@ impl BatteryPopup {
                 let ui_r = ui_ctx.clone();
                 let poll_r = poll_ctx.clone();
                 let req_r = req_ctx.clone();
-                items.push(MenuItem::action(profile.icon_name(), profile.label(), move || {
-                    let id = req_r.get().wrapping_add(1);
-                    req_r.set(id);
-                    apply_profile_visual(&ui_r, Some(profile));
-                    let _ = tx.send(PowerCmd::SetProfile(id, profile));
-                    schedule_receive(rx.clone(), ui_r.clone(), poll_r.clone(), req_r.clone());
-                }));
+                items.push(MenuItem::action(
+                    profile.icon_name(),
+                    profile.label(),
+                    move || {
+                        let id = req_r.get().wrapping_add(1);
+                        req_r.set(id);
+                        apply_profile_visual(&ui_r, Some(profile));
+                        let _ = tx.send(PowerCmd::SetProfile(id, profile));
+                        schedule_receive(rx.clone(), ui_r.clone(), poll_r.clone(), req_r.clone());
+                    },
+                ));
             }
             items.push(MenuItem::sep());
             let tx_r = tx_ctx.clone();
@@ -549,7 +556,8 @@ fn apply_sysfs_only(ui: &UiRefs, snap: &BatterySnapshot) {
     motion::set_class(&ui.bar, "low", low);
 
     ui.pct_label.set_label(&format!("{}%", snap.capacity));
-    ui.bar.set_fraction((snap.capacity as f64 / 100.0).clamp(0.0, 1.0));
+    ui.bar
+        .set_fraction((snap.capacity as f64 / 100.0).clamp(0.0, 1.0));
     ui.status_label.set_label(snap.status.label());
 
     if let Some(eta) = &snap.eta {
@@ -738,13 +746,17 @@ fn compute_metrics(
         });
 
     let health_pct = match (energy_full, energy_design) {
-        (Some(full), Some(design)) if design > 0 => {
-            Some(((full as f64 / design as f64) * 100.0).round().clamp(1.0, 100.0) as i32)
-        }
+        (Some(full), Some(design)) if design > 0 => Some(
+            ((full as f64 / design as f64) * 100.0)
+                .round()
+                .clamp(1.0, 100.0) as i32,
+        ),
         _ => match (charge_full, charge_design) {
-            (Some(full), Some(design)) if design > 0 => {
-                Some(((full as f64 / design as f64) * 100.0).round().clamp(1.0, 100.0) as i32)
-            }
+            (Some(full), Some(design)) if design > 0 => Some(
+                ((full as f64 / design as f64) * 100.0)
+                    .round()
+                    .clamp(1.0, 100.0) as i32,
+            ),
             _ => None,
         },
     };

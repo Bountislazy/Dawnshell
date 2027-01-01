@@ -2,14 +2,11 @@
 //! pengaturan mandiri (`dawnshell-settings`).
 pub mod bar;
 pub mod capture;
-pub mod cloud;
 pub mod context_menu;
 pub mod desktop;
 pub mod dock;
-pub mod dropbox;
 pub mod easyeffects;
 pub mod game_mode;
-pub mod gdrive;
 pub mod icons;
 pub mod idle;
 pub mod ipc;
@@ -17,9 +14,7 @@ pub mod island;
 pub mod kitty;
 pub mod matugen;
 pub mod motion;
-pub mod nextcloud;
 pub mod popup;
-pub mod s3;
 pub mod screen_filter;
 pub mod settings;
 pub mod theme;

@@ -198,7 +198,12 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
                 vec!["sp-widget-chip"]
             })
             .build();
-        chip.append(&Image::builder().icon_name(kind.icon()).pixel_size(14).build());
+        chip.append(
+            &Image::builder()
+                .icon_name(kind.icon())
+                .pixel_size(14)
+                .build(),
+        );
         chip.append(
             &Label::builder()
                 .label(kind.label())
@@ -220,7 +225,11 @@ fn read_widgets_enabled() -> bool {
         .ok()
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
-        .or_else(|| std::env::var("HOME").ok().map(|h| PathBuf::from(h).join(".config")));
+        .or_else(|| {
+            std::env::var("HOME")
+                .ok()
+                .map(|h| PathBuf::from(h).join(".config"))
+        });
     let Some(path) = base.map(|b| b.join("dawnshell/desktop-widgets.json")) else {
         return true;
     };

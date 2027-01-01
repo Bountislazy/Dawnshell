@@ -864,7 +864,6 @@ pub fn set_dynamic_palette(pal: Palette, is_dark: bool) {
     }
 }
 
-
 /// Selaraskan warna Umbriel (titlebar, tab bar, border, aksen) dengan palet
 /// DawnShell aktif — termasuk palet matugen dari wallpaper. Umbriel
 /// hot-reload config saat file berubah, jadi titlebar ikut berubah seketika
@@ -908,7 +907,11 @@ pub fn sync_umbriel_colors(pal: &Palette) {
         ("colors.tab_bar", "background", c(pal.bg, "ff")),
         ("colors.tab_bar", "active", c(pal.accent, "ff")),
         ("colors.tab_bar", "active_text", c(pal.on_accent, "ff")),
-        ("colors.tab_bar", "active_unfocused", c(pal.surface_hover, "ff")),
+        (
+            "colors.tab_bar",
+            "active_unfocused",
+            c(pal.surface_hover, "ff"),
+        ),
         ("colors.tab_bar", "active_unfocused_text", c(pal.text, "ff")),
         ("colors.tab_bar", "text", c(pal.muted, "ff")),
         ("colors.tab_bar", "urgent", c(pal.red, "ff")),
@@ -1066,8 +1069,6 @@ const MODULAR_CSS: &str = concat!(
     "\n",
     include_str!("widgets/clock.css"),
     "\n",
-    include_str!("widgets/audio.css"),
-    "\n",
     "\n",
     include_str!("widgets/battery.css"),
     "\n",
@@ -1104,7 +1105,8 @@ const MODULAR_CSS: &str = concat!(
     include_str!("widgets/boot_greeting.css"),
     "\n",
     include_str!("widgets/recording_osd.css"),
-    "\n",
+    "
+",
     include_str!("motion/motion.css"),
 );
 
@@ -1116,8 +1118,7 @@ const SETTINGS_APP_CSS: &str = concat!(
     include_str!("motion/motion.css"),
 );
 
-static SETTINGS_APP_MODE: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+static SETTINGS_APP_MODE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static FONT_SCALE_X100: AtomicU16 = AtomicU16::new(100);
 
 /// Inisialisasi CSS khusus untuk aplikasi mandiri `dawnshell-settings` (hanya memuat
@@ -1202,10 +1203,14 @@ fn icon_theme_exists(name: &str) -> bool {
         }
     }
     if let Ok(home) = std::env::var("HOME") {
-        dirs.insert(0, std::path::PathBuf::from(&home).join(".local/share/icons"));
+        dirs.insert(
+            0,
+            std::path::PathBuf::from(&home).join(".local/share/icons"),
+        );
         dirs.insert(0, std::path::PathBuf::from(&home).join(".icons"));
     }
-    dirs.into_iter().any(|d| d.join(name).join("index.theme").is_file())
+    dirs.into_iter()
+        .any(|d| d.join(name).join("index.theme").is_file())
 }
 
 fn resolve_widget_icon_theme() -> &'static str {

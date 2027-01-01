@@ -182,7 +182,8 @@ impl RadialMenu {
         let mut init_st = RadialState::default();
         init_st.bar_edge = initial_edge;
         init_st.bar_style = initial_style;
-        let (_, _, init_mid) = RadialAction::Clipboard.sector_angles(initial_edge == BarEdge::Bottom);
+        let (_, _, init_mid) =
+            RadialAction::Clipboard.sector_angles(initial_edge == BarEdge::Bottom);
         init_st.angle_spring.snap(init_mid);
         let state = Rc::new(RefCell::new(init_st));
         let edge_clearance = Rc::new(Cell::new(3));
@@ -316,15 +317,12 @@ impl RadialMenu {
     }
 
     fn apply_edge_margins(&self) {
-        let (edge, style) = {
+        let edge = {
             let st = self.state.borrow();
-            (st.bar_edge, st.bar_style)
+            st.bar_edge
         };
         let extra = self.edge_clearance.get();
-        let offset = match style {
-            BarStyle::Frame => extra.saturating_sub(1).max(0),
-            BarStyle::Transparent => extra + 6,
-        };
+        let offset = extra.saturating_sub(1).max(0);
         match edge {
             BarEdge::Top => {
                 self.window.set_margin(Edge::Top, offset);
@@ -461,8 +459,8 @@ impl RadialMenu {
                     let sel_changed = st.selected != idx;
                     st.selected = idx;
                     if sel_changed || prev_h != Some(idx) {
-                        let (_, _, tgt) = RadialAction::ALL[idx]
-                            .sector_angles(st.bar_edge == BarEdge::Bottom);
+                        let (_, _, tgt) =
+                            RadialAction::ALL[idx].sector_angles(st.bar_edge == BarEdge::Bottom);
                         let cur_ang = st.angle_spring.value();
                         let next_ang = shortest_angle_target(cur_ang, tgt);
                         st.angle_spring.set_target(next_ang);
@@ -517,8 +515,7 @@ impl RadialMenu {
             let next = (st.selected as isize + delta).rem_euclid(count) as usize;
             st.selected = next;
             st.hovered = Some(next);
-            let (_, _, tgt) =
-                RadialAction::ALL[next].sector_angles(st.bar_edge == BarEdge::Bottom);
+            let (_, _, tgt) = RadialAction::ALL[next].sector_angles(st.bar_edge == BarEdge::Bottom);
             let cur_ang = st.angle_spring.value();
             st.angle_spring
                 .set_target(shortest_angle_target(cur_ang, tgt));
@@ -600,18 +597,11 @@ fn wheel_center_coords(
     height: f64,
     _anchor_x: f64,
     edge: BarEdge,
-    style: BarStyle,
+    _style: BarStyle,
 ) -> (f64, f64) {
     let shell_r = WHEEL_RADIUS + 6.0;
-    let cx = match style {
-        // Menempel rata di pojok kiri layar (`x = 0`) ala Hakuspace `NavigationPanel.qml`
-        BarStyle::Frame => shell_r,
-        BarStyle::Transparent => shell_r + 10.0,
-    };
-    let cy_from_edge = match style {
-        BarStyle::Frame => shell_r,
-        BarStyle::Transparent => shell_r + 8.0,
-    };
+    let cx = shell_r;
+    let cy_from_edge = shell_r;
     let cy = match edge {
         BarEdge::Top => cy_from_edge,
         BarEdge::Bottom => (height - cy_from_edge).max(cy_from_edge),
@@ -621,7 +611,11 @@ fn wheel_center_coords(
 
 fn normalize_deg(deg: f64) -> f64 {
     let a = deg % 360.0;
-    if a < 0.0 { a + 360.0 } else { a }
+    if a < 0.0 {
+        a + 360.0
+    } else {
+        a
+    }
 }
 
 fn shortest_angle_target(current: f64, target_deg: f64) -> f64 {
@@ -783,17 +777,6 @@ fn draw_radial_wheel(cr: &cairo::Context, w: f64, h: f64, st: &RadialState) {
         cr.set_source_rgba(bg_r, bg_g, bg_b, 0.98 * p);
         let _ = cr.fill();
         let _ = cr.restore();
-    } else {
-        // Mode floating (macOS / Transparent): lingkaran kaca gelap lembut di pojok kiri atas
-        cr.new_path();
-        cr.arc(cx, cy, shell_r, 0.0, TAU);
-        for (lw, a) in [(14.0, 0.07), (7.0, 0.11), (3.0, 0.15)] {
-            cr.set_source_rgba(0.0, 0.0, 0.0, a * p);
-            cr.set_line_width(lw);
-            let _ = cr.stroke_preserve();
-        }
-        cr.set_source_rgba(bg_r, bg_g, bg_b, 0.95 * p);
-        let _ = cr.fill();
     }
 
     // 2. Transformasi terpusat pada roda radial (cx, cy)
@@ -881,7 +864,12 @@ fn draw_radial_wheel(cr: &cairo::Context, w: f64, h: f64, st: &RadialState) {
         cr.set_source_rgba(bg_r, bg_g, bg_b, p);
     }
     let _ = cr.fill_preserve();
-    cr.set_source_rgba(ac_r, ac_g, ac_b, if st.hub_hovered { 0.95 } else { 0.65 } * p);
+    cr.set_source_rgba(
+        ac_r,
+        ac_g,
+        ac_b,
+        if st.hub_hovered { 0.95 } else { 0.65 } * p,
+    );
     cr.set_line_width(1.8);
     let _ = cr.stroke();
 
@@ -1028,7 +1016,11 @@ fn draw_caption_pill(
     cr.select_font_face("Ubuntu", cairo::FontSlant::Normal, cairo::FontWeight::Bold);
     cr.set_font_size(11.5);
     let t_ext = cr.text_extents(title).ok();
-    cr.select_font_face("Ubuntu", cairo::FontSlant::Normal, cairo::FontWeight::Normal);
+    cr.select_font_face(
+        "Ubuntu",
+        cairo::FontSlant::Normal,
+        cairo::FontWeight::Normal,
+    );
     cr.set_font_size(10.5);
     let s_ext = cr.text_extents(sub).ok();
 
@@ -1059,11 +1051,21 @@ fn draw_caption_pill(
 
     // Titik pemisah aksen
     cr.new_path();
-    cr.arc(x + pad_x + tw + sep_w * 0.5, top_y + pill_h * 0.5, 2.0, 0.0, TAU);
+    cr.arc(
+        x + pad_x + tw + sep_w * 0.5,
+        top_y + pill_h * 0.5,
+        2.0,
+        0.0,
+        TAU,
+    );
     cr.set_source_rgba(ac.0, ac.1, ac.2, 0.9 * alpha);
     let _ = cr.fill();
 
-    cr.select_font_face("Ubuntu", cairo::FontSlant::Normal, cairo::FontWeight::Normal);
+    cr.select_font_face(
+        "Ubuntu",
+        cairo::FontSlant::Normal,
+        cairo::FontWeight::Normal,
+    );
     cr.set_font_size(10.5);
     cr.set_source_rgba(mu.0, mu.1, mu.2, alpha);
     cr.move_to(x + pad_x + tw + sep_w, baseline);

@@ -60,35 +60,3 @@
     color: var(--on-accent);
 }
 
-/* Mode dot ala iOS: titik digambar via Cairo sebagai lingkaran sempurna (r=3.2 kecil, r=5.4 aktif).
- * Tombol di atasnya transparan dengan hit-target seragam agar tidak geser atau gepeng. */
-.workspaces-track.ws-dot-mode {
-    background-color: transparent;
-    border-color: transparent;
-    box-shadow: none;
-    padding: 0 2px;
-}
-
-.workspaces-track.ws-dot-mode .workspaces {
-    padding: 0;
-}
-
-.workspaces-track.ws-dot-mode .ws-btn,
-.workspaces-track.ws-dot-mode .ws-btn.occupied,
-.workspaces-track.ws-dot-mode .ws-btn.focused,
-.workspaces-track.ws-dot-mode .ws-btn.focused:hover,
-.workspaces-track.ws-dot-mode .ws-btn.urgent,
-.workspaces-track.ws-dot-mode .ws-btn.urgent:hover {
-    background-color: transparent;
-    border: none;
-    box-shadow: none;
-    min-width: 16px;
-    min-height: 16px;
-    padding: 0;
-    margin: 0;
-}
-
-.workspaces-track.ws-dot-mode .ws-btn:hover {
-    background-color: rgba(255, 255, 255, 0.14);
-}
-

@@ -2,9 +2,9 @@ use crate::context_menu::{self, MenuItem};
 use crate::ipc;
 use crate::settings::Settings;
 use gtk::prelude::*;
-use gtk::{glib,
-    gdk, Align, Application, ApplicationWindow, Box, ContentFit, MediaFile, Orientation, Overflow,
-    Picture, PositionType,
+use gtk::{
+    gdk, glib, Align, Application, ApplicationWindow, Box, ContentFit, MediaFile, Orientation,
+    Overflow, Picture, PositionType,
 };
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::RefCell;
@@ -123,7 +123,13 @@ impl WallpaperSpec {
             Some(p) if is_video_path(p) => WallpaperKind::Video,
             Some(_) => WallpaperKind::Image,
         };
-        Self { path, kind, fit: "cover", muted: true, loop_enabled: true }
+        Self {
+            path,
+            kind,
+            fit: "cover",
+            muted: true,
+            loop_enabled: true,
+        }
     }
 }
 
@@ -135,7 +141,10 @@ pub struct ApplyOptions {
 
 impl Default for ApplyOptions {
     fn default() -> Self {
-        Self { force: false, persist: true }
+        Self {
+            force: false,
+            persist: true,
+        }
     }
 }
 
@@ -281,7 +290,12 @@ impl DesktopHandle {
                         if m.is_prepared() {
                             m.set_muted(true);
                             m.set_loop(true);
-                            m.set_playing(!(paused.get() || (covered.get() && !card_open.get() && settings_ref.borrow().live_wallpaper_pause_covered)));
+                            m.set_playing(
+                                !(paused.get()
+                                    || (covered.get()
+                                        && !card_open.get()
+                                        && settings_ref.borrow().live_wallpaper_pause_covered)),
+                            );
                         }
                     });
                     mf.set_playing(!self.effective_paused());
@@ -300,7 +314,6 @@ impl DesktopHandle {
             }
         }
     }
-
 }
 
 /// Path cache salinan teroptimasi untuk wallpaper video.
@@ -385,9 +398,14 @@ fn optimized_video_path(src: &std::path::Path, handle: &DesktopHandle) -> PathBu
 fn transcode_optimized(src: &std::path::Path, dst: &std::path::Path) -> bool {
     let probe = std::process::Command::new("ffprobe")
         .args([
-            "-v", "error", "-select_streams", "v:0",
-            "-show_entries", "stream=width,r_frame_rate",
-            "-of", "csv=p=0",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,r_frame_rate",
+            "-of",
+            "csv=p=0",
         ])
         .arg(src)
         .output();
@@ -415,9 +433,19 @@ fn transcode_optimized(src: &std::path::Path, dst: &std::path::Path) -> bool {
         .args(["-y", "-v", "error", "-i"])
         .arg(src)
         .args([
-            "-vf", "scale='min(1920,iw)':-2,fps=30",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-            "-pix_fmt", "yuv420p", "-an", "-movflags", "+faststart",
+            "-vf",
+            "scale='min(1920,iw)':-2,fps=30",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "18",
+            "-pix_fmt",
+            "yuv420p",
+            "-an",
+            "-movflags",
+            "+faststart",
         ])
         .arg(&tmp)
         .status();
@@ -481,7 +509,9 @@ where
         let open_launcher = open_launcher.clone();
         let open_capture = open_capture.clone();
         Rc::new(move || {
-            let Some(display) = gdk::Display::default() else { return };
+            let Some(display) = gdk::Display::default() else {
+                return;
+            };
             let monitors = display.monitors();
             let mut wanted: Vec<(String, gdk::Monitor)> = Vec::new();
             for i in 0..monitors.n_items() {
@@ -505,7 +535,12 @@ where
                 keep
             });
             for (name, mon) in &wanted {
-                if handle.surfaces.borrow().iter().any(|s| &s.connector == name) {
+                if handle
+                    .surfaces
+                    .borrow()
+                    .iter()
+                    .any(|s| &s.connector == name)
+                {
                     continue;
                 }
                 let window = ApplicationWindow::builder()
@@ -570,7 +605,9 @@ where
     sync_surfaces();
     if let Some(display) = gdk::Display::default() {
         let sync = sync_surfaces.clone();
-        display.monitors().connect_items_changed(move |_, _, _, _| sync());
+        display
+            .monitors()
+            .connect_items_changed(move |_, _, _, _| sync());
     }
 
     // Kebijakan hemat daya: jeda video saat baterai <=20% & discharging,
@@ -679,10 +716,14 @@ fn attach_desktop_menu(
                     .spawn();
             },
         ));
-        items.push(MenuItem::action("preferences-other-symbolic", "Control Center", {
-            let cb = open_control.clone();
-            move || cb()
-        }));
+        items.push(MenuItem::action(
+            "preferences-other-symbolic",
+            "Control Center",
+            {
+                let cb = open_control.clone();
+                move || cb()
+            },
+        ));
         items.push(MenuItem::action("preferences-system", "Pengaturan", {
             let cb = open_settings.clone();
             move || cb()

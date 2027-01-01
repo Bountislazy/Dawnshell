@@ -28,10 +28,7 @@ pub fn apply_from_wallpaper(path: Option<&Path>) {
     });
     gtk::glib::idle_add_local_once(move || {
         // Tunggu hasil tanpa memblokir UI: poll ringan via timeout.
-        fn poll(
-            rx: std::sync::mpsc::Receiver<Option<(Palette, bool)>>,
-            job_gen: u64,
-        ) {
+        fn poll(rx: std::sync::mpsc::Receiver<Option<(Palette, bool)>>, job_gen: u64) {
             gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(16), move || {
                 match rx.try_recv() {
                     Ok(result) => {
@@ -73,7 +70,14 @@ pub fn generate_from_wallpaper(path: &Path) -> Option<(Palette, bool)> {
 fn try_matugen_cli(path: &Path, is_dark: bool) -> Option<Palette> {
     let mode = if is_dark { "dark" } else { "light" };
     let out = match Command::new("matugen")
-        .args(["image", &path.to_string_lossy(), "-m", mode, "--json", "hex"])
+        .args([
+            "image",
+            &path.to_string_lossy(),
+            "-m",
+            mode,
+            "--json",
+            "hex",
+        ])
         .output()
     {
         Ok(out) => out,
@@ -105,7 +109,10 @@ fn parse_matugen_json(json_str: &str, is_dark: bool) -> Option<Palette> {
     };
 
     let bg = pick("background", if is_dark { "#1c1f26" } else { "#eceff4" });
-    let surface = pick("surface_container", if is_dark { "#262a33" } else { "#e5e9f0" });
+    let surface = pick(
+        "surface_container",
+        if is_dark { "#262a33" } else { "#e5e9f0" },
+    );
     let surface_hover = pick(
         "surface_container_high",
         if is_dark { "#303540" } else { "#d8dee9" },
@@ -114,9 +121,15 @@ fn parse_matugen_json(json_str: &str, is_dark: bool) -> Option<Palette> {
         "surface_container_highest",
         if is_dark { "#384152" } else { "#cbd4e1" },
     );
-    let border = pick("outline_variant", if is_dark { "#3b4252" } else { "#cfd6e3" });
+    let border = pick(
+        "outline_variant",
+        if is_dark { "#3b4252" } else { "#cfd6e3" },
+    );
     let text = pick("on_surface", if is_dark { "#e5e9f0" } else { "#2e3440" });
-    let subtext = pick("on_surface_variant", if is_dark { "#c8d0de" } else { "#434c5e" });
+    let subtext = pick(
+        "on_surface_variant",
+        if is_dark { "#c8d0de" } else { "#434c5e" },
+    );
     let muted = pick("outline", if is_dark { "#8a99ad" } else { "#606c80" });
     let dim = if is_dark { "#5f6a7d" } else { "#8a99ad" };
     let accent = pick("primary", "#88c0d0");

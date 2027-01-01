@@ -24,11 +24,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     body.append(&section_heading("Terminal Kitty"));
     let mut kitty_blob = SettingsBlob::new();
 
-    let sw_sync = make_synced_switch(
-        ctx,
-        |s| s.kitty_sync_theme,
-        |s, v| s.kitty_sync_theme = v,
-    );
+    let sw_sync = make_synced_switch(ctx, |s| s.kitty_sync_theme, |s, v| s.kitty_sync_theme = v);
     let (r_sync, _) = build_row(
         ctx,
         &scroller,
@@ -50,10 +46,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     let font_refs: Vec<&str> = fonts.iter().map(String::as_str).collect();
     let model = StringList::new(&font_refs);
     let cur_font = ctx.state.borrow().kitty_font_family.clone();
-    let init_idx = fonts
-        .iter()
-        .position(|f| f == &cur_font)
-        .unwrap_or(0) as u32;
+    let init_idx = fonts.iter().position(|f| f == &cur_font).unwrap_or(0) as u32;
     let font_dd = DropDown::builder()
         .model(&model)
         .selected(init_idx)
@@ -155,7 +148,10 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         100.0,
         1.0,
         (ctx.state.borrow().kitty_opacity * 100.0).round() as f64,
-        &format!("{}%", (ctx.state.borrow().kitty_opacity * 100.0).round() as i32),
+        &format!(
+            "{}%",
+            (ctx.state.borrow().kitty_opacity * 100.0).round() as i32
+        ),
     );
     {
         let ctx_c = ctx.clone();
@@ -240,7 +236,11 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     // Bentuk Kursor
     let cursor_chips = make_chip_selector(
         ctx,
-        &[("Beam", "beam"), ("Block", "block"), ("Underline", "underline")],
+        &[
+            ("Beam", "beam"),
+            ("Block", "block"),
+            ("Underline", "underline"),
+        ],
         |s| match s.kitty_cursor_shape.as_str() {
             "block" => "block",
             "underline" => "underline",
@@ -270,11 +270,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     body.append(&section_heading("Fastfetch"));
     let mut ff_blob = SettingsBlob::new();
 
-    let sw_ff = make_synced_switch(
-        ctx,
-        |s| s.fastfetch_enabled,
-        |s, v| s.fastfetch_enabled = v,
-    );
+    let sw_ff = make_synced_switch(ctx, |s| s.fastfetch_enabled, |s, v| s.fastfetch_enabled = v);
     let (r_ff, _) = build_row(
         ctx,
         &scroller,
@@ -342,7 +338,11 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     );
     ff_blob.add_row(&r_logo);
 
-    let preview_btn = make_action_button("media-playback-start-symbolic", "Preview di Kitty", "sp-btn-primary");
+    let preview_btn = make_action_button(
+        "media-playback-start-symbolic",
+        "Preview di Kitty",
+        "sp-btn-primary",
+    );
     preview_btn.connect_clicked(move |_| {
         let _ = Command::new("kitty")
             .args([
@@ -374,7 +374,13 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     scroller
 }
 
-fn make_slider_with_label(min: f64, max: f64, step: f64, init: f64, text: &str) -> (Box, Label, Scale) {
+fn make_slider_with_label(
+    min: f64,
+    max: f64,
+    step: f64,
+    init: f64,
+    text: &str,
+) -> (Box, Label, Scale) {
     let wrap = Box::builder()
         .orientation(Orientation::Horizontal)
         .spacing(10)

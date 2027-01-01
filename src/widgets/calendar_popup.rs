@@ -5,10 +5,22 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 const MONTHS: [&str; 12] = [
-    "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September",
-    "Oktober", "November", "Desember",
+    "Januari",
+    "Februari",
+    "Maret",
+    "April",
+    "Mei",
+    "Juni",
+    "Juli",
+    "Agustus",
+    "September",
+    "Oktober",
+    "November",
+    "Desember",
 ];
-const DAYS: [&str; 7] = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
+const DAYS: [&str; 7] = [
+    "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu",
+];
 const DAY_NAMES: [&str; 7] = ["MIN", "SEN", "SEL", "RAB", "KAM", "JUM", "SAB"];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -34,8 +46,16 @@ pub struct CalendarPopup {
 
 fn today() -> Ymd {
     glib::DateTime::now_local()
-        .map(|n| Ymd { y: n.year(), m: n.month(), d: n.day_of_month() })
-        .unwrap_or(Ymd { y: 2026, m: 1, d: 1 })
+        .map(|n| Ymd {
+            y: n.year(),
+            m: n.month(),
+            d: n.day_of_month(),
+        })
+        .unwrap_or(Ymd {
+            y: 2026,
+            m: 1,
+            d: 1,
+        })
 }
 
 fn days_in_month(y: i32, m: i32) -> i32 {
@@ -43,7 +63,11 @@ fn days_in_month(y: i32, m: i32) -> i32 {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
         _ => {
-            if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 { 29 } else { 28 }
+            if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 {
+                29
+            } else {
+                28
+            }
         }
     }
 }
@@ -104,20 +128,47 @@ impl CalendarPopup {
             .css_classes(["calendar-today-btn"])
             .build();
 
-        side.append(&Label::builder().label("● HARI INI").halign(gtk::Align::Start)
-            .css_classes(["calendar-eyebrow"]).build());
+        side.append(
+            &Label::builder()
+                .label("● HARI INI")
+                .halign(gtk::Align::Start)
+                .css_classes(["calendar-eyebrow"])
+                .build(),
+        );
         side.append(&day_num_label);
         side.append(&weekday_label);
         side.append(&month_year_label);
-        side.append(&gtk::Separator::builder().orientation(Orientation::Horizontal)
-            .css_classes(["calendar-sep"]).build());
+        side.append(
+            &gtk::Separator::builder()
+                .orientation(Orientation::Horizontal)
+                .css_classes(["calendar-sep"])
+                .build(),
+        );
         side.append(&agenda_label);
         for (time, title) in read_agenda_ics(today()) {
-            let row = Box::builder().orientation(Orientation::Horizontal).spacing(8)
-                .css_classes(["calendar-agenda-row"]).build();
-            row.append(&Label::builder().label("●").css_classes(["calendar-agenda-dot"]).build());
-            row.append(&Label::builder().label(&time).css_classes(["calendar-agenda-time"]).build());
-            row.append(&Label::builder().label(&title).css_classes(["calendar-agenda-title"]).build());
+            let row = Box::builder()
+                .orientation(Orientation::Horizontal)
+                .spacing(8)
+                .css_classes(["calendar-agenda-row"])
+                .build();
+            row.append(
+                &Label::builder()
+                    .label("●")
+                    .css_classes(["calendar-agenda-dot"])
+                    .build(),
+            );
+            row.append(
+                &Label::builder()
+                    .label(&time)
+                    .css_classes(["calendar-agenda-time"])
+                    .build(),
+            );
+            row.append(
+                &Label::builder()
+                    .label(&title)
+                    .css_classes(["calendar-agenda-title"])
+                    .build(),
+            );
             side.append(&row);
         }
         side.append(&today_btn);
@@ -141,8 +192,14 @@ impl CalendarPopup {
                 .hexpand(true)
                 .css_classes(["calendar-nav"])
                 .build();
-            let prev = Button::builder().label("‹").css_classes(["calendar-nav-btn"]).build();
-            let next = Button::builder().label("›").css_classes(["calendar-nav-btn"]).build();
+            let prev = Button::builder()
+                .label("‹")
+                .css_classes(["calendar-nav-btn"])
+                .build();
+            let next = Button::builder()
+                .label("›")
+                .css_classes(["calendar-nav-btn"])
+                .build();
             label.set_hexpand(true);
             b.append(&prev);
             b.append(label);
@@ -196,8 +253,14 @@ impl CalendarPopup {
                 let (y, m) = view.get();
                 let mut nm = m + dm;
                 let mut ny = y + dy;
-                if nm < 1 { nm = 12; ny -= 1; }
-                if nm > 12 { nm = 1; ny += 1; }
+                if nm < 1 {
+                    nm = 12;
+                    ny -= 1;
+                }
+                if nm > 12 {
+                    nm = 1;
+                    ny += 1;
+                }
                 view.set((ny, nm));
                 render(&grid, &ml, &yl, &view, &sel, &dn, &wd, &my, &ag);
             });
@@ -332,14 +395,22 @@ fn render(
         } else {
             (ny, nm, cell - first_wd - dim + 1, true)
         };
-        let is_sel = Ymd { y: cy, m: cm, d: cd } == sel;
+        let is_sel = Ymd {
+            y: cy,
+            m: cm,
+            d: cd,
+        } == sel;
         let btn = Button::builder()
             .label(cd.to_string())
             .can_focus(false)
             .css_classes({
                 let mut v = vec!["calendar-day"];
-                if other { v.push("other-month"); }
-                if is_sel { v.push("selected"); }
+                if other {
+                    v.push("other-month");
+                }
+                if is_sel {
+                    v.push("selected");
+                }
                 v
             })
             .build();
@@ -354,7 +425,11 @@ fn render(
             let my = month_year.clone();
             let ag = agenda.clone();
             btn.connect_clicked(move |_| {
-                selected.set(Ymd { y: cy, m: cm, d: cd });
+                selected.set(Ymd {
+                    y: cy,
+                    m: cm,
+                    d: cd,
+                });
                 if other {
                     view.set((cy, cm));
                 }
@@ -368,7 +443,9 @@ fn render(
 fn read_agenda_ics(sel: Ymd) -> Vec<(String, String)> {
     let home = std::env::var("HOME").unwrap_or_default();
     let path = format!("{home}/.config/dawnshell/agenda.ics");
-    let Ok(text) = std::fs::read_to_string(&path) else { return Vec::new() };
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Vec::new();
+    };
     let target = format!("{:04}{:02}{:02}", sel.y, sel.m, sel.d);
     let mut out = Vec::new();
     let mut cur_date = String::new();
@@ -377,17 +454,30 @@ fn read_agenda_ics(sel: Ymd) -> Vec<(String, String)> {
     for line in text.lines() {
         let line = line.trim();
         if line == "BEGIN:VEVENT" {
-            cur_date.clear(); cur_time.clear(); cur_title.clear();
+            cur_date.clear();
+            cur_time.clear();
+            cur_title.clear();
         } else if let Some(v) = line.strip_prefix("DTSTART") {
             if let Some((_, val)) = v.split_once(':') {
                 let val = val.trim();
-                if val.len() >= 8 { cur_date = val[..8].to_string(); }
-                if val.len() >= 13 { cur_time = format!("{}:{}", &val[9..11], &val[11..13]); }
+                if val.len() >= 8 {
+                    cur_date = val[..8].to_string();
+                }
+                if val.len() >= 13 {
+                    cur_time = format!("{}:{}", &val[9..11], &val[11..13]);
+                }
             }
         } else if let Some(v) = line.strip_prefix("SUMMARY:") {
             cur_title = v.trim().to_string();
         } else if line == "END:VEVENT" && cur_date == target && !cur_title.is_empty() {
-            out.push((if cur_time.is_empty() { "--:--".into() } else { cur_time.clone() }, cur_title.clone()));
+            out.push((
+                if cur_time.is_empty() {
+                    "--:--".into()
+                } else {
+                    cur_time.clone()
+                },
+                cur_title.clone(),
+            ));
         }
     }
     out.sort();

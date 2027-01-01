@@ -25,11 +25,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     body.append(&section_heading("Perilaku Screenshot & Rekam"));
     let mut cap_blob = SettingsBlob::new();
 
-    let sw_copy = make_synced_switch(
-        ctx,
-        |s| s.capture_auto_copy,
-        |s, v| s.capture_auto_copy = v,
-    );
+    let sw_copy = make_synced_switch(ctx, |s| s.capture_auto_copy, |s, v| s.capture_auto_copy = v);
     let (r_copy, _) = build_row(
         ctx,
         &scroller,
@@ -169,7 +165,8 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     );
     dir_blob.add_row(&r_rec_dir);
 
-    let open_cap_btn = make_action_button("camera-photo-symbolic", "Buka Capture", "sp-btn-primary");
+    let open_cap_btn =
+        make_action_button("camera-photo-symbolic", "Buka Capture", "sp-btn-primary");
     {
         let open_cap = ctx.open_capture.clone();
         let close_set = ctx.close_settings.clone();
@@ -213,7 +210,10 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
                 move |path| {
                     let s_path = path.to_string_lossy().to_string();
                     ctx2.update(|s| s.capture_screenshots_dir = Some(s_path));
-                    lbl2.set_label(&format!("Saat ini: {}", capture::screenshots_folder().display()));
+                    lbl2.set_label(&format!(
+                        "Saat ini: {}",
+                        capture::screenshots_folder().display()
+                    ));
                 },
             );
         });
@@ -223,7 +223,10 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         let lbl = shot_desc_lbl.clone();
         shot_reset.connect_clicked(move |_| {
             ctx_c.update(|s| s.capture_screenshots_dir = None);
-            lbl.set_label(&format!("Saat ini: {}", capture::screenshots_folder().display()));
+            lbl.set_label(&format!(
+                "Saat ini: {}",
+                capture::screenshots_folder().display()
+            ));
         });
     }
     {
@@ -239,7 +242,10 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
                 move |path| {
                     let s_path = path.to_string_lossy().to_string();
                     ctx2.update(|s| s.capture_recordings_dir = Some(s_path));
-                    lbl2.set_label(&format!("Saat ini: {}", capture::recordings_folder().display()));
+                    lbl2.set_label(&format!(
+                        "Saat ini: {}",
+                        capture::recordings_folder().display()
+                    ));
                 },
             );
         });
@@ -249,7 +255,10 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
         let lbl = rec_desc_lbl.clone();
         rec_reset.connect_clicked(move |_| {
             ctx_c.update(|s| s.capture_recordings_dir = None);
-            lbl.set_label(&format!("Saat ini: {}", capture::recordings_folder().display()));
+            lbl.set_label(&format!(
+                "Saat ini: {}",
+                capture::recordings_folder().display()
+            ));
         });
     }
 
@@ -270,8 +279,14 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     let shot_sync = shot_desc_lbl;
     let rec_sync = rec_desc_lbl;
     ctx.on_sync(move |_: &Settings| {
-        shot_sync.set_label(&format!("Saat ini: {}", capture::screenshots_folder().display()));
-        rec_sync.set_label(&format!("Saat ini: {}", capture::recordings_folder().display()));
+        shot_sync.set_label(&format!(
+            "Saat ini: {}",
+            capture::screenshots_folder().display()
+        ));
+        rec_sync.set_label(&format!(
+            "Saat ini: {}",
+            capture::recordings_folder().display()
+        ));
         refresh_tools_list(&tools_sync);
     });
 
@@ -287,10 +302,22 @@ fn refresh_tools_list(container: &Box) {
         ("wl-copy", "Clipboard gambar & teks", "Wajib untuk salin"),
         ("zbarimg", "Scan QR Code", "Opsional (zbar)"),
         ("tesseract", "Ekstrak Teks (OCR)", "Opsional (tesseract)"),
-        ("satty", "Anotasi eksternal (fallback: editor Cairo bawaan)", "Opsional"),
+        (
+            "satty",
+            "Anotasi eksternal (fallback: editor Cairo bawaan)",
+            "Opsional",
+        ),
         ("wf-recorder", "Perekam layar Wayland", "Untuk rekam layar"),
-        ("gpu-screen-recorder", "Perekam layar akselerasi GPU", "Alternatif rekam"),
-        ("grim", "Tangkap frame Wayland (fallback: xdg-desktop-portal)", "Opsional"),
+        (
+            "gpu-screen-recorder",
+            "Perekam layar akselerasi GPU",
+            "Alternatif rekam",
+        ),
+        (
+            "grim",
+            "Tangkap frame Wayland (fallback: xdg-desktop-portal)",
+            "Opsional",
+        ),
     ];
 
     for (idx, (bin, role, note)) in specs.into_iter().enumerate() {

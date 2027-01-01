@@ -2,8 +2,8 @@ use super::row::{
     build_row, make_action_button, make_chip_selector, make_synced_switch, make_tab_page,
     section_heading, tab_header, RowSpec, SettingsBlob, SettingsCtx, ICON_BOX_SIZE,
 };
-use gtk::prelude::*;
 use crate::settings::DockStyle;
+use gtk::prelude::*;
 use gtk::{Align, Box, Button, Image, Label, Orientation, ScrolledWindow};
 
 pub const ID: &str = "dock";
@@ -55,11 +55,7 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
     );
     dock_blob.add_row(&r_auto);
 
-    let sw_run = make_synced_switch(
-        ctx,
-        |s| s.dock_show_running,
-        |s, v| s.dock_show_running = v,
-    );
+    let sw_run = make_synced_switch(ctx, |s| s.dock_show_running, |s, v| s.dock_show_running = v);
     let (r_run, _) = build_row(
         ctx,
         &scroller,
@@ -78,7 +74,15 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
 
     let size_chips = make_chip_selector(
         ctx,
-        &[("16px", 16), ("18px", 18), ("20px", 20), ("22px", 22), ("24px", 24), ("28px", 28), ("32px", 32)],
+        &[
+            ("16px", 16),
+            ("18px", 18),
+            ("20px", 20),
+            ("22px", 22),
+            ("24px", 24),
+            ("28px", 28),
+            ("32px", 32),
+        ],
         |s| s.dock_icon_size,
         |s, px| s.dock_icon_size = px,
     );
@@ -100,7 +104,13 @@ pub fn build(ctx: &SettingsCtx) -> ScrolledWindow {
 
     let scale_chips = make_chip_selector(
         ctx,
-        &[("60%", 0.6f32), ("70%", 0.7), ("80%", 0.8), ("90%", 0.9), ("100%", 1.0)],
+        &[
+            ("60%", 0.6f32),
+            ("70%", 0.7),
+            ("80%", 0.8),
+            ("90%", 0.9),
+            ("100%", 1.0),
+        ],
         |s| s.dock_scale,
         |s, v| s.dock_scale = v,
     );
@@ -267,7 +277,12 @@ fn rebuild_pins_list(list_box: &Box, ctx: &SettingsCtx) {
         );
 
         let unpin_btn = Button::builder()
-            .child(&Image::builder().icon_name("list-remove-symbolic").pixel_size(14).build())
+            .child(
+                &Image::builder()
+                    .icon_name("list-remove-symbolic")
+                    .pixel_size(14)
+                    .build(),
+            )
             .tooltip_text("Unpin dari Dock")
             .can_focus(false)
             .css_classes(["sp-btn"])

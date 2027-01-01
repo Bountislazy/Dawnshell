@@ -4,7 +4,6 @@ mod tab_appearance;
 mod tab_bar;
 mod tab_capture;
 mod tab_display;
-mod tab_cloud;
 mod tab_dock;
 mod tab_kitty;
 mod tab_launcher;
@@ -15,13 +14,12 @@ mod tab_wallpaper;
 mod tab_widgets;
 
 use crate::motion;
-use crate::motion::attached_shape::{AttachEdge, AttachedShape, DockSide};
 use crate::settings::Settings;
 use gtk::prelude::*;
 use gtk::{
     gdk, glib, Align, Application, ApplicationWindow, Box, Button, CenterBox, Entry,
-    EventControllerKey, GestureClick, Image, Label, Orientation, Overlay, Revealer,
-    RevealerTransitionType, ScrolledWindow, Stack, StackTransitionType,
+    EventControllerKey, GestureClick, Image, Label, Orientation, ScrolledWindow, Stack,
+    StackTransitionType,
 };
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use row::{SearchEntry, SettingsCtx};
@@ -35,9 +33,6 @@ type ChangeCallback = Rc<dyn Fn(&Settings)>;
 struct BuiltUi {
     window: ApplicationWindow,
     scrim: CenterBox,
-    card: Box,
-    shape: AttachedShape,
-    revealer: Revealer,
     pane_stack: Stack,
     content_stack: Stack,
     nav_buttons: Vec<(&'static str, Button)>,
@@ -52,9 +47,9 @@ struct BuiltUi {
     search_matches: Rc<RefCell<Vec<SearchEntry>>>,
 }
 
-/// Jendela Settings terpisah bergaya Material You / iOS (`1020x680`):
+/// Jendela Settings terpisah berupa modal terpusat (`1020x680`):
 /// - **Lazy initialization**: 0 alokasi widget & surface sampai Settings pertama kali dibuka
-/// - **Animasi GPU-only** fade+scale saat buka/tutup & crossfade antar tab/pencarian
+/// - **Animasi GPU-only** fade+scale halus saat buka/tutup & crossfade antar tab/pencarian
 /// - **Sidebar kiri + Pencarian live (`GuideSearch`)** + halaman modular per fitur yang ada di DawnShell
 /// - **0 polling** saat terbuka maupun tertutup.
 #[derive(Clone)]
@@ -66,14 +61,13 @@ pub struct SettingsWindow {
     on_clear_wallpaper: Callback,
     on_open_launcher: Callback,
     on_open_capture: Callback,
-    on_dock_suppress: Rc<dyn Fn(bool)>,
     on_closed: Callback,
     ui: Rc<RefCell<Option<BuiltUi>>>,
 }
 
 impl SettingsWindow {
     #[allow(clippy::too_many_arguments)]
-    pub fn new<C, W, CW, L, K, DS, CL>(
+    pub fn new<C, W, CW, L, K, CL>(
         app: &Application,
         state: Rc<RefCell<Settings>>,
         on_change: C,
@@ -81,7 +75,6 @@ impl SettingsWindow {
         on_clear_wallpaper: CW,
         on_open_launcher: L,
         on_open_capture: K,
-        on_dock_suppress: DS,
         on_closed: CL,
     ) -> Self
     where
@@ -90,7 +83,6 @@ impl SettingsWindow {
         CW: Fn() + 'static,
         L: Fn() + 'static,
         K: Fn() + 'static,
-        DS: Fn(bool) + 'static,
         CL: Fn() + 'static,
     {
         Self {
@@ -101,7 +93,6 @@ impl SettingsWindow {
             on_clear_wallpaper: Rc::new(on_clear_wallpaper),
             on_open_launcher: Rc::new(on_open_launcher),
             on_open_capture: Rc::new(on_open_capture),
-            on_dock_suppress: Rc::new(on_dock_suppress),
             on_closed: Rc::new(on_closed),
             ui: Rc::new(RefCell::new(None)),
         }
@@ -135,28 +126,9 @@ impl SettingsWindow {
             if let Some(tab) = initial_tab {
                 ui.select_tab(tab);
             }
-            // Mode attach bawah: kartu menempel tepi bawah seperti widget
-            // jam dan menggantikan dock selama Settings terbuka.
-            let attach = self.state.borrow().settings_attach_bottom;
-            ui.apply_attach_mode(attach);
-            (self.on_dock_suppress)(attach);
-
+            // Modal terpusat: kartu selalu di tengah layar, muncul
+            // dengan fade+scale halus dari scrim, tanpa slide.
             ui.scrim.remove_css_class("open");
-            ui.revealer.remove_css_class("sp-slide-out");
-            ui.revealer.remove_css_class("sp-slide-in");
-            ui.revealer.remove_css_class("sp-slide-start");
-            // Slide transform murni seperti dock: tanpa fade, tanpa
-            // resize surface per frame.
-            ui.revealer
-                .set_transition_type(RevealerTransitionType::None);
-            ui.revealer.set_transition_duration(0);
-            ui.revealer.set_reveal_child(true);
-            // Posisikan kartu di bawah layar SEBELUM window tampil,
-            // agar tidak muncul sekali di posisi akhir lalu meluncur
-            // lagi (bug muncul 2x).
-            if attach && !motion::reduced_motion() {
-                ui.revealer.add_css_class("sp-slide-start");
-            }
             ui.window.present();
 
             // Frame pertama tampil dulu; sinkronisasi semua tab (termasuk
@@ -164,16 +136,11 @@ impl SettingsWindow {
             // jalur buka.
             let scrim = ui.scrim.clone();
             let ctx = ui.ctx.clone();
-            let rev = ui.revealer.clone();
             let gen_ref = ui.anim_gen.clone();
             glib::idle_add_local_once(move || {
                 if gen_ref.get() == gen {
                     scrim.add_css_class("open");
                     ctx.sync_all();
-                    if attach && !motion::reduced_motion() {
-                        rev.remove_css_class("sp-slide-start");
-                        rev.add_css_class("sp-slide-in");
-                    }
                 }
             });
         }
@@ -186,12 +153,7 @@ impl SettingsWindow {
 
             ui.set_search_active(false);
             ui.scrim.remove_css_class("open");
-            let attach = self.state.borrow().settings_attach_bottom;
-            if attach && !motion::reduced_motion() {
-                ui.revealer.remove_css_class("sp-slide-in");
-                ui.revealer.add_css_class("sp-slide-out");
-            }
-            let dur = motion::dur(if attach { 250 } else { 220 });
+            let dur = motion::dur(200);
             let visible = ui.window.is_visible();
             Some((ui.window.clone(), ui.anim_gen.clone(), gen, dur, visible))
         } else {
@@ -203,11 +165,9 @@ impl SettingsWindow {
         };
 
         let ui_slot = self.ui.clone();
-        let dock_sup = self.on_dock_suppress.clone();
         let on_closed = self.on_closed.clone();
         let teardown = move || {
             win.set_visible(false);
-            (dock_sup)(false);
             *ui_slot.borrow_mut() = None;
             win.destroy();
             (on_closed)();
@@ -484,12 +444,6 @@ impl SettingsWindow {
                         page: tab_widgets::build(&ctx),
                     },
                     TabDef {
-                        id: tab_cloud::ID,
-                        title: tab_cloud::TITLE,
-                        icon: tab_cloud::ICON,
-                        page: tab_cloud::build(&ctx),
-                    },
-                    TabDef {
                         id: tab_launcher::ID,
                         title: tab_launcher::TITLE,
                         icon: tab_launcher::ICON,
@@ -696,24 +650,8 @@ impl SettingsWindow {
         card.append(&sidebar);
         card.append(&right_wrap);
 
-        // Latar vector menempel bawah (rounded keluar di kedua sudut bawah,
-        // rounded kedalam di sudut atas) seperti kartu popup lainnya;
-        // hanya terlihat pada mode attach bawah.
-        let shape = AttachedShape::with_radii(AttachEdge::Bottom, DockSide::Center, 18.0, 14.0);
-        shape.area.set_visible(false);
-        let overlay = Overlay::new();
-        overlay.set_child(Some(&shape.area));
-        overlay.add_overlay(&card);
-        overlay.set_measure_overlay(&card, true);
-        let revealer = Revealer::builder()
-            .transition_type(RevealerTransitionType::None)
-            .transition_duration(0)
-            .reveal_child(true)
-            .halign(Align::Center)
-            .valign(Align::Center)
-            .child(&overlay)
-            .build();
-        scrim.set_center_widget(Some(&revealer));
+        // Modal: kartu langsung di tengah scrim layar penuh.
+        scrim.set_center_widget(Some(&card));
 
         if motion::reduced_motion() {
             window.add_css_class("reduced-motion");
@@ -723,9 +661,6 @@ impl SettingsWindow {
         let built = BuiltUi {
             window,
             scrim,
-            card,
-            shape,
-            revealer,
             pane_stack,
             content_stack,
             nav_buttons,
@@ -824,7 +759,10 @@ impl SettingsWindow {
                     }
                     glib::Propagation::Stop
                 }
-                gdk::Key::Tab | gdk::Key::ISO_Left_Tab | gdk::Key::Page_Down | gdk::Key::Page_Up
+                gdk::Key::Tab
+                | gdk::Key::ISO_Left_Tab
+                | gdk::Key::Page_Down
+                | gdk::Key::Page_Up
                     if ctrl =>
                 {
                     if let Some(u) = ui_k.borrow().as_ref() {
@@ -860,27 +798,6 @@ impl BuiltUi {
             .set_transition_duration(if reduced { 0 } else { motion::dur(150) });
         self.pane_stack
             .set_transition_duration(if reduced { 0 } else { motion::dur(160) });
-    }
-
-    /// Terapkan mode tampilan: kartu tengah (default) atau attach bawah
-    /// menempel tepi layar seperti kartu widget jam.
-    fn apply_attach_mode(&self, attach: bool) {
-        motion::set_class(&self.card, "sp-attach-bottom", attach);
-        motion::set_class(&self.scrim, "sp-attach-bottom", attach);
-        self.shape.area.set_visible(attach);
-        if attach {
-            self.shape.area.queue_draw();
-        }
-        // Ruang telinga (rounded keluar) di kiri-kanan kartu saat attach.
-        self.card.set_margin_start(if attach { 18 } else { 0 });
-        self.card.set_margin_end(if attach { 18 } else { 0 });
-        self.card.set_overflow(if attach {
-            gtk::Overflow::Hidden
-        } else {
-            gtk::Overflow::Visible
-        });
-        self.revealer
-            .set_valign(if attach { Align::End } else { Align::Center });
     }
 
     fn select_tab(&self, id: &str) {

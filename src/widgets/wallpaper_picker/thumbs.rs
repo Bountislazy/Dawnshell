@@ -78,9 +78,21 @@ pub(super) fn extract_video_thumb(path: &Path, thumb: &Path, width: u32) -> bool
     for seek in ["00:00:00.5", "0"] {
         let ok = Command::new("ffmpeg")
             .args([
-                "-y", "-loglevel", "error", "-ss", seek, "-i",
-                path.to_string_lossy().as_ref(), "-frames:v", "1",
-                "-vf", &scale, "-q:v", "4", "-f", "image2",
+                "-y",
+                "-loglevel",
+                "error",
+                "-ss",
+                seek,
+                "-i",
+                path.to_string_lossy().as_ref(),
+                "-frames:v",
+                "1",
+                "-vf",
+                &scale,
+                "-q:v",
+                "4",
+                "-f",
+                "image2",
                 thumb.to_string_lossy().as_ref(),
             ])
             .stdin(Stdio::null())
@@ -135,7 +147,9 @@ pub(super) fn prune_thumb_cache() {
     let max_age = Duration::from_secs(90 * 24 * 3600);
     let mut entries: Vec<(PathBuf, u64, SystemTime)> = Vec::new();
     for dir in dirs {
-        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for entry in rd.flatten() {
             let p = entry.path();
             let Ok(meta) = entry.metadata() else { continue };
@@ -170,7 +184,9 @@ pub(super) fn prune_thumb_cache() {
 /// direktori agar tidak berputar), terurut nama.
 pub(super) fn list_media(dir: &Path, exts: &[&str]) -> Vec<PathBuf> {
     fn walk(folder: &Path, depth: usize, exts: &[&str], out: &mut Vec<PathBuf>) {
-        let Ok(rd) = std::fs::read_dir(folder) else { return };
+        let Ok(rd) = std::fs::read_dir(folder) else {
+            return;
+        };
         for entry in rd.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
             if name.starts_with('.') {

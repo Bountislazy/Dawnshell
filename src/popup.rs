@@ -1,7 +1,7 @@
 use crate::motion;
 use crate::motion::attached_shape::{
-    draw_morph_attached, draw_morph_detached, smoothstep, AttachEdge, IrisAnimator, CARD_PADDING,
-    CARD_RADIUS, EAR_RADIUS,
+    draw_morph_attached, smoothstep, AttachEdge, IrisAnimator, CARD_PADDING, CARD_RADIUS,
+    EAR_RADIUS,
 };
 use gtk::cairo;
 use gtk::prelude::*;
@@ -23,8 +23,6 @@ pub enum BarPosition {
 
 type StateListener = std::boxed::Box<dyn Fn(Option<&str>)>;
 
-const DETACHED_GAP: i32 = 8;
-const DETACHED_EDGE_PAD: f64 = 10.0;
 const FOCUS_CLOSE_GRACE_MS: u64 = 160;
 
 /// Deskriptor ringan untuk satu halaman popup di dalam Single Morphing Bar Popout Host.
@@ -131,8 +129,6 @@ struct MorphHost {
     content_stack: Stack,
     last_stack_req: Cell<(i32, i32)>,
     position: Cell<BarPosition>,
-    detached: Cell<bool>,
-    macos: Cell<bool>,
     edge_clearance: Cell<i32>,
     is_open: Rc<Cell<bool>>,
     active_name: Rc<RefCell<Option<String>>>,
@@ -153,8 +149,6 @@ pub struct PopupManager {
     pages: Rc<RefCell<HashMap<String, RegisteredPage>>>,
     listeners: Rc<RefCell<Vec<StateListener>>>,
     pending_reduced: Cell<bool>,
-    pending_detached: Cell<bool>,
-    pending_macos: Cell<bool>,
     pending_clearance: Cell<i32>,
     pending_position: Cell<Option<BarPosition>>,
 }
@@ -166,8 +160,6 @@ impl PopupManager {
             pages: Rc::new(RefCell::new(HashMap::new())),
             listeners: Rc::new(RefCell::new(Vec::new())),
             pending_reduced: Cell::new(motion::reduced_motion()),
-            pending_detached: Cell::new(false),
-            pending_macos: Cell::new(false),
             pending_clearance: Cell::new(0),
             pending_position: Cell::new(None),
         })
@@ -181,8 +173,6 @@ impl PopupManager {
         let host = build_morph_host(
             app,
             pos,
-            self.pending_detached.get(),
-            self.pending_macos.get(),
             self.pending_clearance.get(),
             self.pending_reduced.get(),
             self.listeners.clone(),
@@ -244,30 +234,6 @@ impl PopupManager {
                     start_close(host, &self.listeners, true);
                 }
                 apply_host_edge(host);
-            }
-        }
-    }
-
-    pub fn set_detached(&self, detached: bool) {
-        self.pending_detached.set(detached);
-        if let Some(host) = self.host.borrow().as_ref() {
-            if host.detached.replace(detached) != detached {
-                if host.is_open.get() {
-                    start_close(host, &self.listeners, true);
-                }
-                motion::set_class(&host.card_clip, "detached", detached);
-                apply_host_edge(host);
-                host.morph_bg.queue_draw();
-            }
-        }
-    }
-
-    pub fn set_macos(&self, macos: bool) {
-        self.pending_macos.set(macos);
-        if let Some(host) = self.host.borrow().as_ref() {
-            if host.macos.replace(macos) != macos {
-                motion::set_class(&host.card_clip, "macos", macos);
-                host.morph_bg.queue_draw();
             }
         }
     }
@@ -384,8 +350,7 @@ impl PopupManager {
         let (_, nat_h, _, _) = page.measure(Orientation::Vertical, to_w.round() as i32);
         let to_h = (nat_h as f64).max(110.0);
 
-        let detached = host.detached.get();
-        let to_x = compute_target_x(trigger, &ref_widget, bar_w, to_w, detached);
+        let to_x = compute_target_x(trigger, &ref_widget, bar_w, to_w);
 
         let need_tick = {
             let mut st = host.state.borrow_mut();
@@ -479,8 +444,6 @@ impl PopupManager {
 fn build_morph_host(
     app: &Application,
     position: BarPosition,
-    detached: bool,
-    macos: bool,
     clearance: i32,
     reduced: bool,
     listeners: Rc<RefCell<Vec<StateListener>>>,
@@ -535,12 +498,6 @@ fn build_morph_host(
         .child(&content_stack)
         .css_classes(["popup-container", "popup-morph-card"])
         .build();
-    if detached {
-        card_clip.add_css_class("detached");
-    }
-    if macos {
-        card_clip.add_css_class("macos");
-    }
 
     let fixed = Fixed::builder()
         .hexpand(true)
@@ -587,8 +544,6 @@ fn build_morph_host(
         content_stack,
         last_stack_req: Cell::new((0, 0)),
         position: Cell::new(position),
-        detached: Cell::new(detached),
-        macos: Cell::new(macos),
         edge_clearance: Cell::new(clearance),
         is_open: is_open.clone(),
         active_name: active_name.clone(),
@@ -622,7 +577,7 @@ fn build_morph_host(
             let Some(h) = host_weak.upgrade() else {
                 return;
             };
-            let (bx, bw, bh, rev, op, iris_on, bar_w, need_sync) = {
+            let (bx, bw, bh, rev, _op, _iris_on, bar_w, need_sync) = {
                 let mut st = h.state.borrow_mut();
                 if st.cur_reveal <= 0.002 && st.mode == AnimMode::Idle {
                     return;
@@ -687,29 +642,12 @@ fn build_morph_host(
 
             let stage_h = height as f64;
             let pos = h.position.get();
-            let detached = h.detached.get();
-            let by_card = if detached {
-                let gap = DETACHED_GAP as f64;
-                let slide_offset = (1.0 - rev) * 14.0;
-                match pos {
-                    BarPosition::Top => gap - slide_offset,
-                    BarPosition::Bottom => (stage_h - gap - bh) + slide_offset,
-                }
-            } else {
-                match pos {
-                    BarPosition::Top => 0.0,
-                    BarPosition::Bottom => (stage_h - bh).max(0.0),
-                }
+            let by_card = match pos {
+                BarPosition::Top => 0.0,
+                BarPosition::Bottom => (stage_h - bh).max(0.0),
             };
-
-            if detached {
-                let mac = h.macos.get();
-                let rad = if mac { 18.0 } else { 20.0 };
-                let eff_op = if iris_on { 1.0 } else { op };
-                let light = mac
-                    && h.active_name.borrow().as_deref() == Some("control");
-                draw_morph_detached(cr, bx, by_card, bw, bh, rad, mac, light, eff_op);
-            } else {
+            let _ = by_card;
+            {
                 let edge = match pos {
                     BarPosition::Top => AttachEdge::Top,
                     BarPosition::Bottom => AttachEdge::Bottom,
@@ -727,8 +665,7 @@ fn build_morph_host(
                 let bottom_tab = if matches!(
                     h.active_name.borrow().as_deref(),
                     Some("wifi") | Some("battery") | Some("audio") | Some("control")
-                )
-                    && pos == BarPosition::Top
+                ) && pos == BarPosition::Top
                 {
                     26.0 * rev
                 } else {
@@ -784,7 +721,8 @@ fn build_morph_host(
                             && !h_delayed.window.is_active()
                         {
                             if let Some(active) = h_delayed.active_name.borrow().clone() {
-                                *h_delayed.last_closed.borrow_mut() = Some((active, Instant::now()));
+                                *h_delayed.last_closed.borrow_mut() =
+                                    Some((active, Instant::now()));
                             }
                             start_close(&h_delayed, &listeners_delayed, false);
                         }
@@ -816,11 +754,7 @@ fn build_morph_host(
     host
 }
 
-fn start_close(
-    host: &Rc<MorphHost>,
-    listeners: &RefCell<Vec<StateListener>>,
-    immediate: bool,
-) {
+fn start_close(host: &Rc<MorphHost>, listeners: &RefCell<Vec<StateListener>>, immediate: bool) {
     host.is_open.set(false);
     *host.active_name.borrow_mut() = None;
     notify_listeners(listeners, None);
@@ -964,7 +898,7 @@ fn start_tick_loop(host: &Rc<MorphHost>) {
 }
 
 fn apply_geometry_frame(host: &MorphHost) {
-    let (bx, bw, full_h, tgt_w, tgt_h, vis_h, rev, op, iris_rev, iris_active) = {
+    let (bx, bw, full_h, tgt_w, tgt_h, vis_h, _rev, op, iris_rev, iris_active) = {
         let st = host.state.borrow();
         let vis_h = (st.cur_h * st.cur_reveal).max(1.0);
         let ir = st.iris.reveal();
@@ -985,19 +919,9 @@ fn apply_geometry_frame(host: &MorphHost) {
 
     let stage_h = (host.window.height() as f64).max(full_h + 64.0);
     let pos = host.position.get();
-    let detached = host.detached.get();
-    let by = if detached {
-        let gap = DETACHED_GAP as f64;
-        let slide = (1.0 - rev) * 14.0;
-        match pos {
-            BarPosition::Top => gap - slide,
-            BarPosition::Bottom => (stage_h - gap - vis_h) + slide,
-        }
-    } else {
-        match pos {
-            BarPosition::Top => 0.0,
-            BarPosition::Bottom => (stage_h - vis_h).max(0.0),
-        }
+    let by = match pos {
+        BarPosition::Top => 0.0,
+        BarPosition::Bottom => (stage_h - vis_h).max(0.0),
     };
 
     let w_px = bw.round().max(1.0) as i32;
@@ -1010,7 +934,8 @@ fn apply_geometry_frame(host: &MorphHost) {
     // ataupun relayout 60-120×/detik, sementara `card_clip` memangkas lembut ke `w_px x h_px`.
     if host.last_stack_req.get() != stack_req {
         host.last_stack_req.set(stack_req);
-        host.content_stack.set_size_request(stack_req.0, stack_req.1);
+        host.content_stack
+            .set_size_request(stack_req.0, stack_req.1);
     }
     host.content_stack
         .set_opacity(if iris_active { 1.0 } else { op });
@@ -1038,7 +963,13 @@ fn apply_geometry_frame(host: &MorphHost) {
     host.morph_bg.queue_draw();
 
     // Input region Wayland tepat seukuran kartu agar area di luar kartu 100% click-through
-    update_input_region(&host.window, bx.round() as i32, by.round() as i32, w_px, h_px);
+    update_input_region(
+        &host.window,
+        bx.round() as i32,
+        by.round() as i32,
+        w_px,
+        h_px,
+    );
 }
 
 fn update_input_region(window: &ApplicationWindow, x: i32, y: i32, w: i32, h: i32) {
@@ -1052,13 +983,8 @@ fn update_input_region(window: &ApplicationWindow, x: i32, y: i32, w: i32, h: i3
 
 fn apply_host_edge(host: &MorphHost) {
     let pos = host.position.get();
-    let detached = host.detached.get();
     let extra = host.edge_clearance.get();
-    let gap = if detached {
-        extra
-    } else {
-        extra.saturating_sub(1).max(0)
-    };
+    let gap = extra.saturating_sub(1).max(0);
     match pos {
         BarPosition::Top => {
             host.window.set_margin(Edge::Top, gap);
@@ -1080,25 +1006,14 @@ fn compute_target_x(
     bar_root: &impl IsA<Widget>,
     bar_w: f64,
     card_w: f64,
-    detached: bool,
 ) -> f64 {
     let Some(bounds) = trigger.compute_bounds(bar_root) else {
-        return if detached {
-            (bar_w - card_w - DETACHED_EDGE_PAD).max(0.0)
-        } else {
-            (bar_w - card_w).max(0.0)
-        };
+        return (bar_w - card_w).max(0.0);
     };
 
     let tx = bounds.x() as f64;
     let tw = bounds.width() as f64;
     let center = tx + tw * 0.5;
-
-    if detached {
-        let min_x = DETACHED_EDGE_PAD;
-        let max_x = (bar_w - card_w - DETACHED_EDGE_PAD).max(min_x);
-        return (center - card_w * 0.5).clamp(min_x, max_x);
-    }
 
     let edge_snap = 72.0;
     if (bar_w - (tx + tw)) <= edge_snap || center >= bar_w - card_w * 0.5 {

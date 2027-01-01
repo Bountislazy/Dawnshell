@@ -197,15 +197,18 @@ pub fn render_fastfetch_conf(s: &Settings) -> String {
     };
 
     let modules = match s.fastfetch_style.as_str() {
-        "compact" => r#"[
+        "compact" => {
+            r#"[
     "title",
     "os",
     "kernel",
     "uptime",
     "memory",
     "colors"
-  ]"#,
-        "detailed" => r#"[
+  ]"#
+        }
+        "detailed" => {
+            r#"[
     "title",
     "separator",
     "os",
@@ -225,8 +228,10 @@ pub fn render_fastfetch_conf(s: &Settings) -> String {
     "battery",
     "break",
     "colors"
-  ]"#,
-        _ => r#"[
+  ]"#
+        }
+        _ => {
+            r#"[
     "title",
     "separator",
     "os",
@@ -239,7 +244,8 @@ pub fn render_fastfetch_conf(s: &Settings) -> String {
     "uptime",
     "break",
     "colors"
-  ]"#,
+  ]"#
+        }
     };
 
     format!(
