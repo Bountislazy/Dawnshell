@@ -76,7 +76,7 @@ if command -v pkg-config >/dev/null 2>&1; then
     fail "gtk4 tidak ditemukan pkg-config sesudah apt. libgtk-4-dev belum terpasang?"
   fi
   if [ "$DRY_RUN" -eq 0 ] && [ "$SKIP_APT" -eq 0 ]; then
-    pkg-config --exists gtk4-layer-shell \
+    pkg-config --exists gtk4-layer-shell-0 \
       || fail "gtk4-layer-shell tidak ditemukan. Paket libgtk4-layer-shell-dev mungkin tidak ada di rilis Debian Anda (baru ada di trixie/testing ke atas); build manual dari https://github.com/wmww/gtk4-layer-shell"
   fi
 fi
